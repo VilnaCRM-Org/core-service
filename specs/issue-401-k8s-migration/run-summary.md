@@ -12,16 +12,16 @@ Plugin: `php-backend-sdlc` (`/sdlc-plan` planning stage and its `bmad-autonomous
 
 The repository skill asks for one subagent per BMALPH stage with `_bmad/` assets. `_bmad/` is not present in this checkout (it is created locally by `bmalph init` and git-ignored) and no subagent tool was available, so every stage was executed by the single worker, following the stage order and artifact contents of the skill. This differs from the skill's "one subagent per stage" rule and is recorded as a deviation.
 
-| Phase                    | BMALPH command             | Artifact                      | Status                                                             |
-| ------------------------ | -------------------------- | ----------------------------- | ------------------------------------------------------------------ |
-| Research                 | `analyst`                  | `research.md`                 | Complete, direct synthesis from code and org plan                  |
-| Product brief            | `create-brief`             | `product-brief.md`            | Complete                                                           |
-| PRD                      | `create-prd`               | `prd.md`                      | Complete (38 FR, 13 NFR)                                           |
-| Architecture             | `create-architecture`      | `architecture.md`             | Complete (10 ADRs, 11 risks)                                       |
-| Epics and stories        | `create-epics-stories`     | `epics.md`                    | Complete (26 stories, 138 tasks)                                   |
-| Implementation readiness | `implementation-readiness` | `implementation-readiness.md` | Self-review PASS with conditions; independent review NOT performed |
+| Phase                    | BMALPH command             | Artifact                      | Status                                                                                       |
+| ------------------------ | -------------------------- | ----------------------------- | -------------------------------------------------------------------------------------------- |
+| Research                 | `analyst`                  | `research.md`                 | Complete, direct synthesis from code and org plan                                            |
+| Product brief            | `create-brief`             | `product-brief.md`            | Complete                                                                                     |
+| PRD                      | `create-prd`               | `prd.md`                      | Complete (38 FR, 13 NFR)                                                                     |
+| Architecture             | `create-architecture`      | `architecture.md`             | Complete (12 ADRs, 11 risks)                                                                 |
+| Epics and stories        | `create-epics-stories`     | `epics.md`                    | Complete (26 stories, 140 tasks)                                                             |
+| Implementation readiness | `implementation-readiness` | `implementation-readiness.md` | Self-review PASS with conditions; independent review done (section 6: READY WITH CONDITIONS) |
 
-Validation rounds: research 1, brief 1, PRD 1, architecture 1, epics 1, readiness 1 self-review pass with 5 corrections (listed in `implementation-readiness.md` section 4). Independent review requested by the brief: not possible with the tools available to this worker; handed to the orchestrator.
+Validation rounds: research 1, brief 1, PRD 1, architecture 1, epics 1, readiness 1 self-review pass with 5 corrections (listed in `implementation-readiness.md` section 4). The self-review ran in this worker. The independent review requested by the brief was completed separately by a reviewer that did not write the bundle on 2026-12-06; its findings and conditions C1 to C4 are in `implementation-readiness.md` section 6.
 
 ## Skill Triage
 
@@ -70,7 +70,7 @@ Skills with the same name as a repository skill follow the repository version (r
 | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
 | `git status`, `git branch -a` in `/home/user/core-service`                                                                     | Branch `claude/vilnacrm-sdlc-orchestrator-xcu1qj` exists locally and on origin with no commit beyond `main` (HEAD `8304100`); reused |
 | `gh api repos/VilnaCRM-Org/core-service/issues/{n}` (read only) for 330, 332, 335, 343, 344, 355, 327, 396, 398, 399, 400, 401 | All open; titles recorded in `research.md`; no write call                                                                            |
-| `prettier --config .prettierrc.yml --write` then `--check` on `specs/issue-401-k8s-migration/*.md`                             | All files use Prettier code style (prettier 3.8.1)                                                                                   |
+| `prettier --config .prettierrc.yml --write` then `--check` on `specs/issue-401-k8s-migration/*.md`                             | All files use Prettier code style (prettier 3.9.10)                                                                                  |
 | `make docs-check`                                                                                                              | `docs-check: validated 21 required documents and local Markdown links`                                                               |
 | Trailing-whitespace grep over the bundle                                                                                       | None                                                                                                                                 |
 | markdownlint (super-linter `VALIDATE_MARKDOWN`)                                                                                | Not run: tool not installed locally; CI super-linter step is `continue-on-error` and auto-fixes Prettier                             |
@@ -80,27 +80,47 @@ Skills with the same name as a repository skill follow the repository version (r
 
 | File                          | sha256                                                             |
 | ----------------------------- | ------------------------------------------------------------------ |
-| `README.md`                   | `6289d9d658b0fd58ef2f3a7ca0cc9563cbdea90749283a8a43a3ce0689e67c3d` |
-| `research.md`                 | `ff74244eec2086ffdf5a59d42cbfe46632a22ec04d307df37694435be6a0b53f` |
-| `product-brief.md`            | `928a93267b28d30892b1ad0f493851bffadaa721441825664220e2276e02d64e` |
-| `prd.md`                      | `1e86062e771b41945bfd215f63f281916eb3cb5d8c9371c927680330ffc5460e` |
-| `architecture.md`             | `7372ce18dde392997506d291ede95f6d197293cc869e4d893ec2213696000a40` |
-| `epics.md`                    | `e7748c7281587db4f0667021c0469e9aa7095a64e6741ac973553b999e1a20a9` |
-| `implementation-readiness.md` | `141b77606d2bdf60b17ad6003cdc7c091b673965b6afb971aeb54358726953f3` |
+| `README.md`                   | `0ded8643efe97ba52847b18ac59d1dd0921efdc2ea5f023bc9b3218b3f53279d` |
+| `research.md`                 | `42a3fb85b9e50e4de44321fde0334a644271926b856962299843c21a73cce8d6` |
+| `product-brief.md`            | `0fd72e93703105f0580daed803a9cd7ef9b677b0fcdb1acc5247fa55461b24c0` |
+| `prd.md`                      | `b4697e0291c01ab00bcc5e0dabac2b73bea55697cd5f7da9f3acc4e66f7050e2` |
+| `architecture.md`             | `8f3d903674adc1005966ea5d59a6b6632b78afdd0902eba2cae1e233d3f19e4e` |
+| `epics.md`                    | `c21d1e8eccc132e1a2a5668a9a8c523407cc84013b7fc3e50809d636ef336ca4` |
+| `implementation-readiness.md` | `c8ddd07fd93abcada6025985ac787513bd485f3dbb948d4c6944aa3ee6573433` |
 
 ## Open Questions, Warnings, Blockers
 
 - Independent readiness review done on 2026-12-06 (`implementation-readiness.md` section 6): READY WITH CONDITIONS, 0 blocking, 7 major (4 fixed, 1 accepted, 2 open), 12 minor findings; conditions C1 to C4 gate S15.4, S15.6, S21.6 and S21.5.
 - OQ-1 (tenant source, gateway contract) and OQ-2 (who writes reference data) need answers before S34.2 and S32.2.
-- OQ-3 (malformed cursor is 4xx) is the one planned contract delta; product confirmation needed before S32.3.
+- OQ-3 (malformed cursor is 4xx) is one of the planned contract deltas (the other is the 409 of T32.2.4); product confirmation needed before S32.3.
 - OQ-5 (topic and event schema names, `#397` notification events) must be agreed with the platform event-envelope contract before S15.3 merges.
 - Blocker for exposure, not for planning: #330, #332, #335, #343, #344 are open.
 - Org-text note: the strategy cites #327 for "secrets out of the image"; the issue is titled "signed, multi-arch, reproducible image". Both halves are planned.
 - Git note: the commit carries the session's attribution trailer.
 
+## Review round (cubic, PR #402)
+
+Automated review raised 23 findings; all were checked against the bundle and the code at HEAD and all led to edits. Changes:
+
+- Design (P1): Kafka metadata is a non-fatal readiness check in CS-FR-6, the architecture health row, T15.4.5 and the S15.4 acceptance. New ADR CS-11: `DomainEventMessageHandler` swallows subscriber failures today, so the handler rethrows after all subscribers ran and the retry, `.retry` and `.dlq` path applies (T15.3.12, S15.3 acceptance; bounded `.retry` stage, see below). New ADR CS-12: a broker outage at publish time is recovered by the existing synchronous flush listener, the `app:cache:reconcile` sweep and TTL bounds instead of an outbox (T15.3.13, a CronJob in T15.6.2). ADRs 10 to 12, tasks 138 to 140 (E15 50 to 52); FR, NFR and story counts are unchanged.
+- Requirements: CS-FR-2 scopes the Mercure grep to service-owned files; CS-FR-7 allows `.retry` and `.dlq` suffixes; CS-FR-18 is phase-aware (ODM and ORM coexist until S32.4); CS-FR-26 allows the CS-NFR-2 deltas; CS-FR-13 and CS-NFR-10 cover the outage recovery.
+- Architecture: consumer-group prefix ACL `core-service.` next to the topic prefix ACL `core.`; the memory budget covers api and workers (condition C2).
+- Brief: contract goal and measure allow the documented deltas; the legacy grep excludes `specs/`, dependency metadata and approved import tooling; the Citus guard fails on unclassified tables, not on reference tables; the memory assumption covers workers.
+- Research: `.env.test` is excluded by `.dockerignore`; the handler acknowledges caught subscriber failures while other exceptions follow the retry strategy; the `cs:` namespace is configured by the application, not by the ACL user.
+- Readiness and README: planned work is no longer described as done, the path check says "existing or explicitly planned new paths", the post-review note was added, the README heading and the E28 row are traceable and linked.
+- Run summary: the stage log and validation sentence now say the independent review was performed; OQ-3 and the next step (OQ-5) were corrected.
+
+Independent check of the round: five follow-up fixes.
+
+- CS-11 now bounds the `.retry` stage (5 attempts, exponential backoff from 1 s to 5 min, then `.dlq`) and retires `InfiniteRetryStrategy` from the domain-event path, because at HEAD it never dead-letters a transient error; architecture section 4, CS-11, T15.3.12, CS-FR-9, CS-NFR-10 and the S15.3 acceptance agree.
+- CS-12 layer 1 is the existing synchronous `CacheInvalidationDoctrineEventListener`; the dispatcher only counts the failure, and the redundant task was dropped (tasks 141 to 140, E15 53 to 52; T15.3.14 renumbered T15.3.13).
+- T15.3.13 states that the sweep cannot see deletes, which rely on the listener and the TTL bound.
+- T15.6.2, T15.8.5 and CS-NFR-3 describe the 0.50 GB as the budget for api and workers together (condition C2).
+- The readiness coverage row names S28.2c and links bootstrap-infrastructure#331.
+
 ## Recommended Next Step
 
-Review and merge this planning pull request, answer OQ-1 to OQ-3, then implement in the order of `prd.md` section 5, one pull request at a time: S21.x slice on throwaway branches, then S15.1, S15.2, S34.1, S32.1.
+Review and merge this planning pull request, answer OQ-1 to OQ-3, and resolve OQ-5 before S15.3 merges; then implement in the order of `prd.md` section 5, one pull request at a time: S21.x slice on throwaway branches, then S15.1, S15.2, S34.1, S32.1.
 
 ## Proposed Issue Checklists
 

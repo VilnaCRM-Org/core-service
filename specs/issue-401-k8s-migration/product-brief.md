@@ -20,16 +20,16 @@ Run core-service in the shared k3s cluster from the same Helm chart in test and 
 3. Kafka instead of SQS, Prometheus instead of EMF, the standalone Valkey for cache, OpenFeature flags with default off,
 4. a hardened, signed, multi-arch image and the standard deploy layout,
 5. exposure only through a caller-side flag ladder (QA, 1, 5, 25, 50, 100 percent) and dark promotion with a p95 budget,
-6. an unchanged public API contract (the committed OpenAPI and GraphQL snapshots do not change).
+6. a public API contract that changes only by the documented deltas: the malformed-cursor 400 (CS-6), the 409 on deleting a referenced type or status (T32.2.4) and the deltas of the security fixes #330, #332, #335 and #344, which their own pull requests document; the committed OpenAPI and GraphQL snapshots show no other diff.
 
 ## Users and Value
 
-| User                    | Value                                                                                                         |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------- |
-| CRM and website callers | The same REST and GraphQL contract, now behind authentication and the gateway, with stable cursor pagination. |
-| Platform SRE            | One deploy pattern, one metrics format, one database engine, signed images, a measured p95 budget.            |
-| core-service developers | A single persistence engine, tests that pin behaviour, a Citus guard that keeps the schema scalable.          |
-| Product owner           | A deployable service with a roadmap hook (E35) for per-tenant dynamic fields, outside the migration phases.   |
+| User                    | Value                                                                                                                                            |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| CRM and website callers | The same REST and GraphQL contract (apart from the documented deltas), now behind authentication and the gateway, with stable cursor pagination. |
+| Platform SRE            | One deploy pattern, one metrics format, one database engine, signed images, a measured p95 budget.                                               |
+| core-service developers | A single persistence engine, tests that pin behaviour, a Citus guard that keeps the schema scalable.                                             |
+| Product owner           | A deployable service with a roadmap hook (E35) for per-tenant dynamic fields, outside the migration phases.                                      |
 
 ## Scope
 
@@ -39,15 +39,15 @@ Out of scope here (owned elsewhere, referenced by id): the shared Kafka transpor
 
 ## Success Measures
 
-| Measure                                         | Target                                                                                  |
-| ----------------------------------------------- | --------------------------------------------------------------------------------------- |
-| Security blockers open at promotion time        | 0 (guard enforced in CI, S15.1)                                                         |
-| AWS, MongoDB and Mercure references in the repo | 0 (CI grep gate)                                                                        |
-| `make ci` thresholds                            | Unchanged: PHPInsights 100/93/100/100, Deptrac 0, Psalm 0, coverage and MSI 100 percent |
-| API contract diff                               | None in `.github/openapi-spec/spec.yaml` and `.github/graphql-spec/spec`                |
-| Citus guard                                     | Required check, red on a table without `tenant_id`                                      |
-| Data migration (only if a live store exists)    | Counts and checksums equal, dual-read clean, rehearsal report signed                    |
-| Exposure                                        | QA cohort first, p95 inside the budget derived in P2 (NFR-21)                           |
+| Measure                                               | Target                                                                                                                       |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Security blockers open at promotion time              | 0 (guard enforced in CI, S15.1)                                                                                              |
+| AWS, MongoDB and Mercure references in runtime/config | 0 (CI grep excludes `specs/`, dependency metadata such as `composer.lock`, and approved legacy-import documentation/tooling) |
+| `make ci` thresholds                                  | Unchanged: PHPInsights 100/93/100/100, Deptrac 0, Psalm 0, coverage and MSI 100 percent                                      |
+| API contract diff                                     | None beyond the documented deltas (CS-NFR-2) in `.github/openapi-spec/spec.yaml` and `.github/graphql-spec/spec`             |
+| Citus guard                                           | Required check, red when a tenant table lacks `tenant_id` or a table is unclassified (reference, local or distributed)       |
+| Data migration (only if a live store exists)          | Counts and checksums equal, dual-read clean, rehearsal report signed                                                         |
+| Exposure                                              | QA cohort first, p95 inside the budget derived in P2 (NFR-21)                                                                |
 
 ## Constraints and Assumptions
 
@@ -55,7 +55,7 @@ Out of scope here (owned elsewhere, referenced by id): the shared Kafka transpor
 
 > Assumption: tenant identity arrives from the gateway or IAM contract after #330 closes. Until then a configured default tenant is used (ADR CS-1). The gateway claim name is an open question for api-gateway-service.
 
-> Assumption: core-service memory budget is 0.50 GB for two api replicas (strategy 10.2); worker pods are extra and are sized in S15.3.
+> Assumption: strategy 10.2's 0.50 GB core-service memory budget covers the API and worker pods together; S15.3 measures worker usage, and S15.6 resolves condition C2 before chart sizing.
 
 - Repository rules win over plugin skills (`AGENTS.md`). All commands run through `make`. No static methods. No threshold is lowered. Protected configuration changes go to a maintainer under the approval label.
 - Commits and pull-request titles follow `type(#issue): subject`, with the issue of the owning epic. Work is delivered one pull request at a time (serial CI), not as one large change.
