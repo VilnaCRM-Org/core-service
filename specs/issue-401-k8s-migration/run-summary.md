@@ -81,12 +81,12 @@ Skills with the same name as a repository skill follow the repository version (r
 | File                          | sha256                                                             |
 | ----------------------------- | ------------------------------------------------------------------ |
 | `README.md`                   | `0ded8643efe97ba52847b18ac59d1dd0921efdc2ea5f023bc9b3218b3f53279d` |
-| `research.md`                 | `42a3fb85b9e50e4de44321fde0334a644271926b856962299843c21a73cce8d6` |
-| `product-brief.md`            | `0fd72e93703105f0580daed803a9cd7ef9b677b0fcdb1acc5247fa55461b24c0` |
-| `prd.md`                      | `b4697e0291c01ab00bcc5e0dabac2b73bea55697cd5f7da9f3acc4e66f7050e2` |
-| `architecture.md`             | `8f3d903674adc1005966ea5d59a6b6632b78afdd0902eba2cae1e233d3f19e4e` |
-| `epics.md`                    | `c21d1e8eccc132e1a2a5668a9a8c523407cc84013b7fc3e50809d636ef336ca4` |
-| `implementation-readiness.md` | `c8ddd07fd93abcada6025985ac787513bd485f3dbb948d4c6944aa3ee6573433` |
+| `research.md`                 | `5819c2a98fdb679a6a2f9fe353fe40f7dc821e9fd6e02aaaa9fe4e9d2cd4d436` |
+| `product-brief.md`            | `8e6ccadab6f2a0dd6a596179fdf968a33866d09b3b15f5e1f96fa4579f8c2da4` |
+| `prd.md`                      | `8fada9690cd811b74d26bd453f1873b5dd390c4f0828bf0e12810bfaaaf8a654` |
+| `architecture.md`             | `b5976dc1a9e0b1d5a2411fc7ab89f1b0276976355132f3e36b6f2cab6e17f49e` |
+| `epics.md`                    | `6f825d33fb3603fce805db6e89af59a01e8bdc0fee1b42203bdda70388c41228` |
+| `implementation-readiness.md` | `a0d43721021e33e699cf548f3f413b4c1b87273a3b1b927db0fc898f1cea4a7f` |
 
 ## Open Questions, Warnings, Blockers
 
@@ -117,6 +117,25 @@ Independent check of the round: five follow-up fixes.
 - T15.3.13 states that the sweep cannot see deletes, which rely on the listener and the TTL bound.
 - T15.6.2, T15.8.5 and CS-NFR-3 describe the 0.50 GB as the budget for api and workers together (condition C2).
 - The readiness coverage row names S28.2c and links bootstrap-infrastructure#331.
+
+## Review round 2 (cubic, PR #402)
+
+Six further findings on the new head; all were verified against the bundle, `Dockerfile`, `.github/openapi-spec/spec.yaml` and the handler code, and all were valid.
+
+- Research image inventory (P3): the final `frankenphp_prod` stage copies neither `git` nor `composer`; research, brief, architecture and T15.2.4 now say so and keep it as a pinned property.
+- Idempotency race (P1): CS-8 defines an atomic claim in the PostgreSQL table (`INSERT ... ON CONFLICT DO NOTHING` with `status` and a `claimed_at` lease, `done` on success, release on failure, stale-lease takeover), the phasing (no store before the ORM wave, handler unchanged until then) and the concurrent-delivery tests (T15.3.8, S15.3 acceptance, CS-FR-9).
+- Guard placement (P2): T15.3.8 moves the guard from message middleware to each subscriber invocation inside the handler (CS-11 consistent).
+- T15.3.12 scheduling (P2): `prd.md` section 5 now lands it right after T15.3.8 in the ORM wave.
+- T15.3.13 dependencies (P2): it depends on T34.2.1 and S32.3 and is merged after S32.3 in the ORM wave (story map, S15.3 header, section 5, readiness G4).
+- Health contract (P2): `/api/health` stays 204 without a body; Kafka degradation is a log line and the `messaging_broker_up` gauge (CS-FR-6, architecture health row, CS-12, T15.4.5, S15.4 acceptance). Task counts are unchanged (140).
+- An independent re-check found 10 corrections, which were applied.
+- A second independent re-check found 10 further corrections, applied.
+- A third independent re-check found 5 further corrections, applied.
+- A fourth independent re-check found 5 further corrections, applied.
+- A fifth independent re-check found 4 further corrections, applied.
+- A sixth independent re-check found 9 further corrections, applied: the entrypoint note (T15.2.5), `/ping` moved to S15.2, `security-blockers-guard` wiring moved to T15.6.5, T34.2.4 write scope, T32.2.4 to T32.2.6 merging with S32.3, the locked-file list (T15.2.6, readiness G6), "one contract delta" wording, the section 10 gate list, and the skill count in research.
+- A seventh independent re-check found 8 further corrections, applied: T34.4.2 ordering after S15.6, the test-database migrate step (T34.2.0, T32.4.3), the bats, Behat and Schemathesis updates of T15.2.3 and T15.3.4, the T34.2.4 and T32.2.1 tenant wiring, the envelope tenant source, the S15.1 acceptance, the "two documented deltas" wording and T32.4.2.
+- An eighth independent re-check found 9 further corrections, applied: the test-database steps of T34.2.0 (create and migrate on both environments), the load-test script defaults in T15.2.3, the Test DB row and research note, the envelope tenant parameter in T15.3.9 and T15.6.2, the test callers in T32.2.1, the make targets of T34.2.0, the T32.3.7 delta wording, the T34.4.2 order note and the order of these lines.
 
 ## Recommended Next Step
 

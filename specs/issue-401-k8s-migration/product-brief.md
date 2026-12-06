@@ -8,7 +8,7 @@ core-service is the Customer, CustomerType and CustomerStatus API of VilnaCRM (R
 
 - Anyone can create, read, change and delete customer PII (#330, #332, #335, #343, #344).
 - It depends on AWS SQS, CloudWatch EMF and the MongoDB wire protocol (Doctrine ODM), none of which exist on the new platform. The platform decision of 2026-12-05 is plain PostgreSQL 19 for every service, with no MongoDB-compatible store.
-- Its image contains `.env` files with secrets, `git` and `composer`, a Mercure hub that is open by design (#355), and TLS termination that the platform edge now owns.
+- Its image contains `.env` files with secrets (the final stage already has no `git` or `composer`), a Mercure hub that is open by design (#355), and TLS termination that the platform edge now owns.
 - No process consumes its queues.
 
 ## Goal
