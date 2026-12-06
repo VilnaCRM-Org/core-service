@@ -21,7 +21,7 @@ The repository skill asks for one subagent per BMALPH stage with `_bmad/` assets
 | Epics and stories        | `create-epics-stories`     | `epics.md`                    | Complete (26 stories, 138 tasks)                                   |
 | Implementation readiness | `implementation-readiness` | `implementation-readiness.md` | Self-review PASS with conditions; independent review NOT performed |
 
-Validation rounds: research 1, brief 1, PRD 1, architecture 1, epics 1, readiness 1 self-review pass with 5 corrections (listed in `implementation-readiness.md` section 4). Independent opus review requested by the brief: not possible with the tools available to this worker; handed to the orchestrator.
+Validation rounds: research 1, brief 1, PRD 1, architecture 1, epics 1, readiness 1 self-review pass with 5 corrections (listed in `implementation-readiness.md` section 4). Independent review requested by the brief: not possible with the tools available to this worker; handed to the orchestrator.
 
 ## Skill Triage
 
