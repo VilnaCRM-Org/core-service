@@ -81,11 +81,11 @@ Skills with the same name as a repository skill follow the repository version (r
 | File                          | sha256                                                             |
 | ----------------------------- | ------------------------------------------------------------------ |
 | `README.md`                   | `0ded8643efe97ba52847b18ac59d1dd0921efdc2ea5f023bc9b3218b3f53279d` |
-| `research.md`                 | `5819c2a98fdb679a6a2f9fe353fe40f7dc821e9fd6e02aaaa9fe4e9d2cd4d436` |
+| `research.md`                 | `859379aa78039ee413aa5bf5b3a18dfbb6ed012b7b5ccb94de0ac76b24a26564` |
 | `product-brief.md`            | `8e6ccadab6f2a0dd6a596179fdf968a33866d09b3b15f5e1f96fa4579f8c2da4` |
 | `prd.md`                      | `8fada9690cd811b74d26bd453f1873b5dd390c4f0828bf0e12810bfaaaf8a654` |
-| `architecture.md`             | `b5976dc1a9e0b1d5a2411fc7ab89f1b0276976355132f3e36b6f2cab6e17f49e` |
-| `epics.md`                    | `6f825d33fb3603fce805db6e89af59a01e8bdc0fee1b42203bdda70388c41228` |
+| `architecture.md`             | `4b205e709cc8d51f83c99818d4a71d66a795129489c4e96ca81b9415cff3603b` |
+| `epics.md`                    | `6d020b906b7dd7d2703864d724b270e7d2dd6dd5e9deaa728eb96a3ac0b3a898` |
 | `implementation-readiness.md` | `a0d43721021e33e699cf548f3f413b4c1b87273a3b1b927db0fc898f1cea4a7f` |
 
 ## Open Questions, Warnings, Blockers
@@ -136,6 +136,20 @@ Six further findings on the new head; all were verified against the bundle, `Doc
 - A sixth independent re-check found 9 further corrections, applied: the entrypoint note (T15.2.5), `/ping` moved to S15.2, `security-blockers-guard` wiring moved to T15.6.5, T34.2.4 write scope, T32.2.4 to T32.2.6 merging with S32.3, the locked-file list (T15.2.6, readiness G6), "one contract delta" wording, the section 10 gate list, and the skill count in research.
 - A seventh independent re-check found 8 further corrections, applied: T34.4.2 ordering after S15.6, the test-database migrate step (T34.2.0, T32.4.3), the bats, Behat and Schemathesis updates of T15.2.3 and T15.3.4, the T34.2.4 and T32.2.1 tenant wiring, the envelope tenant source, the S15.1 acceptance, the "two documented deltas" wording and T32.4.2.
 - An eighth independent re-check found 9 further corrections, applied: the test-database steps of T34.2.0 (create and migrate on both environments), the load-test script defaults in T15.2.3, the Test DB row and research note, the envelope tenant parameter in T15.3.9 and T15.6.2, the test callers in T32.2.1, the make targets of T34.2.0, the T32.3.7 delta wording, the T34.4.2 order note and the order of these lines.
+
+## Review round 3
+
+Automated review and the independent follow-ups after the push of round 2.
+
+- C1 (research, P3): the cache-refresh dedupe marker is a 60 s marker in the Redis-backed `cache.customer` pool (Valkey after the migration), not Valkey today; corrected in research, architecture section 2.2 and T15.3.8.
+- C2 (architecture CS-8, P2): the purge could remove a claim for a message that Kafka can still replay. The replay horizon is now explicit: consumed topics keep 7 days (`kafka.topics[].retentionDays`), `CORE_IDEMPOTENCY_RETENTION_DAYS` defaults to 14 and must exceed it, a worker startup check and a values-schema rule enforce that, and offset resets beyond the horizon are an accepted operator action (CS-8, T15.3.8, T15.6.2).
+- F1: T34.2.0 and T32.4.3 update the bats assertion for `ensure-test-services` and list `tests/CLI/bats/`.
+- F2: T34.2.0 sets `doctrine.dbal.schema_filter` to exclude `processed_messages`, so `migrations-diff-check` stays empty.
+- F3: T34.2.0 uses the `doctrine.orm` default entity manager beside the ODM document manager and lists `migrations/`.
+- F4: T15.2.3 updates `BASE_URL` in `.env.test` and `apiScheme`/`apiPort` in `tests/Load/config.json.dist`.
+- Independent re-check: T15.3.8 now adds `CORE_IDEMPOTENCY_LEASE_SECONDS`, `CORE_IDEMPOTENCY_RETENTION_DAYS` and `CORE_KAFKA_TOPIC_RETENTION_DAYS` to `.env` and `.env.test`, so its startup check has defaults before the chart of T15.6.2 sets them; `CORE_KAFKA_TOPIC_RETENTION_DAYS` is the largest consumed-topic retention; T15.3.5 also updates the `ensure-test-services` bats assertion.
+
+Task count stays at 140.
 
 ## Recommended Next Step
 
