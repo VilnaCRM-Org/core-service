@@ -85,7 +85,7 @@ Skills with the same name as a repository skill follow the repository version (r
 | `product-brief.md`            | `8e6ccadab6f2a0dd6a596179fdf968a33866d09b3b15f5e1f96fa4579f8c2da4` |
 | `prd.md`                      | `8fada9690cd811b74d26bd453f1873b5dd390c4f0828bf0e12810bfaaaf8a654` |
 | `architecture.md`             | `4b205e709cc8d51f83c99818d4a71d66a795129489c4e96ca81b9415cff3603b` |
-| `epics.md`                    | `bc90b3806e17c6cb3cc4c5aaf943d1b99a1123ace4784d84c708cb3ba45d7c07` |
+| `epics.md`                    | `d111d9fd2b5da4f4f7131b029dd7f9f68b615cd0041633b3dda346cd815806d7` |
 | `implementation-readiness.md` | `a0d43721021e33e699cf548f3f413b4c1b87273a3b1b927db0fc898f1cea4a7f` |
 
 ## Open Questions, Warnings, Blockers
@@ -161,6 +161,14 @@ Four findings on `epics.md`; each was checked against the code at HEAD, all were
 | 4817307709 | With `.env*` excluded from the image build, `composer dump-env prod` fails for lack of `.env`                                                                                            | Valid (`Dockerfile` runs it; the planned `.dockerignore` removes `.env`). T15.2.4 uses `composer dump-env prod --empty` (locked `symfony/flex` v2.11.0) and adds an image check that no `.env*` file remains                                                                                                               |
 | 4817307712 | Removing the AWS SDK leaves the unit and integration `BrokerCheckSubscriberTest` importing `Aws\Sqs\SqsClient`                                                                           | Valid. T15.3.4 now replaces both test files in the same change (paths listed) and T15.3.1 is merged together with T15.3.4                                                                                                                                                                                                  |
 | 4817307715 | `UlidType` stores BSON binary, so `mongoexport` and `bsondump` emit `$binary` and `$date` wrappers, not ULID strings                                                                     | Valid (`UlidType` returns `MongoDB\BSON\Binary`). T32.5.1 fixes the format as Extended JSON as emitted, T32.5.2 decodes the wrappers (unknown wrapper is an error), T32.5.4 builds the fixture from a real export, and the S32.5 acceptance checks ULIDs, references and dates                                             |
+
+## Review round 5 (PR #402)
+
+One finding on `epics.md`, valid as a wording issue; task, story, FR, NFR and ADR counts are unchanged.
+
+| Comment    | Finding                                                                                   | Disposition                                                                                                                                   |
+| ---------- | ----------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| 4817333193 | T15.2.4 creates `.env.local.php` but its task text asks for an image with no `.env*` file | Valid. The task text now allows only that `.env.local.php`, with `APP_ENV` and `APP_DEBUG` as its only keys, matching the Verification column |
 
 ## Recommended Next Step
 
