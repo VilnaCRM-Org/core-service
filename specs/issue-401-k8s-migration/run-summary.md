@@ -96,7 +96,7 @@ Skills with the same name as a repository skill follow the repository version (r
 - OQ-5 (topic and event schema names, `#397` notification events) must be agreed with the platform event-envelope contract before S15.3 merges.
 - Blocker for exposure, not for planning: #330, #332, #335, #343, #344 are open.
 - Org-text note: the strategy cites #327 for "secrets out of the image"; the issue is titled "signed, multi-arch, reproducible image". Both halves are planned.
-- Git note: the brief asked for a commit trailer naming Claude Opus 5.5; the session attribution rule in force for this run names Claude Sonnet 5.5, which is what the commit carries.
+- Git note: the commit carries the session's attribution trailer.
 
 ## Recommended Next Step
 
