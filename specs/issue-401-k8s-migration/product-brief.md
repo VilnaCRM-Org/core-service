@@ -1,0 +1,71 @@
+# Product Brief: core-service on the Kubernetes-Native Platform
+
+Date: 2026-12-06. Owner issue: VilnaCRM-Org/core-service#401 (E15). Org source: `specs/issue-307-k8s-native-platform/` in VilnaCRM-Org/bootstrap-infrastructure#311.
+
+## Problem
+
+core-service is the Customer, CustomerType and CustomerStatus API of VilnaCRM (REST and GraphQL on Symfony 7, API Platform 4, FrankenPHP). It has never been deployed. It is also the service the product owner marked last in P3 because it cannot be exposed safely today:
+
+- Anyone can create, read, change and delete customer PII (#330, #332, #335, #343, #344).
+- It depends on AWS SQS, CloudWatch EMF and the MongoDB wire protocol (Doctrine ODM), none of which exist on the new platform. The platform decision of 2026-12-05 is plain PostgreSQL 19 for every service, with no MongoDB-compatible store.
+- Its image contains `.env` files with secrets, `git` and `composer`, a Mercure hub that is open by design (#355), and TLS termination that the platform edge now owns.
+- No process consumes its queues.
+
+## Goal
+
+Run core-service in the shared k3s cluster from the same Helm chart in test and prod, with:
+
+1. the five security blockers closed before any public route,
+2. persistence on PostgreSQL 19 through Doctrine ORM, shard-ready from the first migration,
+3. Kafka instead of SQS, Prometheus instead of EMF, the standalone Valkey for cache, OpenFeature flags with default off,
+4. a hardened, signed, multi-arch image and the standard deploy layout,
+5. exposure only through a caller-side flag ladder (QA, 1, 5, 25, 50, 100 percent) and dark promotion with a p95 budget,
+6. an unchanged public API contract (the committed OpenAPI and GraphQL snapshots do not change).
+
+## Users and Value
+
+| User                    | Value                                                                                                         |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------- |
+| CRM and website callers | The same REST and GraphQL contract, now behind authentication and the gateway, with stable cursor pagination. |
+| Platform SRE            | One deploy pattern, one metrics format, one database engine, signed images, a measured p95 budget.            |
+| core-service developers | A single persistence engine, tests that pin behaviour, a Citus guard that keeps the schema scalable.          |
+| Product owner           | A deployable service with a roadmap hook (E35) for per-tenant dynamic fields, outside the migration phases.   |
+
+## Scope
+
+In scope (this repository): E15 (8 stories), E32 (6), E34 (4), E35 (4, roadmap), the core-service slice of E21 (3 stories: S21.1, S21.4, S21.5) and of E28 (1 consumer story). 26 stories in total, expanded to repository tasks in `epics.md`.
+
+Out of scope here (owned elsewhere, referenced by id): the shared Kafka transport package and slim image (E13, php-service-template), the `vilna-service` library chart (E7), Kafka and Valkey and CNPG platform components (E2, E5, E25, E27), the gateway route and authentication contract (E16, E17), CRM caller-side flag (E14 pattern, crm). core-service consumes their outputs.
+
+## Success Measures
+
+| Measure                                         | Target                                                                                  |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Security blockers open at promotion time        | 0 (guard enforced in CI, S15.1)                                                         |
+| AWS, MongoDB and Mercure references in the repo | 0 (CI grep gate)                                                                        |
+| `make ci` thresholds                            | Unchanged: PHPInsights 100/93/100/100, Deptrac 0, Psalm 0, coverage and MSI 100 percent |
+| API contract diff                               | None in `.github/openapi-spec/spec.yaml` and `.github/graphql-spec/spec`                |
+| Citus guard                                     | Required check, red on a table without `tenant_id`                                      |
+| Data migration (only if a live store exists)    | Counts and checksums equal, dual-read clean, rehearsal report signed                    |
+| Exposure                                        | QA cohort first, p95 inside the budget derived in P2 (NFR-21)                           |
+
+## Constraints and Assumptions
+
+> Assumption: the platform inventory (P0, A1) will find no live core-service data, because the service has never been deployed (strategy section 2). S15.7 and S32.5 and S32.6 are built but stay conditional.
+
+> Assumption: tenant identity arrives from the gateway or IAM contract after #330 closes. Until then a configured default tenant is used (ADR CS-1). The gateway claim name is an open question for api-gateway-service.
+
+> Assumption: core-service memory budget is 0.50 GB for two api replicas (strategy 10.2); worker pods are extra and are sized in S15.3.
+
+- Repository rules win over plugin skills (`AGENTS.md`). All commands run through `make`. No static methods. No threshold is lowered. Protected configuration changes go to a maintainer under the approval label.
+- Commits and pull-request titles follow `type(#issue): subject`, with the issue of the owning epic. Work is delivered one pull request at a time (serial CI), not as one large change.
+
+## Risks (top 5)
+
+| Id  | Risk                                                               | Mitigation                                                                      |
+| --- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| R4  | ORM move changes behaviour (filters, pagination, malformed cursor) | Behaviour-pinning tests first (S32.1); explicit behaviour-delta decision (CS-6) |
+| R38 | Schema drifts away from shard-ready                                | Citus guard as a required job (S34.3), single tenant filter (S34.2)             |
+| R39 | ORM estimate (2 to 3 weeks) is exceeded                            | E21 slice confirms it in P0 (S21.6 of the org plan)                             |
+| R8  | Kafka at-least-once duplicates side effects                        | Idempotent consumers and UUID v7 event ids before Kafka goes live (S15.3)       |
+| R36 | A live legacy store appears late                                   | S32.5 and S32.6 prepared; old store stays snapshotted                           |

@@ -1,0 +1,270 @@
+# Architecture: core-service on the Kubernetes-Native Platform
+
+Date: 2026-12-06. Inputs: `research.md`, `prd.md`, and the org ADRs ADR-2, ADR-4, ADR-7, ADR-9, ADR-10, ADR-14, ADR-17, ADR-18, ADR-23, ADR-24 in `specs/issue-307-k8s-native-platform/architecture.md` (VilnaCRM-Org/bootstrap-infrastructure#311).
+
+## 1. Current State
+
+```mermaid
+flowchart LR
+  client[Client] -->|HTTPS 443, HTTP/3| caddy[FrankenPHP + Caddy + Mercure hub]
+  caddy --> app[Symfony 7 + API Platform 4]
+  app -->|Doctrine ODM| mongo[(MongoDB 6)]
+  app -->|Symfony Cache, tags| redis[(Redis 8)]
+  app -->|SQS Messenger| sqs[(SQS, Floci locally)]
+  app -->|EMF log lines| cw[CloudWatch]
+  sqs -.no consumer.-> none[ ]
+```
+
+- One `php` container serves HTTP, TLS and Mercure. Nothing consumes the five SQS queues.
+- Layers: `src/Core/Customer/{Domain,Application,Infrastructure}`, `src/Shared/*`, `src/Internal/HealthCheck`. Deptrac enforces hexagonal boundaries; the Domain is framework-free and annotation-free.
+- CQRS flow: API Platform processor, command bus, handler, repository (`CachedCustomerRepository` over `MongoCustomerRepository`), domain event bus (`ResilientAsyncEventBus` to SQS), `DomainEventMessageHandler` runs subscribers (cache invalidation, metrics).
+- Cache flow: `CacheInvalidationDoctrineEventListener` (ODM `onFlush`/`postFlush`) and domain-event subscribers send `CacheInvalidationCommand` and `CacheRefreshCommand`; `CacheRefreshCommandHandler` is the single consumer of `cache-refresh`.
+
+## 2. Target State
+
+```mermaid
+flowchart LR
+  gw[Gateway: authn, authz, rate limit] -->|HTTP :8080, tenant context| api[api Rollout: FrankenPHP, no TLS, no Mercure]
+  api -->|Doctrine ORM via Pooler, tx mode| pooler[CNPG Pooler PgBouncer]
+  pooler --> pg[(PostgreSQL 19, database core)]
+  api -->|cs: prefix| valkey[(Valkey standalone)]
+  api -->|Messenger Kafka transport| kafka[(Kafka, topics core.*)]
+  kafka --> wde[worker: domain-events]
+  kafka --> wcr[worker: cache-refresh]
+  wde --> pooler
+  wcr --> pooler
+  wcr --> valkey
+  api -->|/metrics| vm[VictoriaMetrics]
+  api -->|OFREP| flags[GO Feature Flag relay]
+  job[PreSync Job: doctrine:migrations:migrate, expand only] --> pooler
+```
+
+### 2.1 Workloads from the `vilna-service` library chart
+
+| Workload               | Command                                                                   | Replicas       | Notes                                                                                             |
+| ---------------------- | ------------------------------------------------------------------------- | -------------- | ------------------------------------------------------------------------------------------------- |
+| `api` Rollout          | `frankenphp run` on :8080                                                 | 1 test, 2 prod | Canary, `maxUnavailable: 0`, `/ping` startup and liveness, `/api/health` readiness, preStop sleep |
+| `worker-domain-events` | `bin/console messenger:consume domain-events --time-limit --memory-limit` | fixed, CPU HPA | One consumer per pod; consumer group `core-service.domain-events`; retry and DLQ topics           |
+| `worker-cache-refresh` | `bin/console messenger:consume cache-refresh ...`                         | fixed, CPU HPA | Same shape; handler is `CacheRefreshCommandHandler`                                               |
+| PreSync Job            | `bin/console doctrine:migrations:migrate --no-interaction`                | 1 per release  | Expand-only migrations; fails the sync before the Rollout changes                                 |
+| `kafka-provision` Job  | chart values: topics, SCRAM user `core-service`, ACLs                     | 1 per release  | Prefix ACL `core.` only                                                                           |
+
+Memory: api 0.50 GB budget for two replicas (strategy 10.2). Workers are sized in S15.3 with a measured `--memory-limit`; FrankenPHP worker mode keeps `FRANKENPHP_LOOP_MAX=500` (see `docs/frankenphp-worker-mode-comparison.md`).
+
+### 2.2 Component changes (code level)
+
+| Concern            | Today                                                                | Target                                                                                                                                                | Story        |
+| ------------------ | -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| Edge               | `Caddyfile`: TLS 443, HTTP/3, Mercure, vulcain                       | Site `:8080`, `auto_https off`, no `mercure`, no `vulcain`; security headers kept                                                                     | S15.2        |
+| Image              | `frankenphp_prod` with `.env`, git, composer, `ext-mongodb`          | Prod stage with `.dockerignore`d env files, no git or composer, `pdo_pgsql`, `rdkafka`, `redis`, `intl`, `opcache`; digest-pinned bases; multi-arch   | S15.2, S15.6 |
+| Health             | `/api/health`, 204, SQS `createQueue`, Mongo `listDatabases`         | `/ping` (route in `config/routes.yaml` or a Caddy `respond`), `/api/health` readiness with ORM `SELECT 1`, Valkey ping (non-fatal) and Kafka metadata | S15.4        |
+| Messaging          | SQS DSNs, `auto_setup: true`, `Aws\Sqs\SqsClient`                    | Kafka DSN from env, `auto_setup: false`, consumer group, retry and DLQ topics, no AWS SDK                                                             | S15.3        |
+| Event ids          | `prefix . bin2hex(random_bytes(16))`                                 | UUID v7 (`Symfony\Component\Uid\UuidV7`) produced by an injected factory, never a static call                                                         | S15.3        |
+| Idempotency        | none                                                                 | Idempotency middleware on the bus plus a tenant-keyed `processed_messages` table (CS-8) behind the shared package's store interface, per E13          | S15.3        |
+| Metrics            | `AwsEmfBusinessMetricsEmitter` and 31 more `Emf*` files under `src/` | `PrometheusBusinessMetricsEmitter` implementing `BusinessMetricsEmitterInterface`; `/metrics` controller; metric-to-name mapping table                | S15.4        |
+| Cache              | Redis adapter on `REDIS_URL`                                         | Same adapter, `REDIS_URL` points at Valkey with ACL user `cs`; namespace prefix `cs:`                                                                 | S15.5        |
+| Flags              | none                                                                 | OpenFeature client behind an Application port, GO Feature Flag provider (E28)                                                                         | S15.5        |
+| Persistence        | ODM documents, XML `*.mongodb.xml`, `Mongo*Repository`               | ORM entities, XML `*.orm.xml`, `Orm*Repository` (Infrastructure), `doctrine/migrations` under `migrations/`                                           | S32.2, S32.3 |
+| ULID type          | `UlidType` (Mongo BSON binary)                                       | DBAL `UlidDbalType` (type name `ulid`) mapping `App\Shared\Domain\ValueObject\Ulid` to PostgreSQL `uuid`; ODM `UlidType` removed in S32.4             | S32.2        |
+| Range filter       | `UlidRangeFilter` on ODM `Builder` (aggregation)                     | ORM `AbstractFilter` using `QueryBuilder` and a bound `uuid` parameter                                                                                | S32.3        |
+| Cache invalidation | ODM `onFlush`/`postFlush` listener with `UnitOfWork` accessors       | ORM `onFlush`/`postFlush` listener (`Doctrine\ORM\Event\OnFlushEventArgs`), same commands                                                             | S32.3        |
+| Tenant             | none                                                                 | `TenantContext` port (Application), `TenantFilter` (Doctrine SQL filter, `Infrastructure/Filter`), API Platform extension (`Infrastructure/Filter`)   | S34.2        |
+| Test DB            | `doctrine:mongodb:schema:*`, `DatabaseCleaner` drops collections     | `doctrine:migrations:migrate` and `TRUNCATE ... CASCADE` per test class                                                                               | S32.4        |
+
+## 3. Data Model (target)
+
+All ids are ULIDs stored as `uuid` (byte order of PostgreSQL `uuid` equals the Crockford-base32 lexicographic order of a ULID, which keeps `ORDER BY id` identical to today's cursor order; S21.4 proves it).
+
+```sql
+-- reference tables (no tenant_id): Citus create_reference_table
+CREATE TABLE customer_statuses (id uuid PRIMARY KEY, value varchar(255) NOT NULL);
+CREATE UNIQUE INDEX uniq_customer_statuses_value ON customer_statuses (value);
+CREATE TABLE customer_types (id uuid PRIMARY KEY, value varchar(255) NOT NULL);
+CREATE UNIQUE INDEX uniq_customer_types_value ON customer_types (value);
+
+-- tenant table: Citus create_distributed_table('customers', 'tenant_id')
+CREATE TABLE customers (
+  tenant_id   uuid        NOT NULL,
+  id          uuid        NOT NULL,
+  initials    varchar(255) NOT NULL,
+  email       varchar(255) NOT NULL,
+  phone       varchar(255) NOT NULL,
+  lead_source varchar(255) NOT NULL,
+  confirmed   boolean,
+  status_id   uuid        NOT NULL REFERENCES customer_statuses (id),
+  type_id     uuid        NOT NULL REFERENCES customer_types (id),
+  created_at  timestamptz NOT NULL,
+  updated_at  timestamptz NOT NULL,
+  PRIMARY KEY (tenant_id, id),
+  UNIQUE (tenant_id, email)
+);
+CREATE INDEX idx_customers_initials    ON customers (tenant_id, initials,    id);
+CREATE INDEX idx_customers_phone       ON customers (tenant_id, phone,       id);
+CREATE INDEX idx_customers_lead_source ON customers (tenant_id, lead_source, id);
+CREATE INDEX idx_customers_created_at  ON customers (tenant_id, created_at,  id);
+CREATE INDEX idx_customers_updated_at  ON customers (tenant_id, updated_at,  id);
+CREATE INDEX idx_customers_confirmed   ON customers (tenant_id, confirmed,   id);
+CREATE INDEX idx_customers_status      ON customers (tenant_id, status_id,   id);
+CREATE INDEX idx_customers_type        ON customers (tenant_id, type_id,     id);
+```
+
+- The index list mirrors `Customer.mongodb.xml` (each compound `(field, ulid)` becomes `(tenant_id, field, id)`), so the Mongo index strategy carries over one to one. The unique index on `email` becomes `(tenant_id, email)`.
+- Foreign keys from a distributed table to a reference table are allowed by Citus. No foreign key from a reference table to a distributed table. No foreign key between tenants.
+- Reference-table deletes are blocked by the foreign key (`ON DELETE RESTRICT`), which closes #334 (dangling references) and is mapped to a 409 problem response.
+- Column names are snake_case; the Domain property names do not change (XML mapping carries the translation).
+- E35 adds `customers.attributes jsonb`, `field_definitions`, `customer_sort_keys` later (section 7).
+
+### 3.1 Mapping from ODM to ORM
+
+| ODM construct                                        | ORM construct                                                                                                                                                                                                    |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `<id field-name="ulid" type="ulid" strategy="NONE">` | `<id name="ulid" type="ulid" column="id">` with `<generator strategy="NONE"/>`, composite with `tenant` field (`tenantId`); the API Platform identifier stays `ulid` only, so IRIs and GraphQL ids do not change |
+| `reference-one ... store-as="id"`                    | `many-to-one` with `join-column` to the reference table                                                                                                                                                          |
+| `date_immutable`, `date`                             | `datetimetz_immutable`, `datetimetz`                                                                                                                                                                             |
+| `dm->persist()` then `flush()`                       | `EntityManager::persist()` then `flush()` (same `BaseRepository::save`)                                                                                                                                          |
+| `DocumentManager::merge()` in `delete()`             | `EntityManager::find` or `getReference`; `merge()` is removed in ORM 3                                                                                                                                           |
+| `findAllIterable()` Mongo cursor                     | `Query::toIterable()` with `fetch-size`, no server-side cursor (Pooler safe: batches of `LIMIT/keyset`)                                                                                                          |
+| `UnitOfWork::getScheduledDocument*`                  | `UnitOfWork::getScheduledEntity*` and `getEntityChangeSet`                                                                                                                                                       |
+| Unique index violation                               | `UniqueConstraintViolationException` mapped to the existing 422 validation response                                                                                                                              |
+
+## 4. Messaging Design (E15 S15.3)
+
+| Topic (proposed)             | Producer                       | Key                      | Retry / DLQ                       | Consumer group               |
+| ---------------------------- | ------------------------------ | ------------------------ | --------------------------------- | ---------------------------- |
+| `core.customers.v1`          | `ResilientAsyncEventBus`       | customer id              | `core.customers.v1.retry`, `.dlq` | `core-service.domain-events` |
+| `core.customer-reference.v1` | same, reference-data events    | status or type id        | same                              | `core-service.domain-events` |
+| `core.cache-refresh.v1`      | `CacheRefreshCommand` dispatch | cache family + target id | same                              | `core-service.cache-refresh` |
+
+- Mapping of the current five transports: `domain-events` and `cache-refresh` become the two primary topics; `failed-*` become the `.retry` topics; `dead-domain-events` becomes `.dlq`. `InfiniteRetryStrategy` keeps its meaning (eventual delivery) but retries re-publish to `.retry` with backoff, never block a partition.
+- Envelope: `contracts/event-envelope/` schema of the platform (FR-32): `event_id` UUID v7, `event_name`, `occurred_on`, `aggregate_id`, `tenant_id`, `payload`. `tenant_id` and the actor fields requested by #397 are in the envelope from the first release (additive changes only afterwards).
+- `DomainEventMessageHandler` today acknowledges after running every subscriber and never retries on subscriber failure. With at-least-once Kafka delivery the handler gets an idempotency guard keyed by `(event_id, subscriber class)` so a replay does not double-emit metrics or double-refresh the cache.
+- Outbox: FR-32 requires an outbox only for topics whose consumers hold state or are authoritative. core-service consumers are a cache refresher and metrics, so no outbox is planned; revisit when #397 adds notification-service consumers (OQ-5).
+
+## 5. Observability Design (S15.4)
+
+- Port stays `BusinessMetricsEmitterInterface` (`emit`, `emitCollection`). New adapter `PrometheusBusinessMetricsEmitter` writes counters and gauges to a process-local registry (APCu, already installed) and a `/metrics` controller renders the Prometheus text format; worker processes expose the same endpoint on a separate port (9464) for the `ServiceMonitor`.
+- The EMF dimension model (`MetricDimensions`, `MetricDimension`) maps to Prometheus labels with an allow-list of label names and a fixed value set per label (`operation`, `resource`, `outcome`, `cache_family`, `source`), so a raw request path can never become a label (#336).
+- Mapping table (name, type): `customers_created_total` (counter), `customers_updated_total`, `customers_deleted_total`, `endpoint_invocations_total{operation,outcome}`, `cache_hits_total`, `cache_misses_total`, `cache_refresh_scheduled_total`, `cache_refresh_succeeded_total`, `cache_refresh_failed_total`, `cache_refresh_stale_served_total`, `retry_attempts_total`, `dlq_routed_total`, `event_subscriber_failures_total`, `messaging_dispatch_failures_total` (replaces `SqsDispatchFailureMetric`).
+- Standard HTTP RED metrics come from the platform (gateway and `ServiceMonitor` on Caddy metrics); the app adds business metrics only.
+- Logs: Monolog JSON formatter with `trace_id` extracted from `traceparent`; Caddy access log format keeps the `authorization` redaction and drops query strings for PII routes (#340).
+
+## 6. Delivery Mechanics (strategy 4.2)
+
+```text
+deploy/
+  chart/{Chart.yaml,values.yaml,values.schema.json,values-local.yaml,values-test.yaml,values-prod.yaml,
+         release.yaml,templates/,sealed/{test,prod}/,tests/}
+  routes/core-service.json
+  flags/{test.yaml,prod.yaml}
+  Tiltfile
+.github/workflows/{ci.yml,publish.yml,promote.yml}   # call the org reusable workflows
+```
+
+- `values.yaml` keys: image (digest from `release.yaml`), `env` (non-secret), `secrets` (names only; values are SealedSecrets `core-db` with the `core` login URL through the Pooler, `app-secret`, `kafka-scram`, `valkey-acl`), `workers[]`, `migrations.enabled`, `kafka.topics[]`, `probes`, `resources`, `hpa`, `networkPolicy` (egress to Pooler, Kafka, Valkey, relay, DNS only).
+- `release.yaml` is written only by the org GitHub App; the `service-ci.yml` required workflow and the branch ruleset protect it (strategy 4.3; core-service has no CODEOWNERS file today, so nothing relies on one). Existing `autorelease.yml` and `tempate-sync-pat.yml` interplay is reviewed in S15.6 (template-sync must not overwrite `deploy/`).
+- Test environment deploys `main`; prod deploys `deploy/prod`, promoted only after canary analysis and soak in test (ADR-9).
+- Local: `deploy/Tiltfile` fragment builds the image, installs the chart with `values-local.yaml` (one replica, dev secret, `*.localhost`), port-forwards 8080.
+- Compose stays the fast developer and CI stack: services `php` (dev target), `database` (`postgres:19`), `redis` (kept for local cache, or Valkey), a Kafka single-broker service (`apache/kafka-native`), and no `aws-emulator`, `mongo` or Mercure. Kafka replaces `aws-emulator` in `ensure-test-services`.
+- Makefile: new targets `forbid-legacy-stack` (grep gate), `migrations-migrate`, `migrations-diff-check`, `citus-guard`, `chart-lint`, `chart-unittest`, `flags-lint`, `worker-smoke`; removed or rewritten targets `setup-test-db`, `reset-db`, `load-fixtures`, `aws-emulator-smoke`, `aws-load-tests*`. Every new target is documented in `make help` (the `## ` comment convention) and in `docs/developer-guide.md`.
+
+## 7. E35 Roadmap Design (not migration work)
+
+```text
+customers(tenant_id, id, ..., attributes jsonb)
+field_definitions(tenant_id, path, type, filterable, sortable, PRIMARY KEY (tenant_id, path))
+customer_sort_keys(tenant_id, customer_id, path, num numeric, text text, ts timestamptz,
+                   PRIMARY KEY (tenant_id, customer_id, path))
+GIN  customers USING gin (attributes jsonb_path_ops)            -- per tenant partition via tenant_id filter
+BTREE customer_sort_keys (tenant_id, path, num), (tenant_id, path, text), (tenant_id, path, ts)
+```
+
+Writes validate `attributes` against a JSON Schema compiled from `field_definitions` and write sort keys in the same transaction. `AttributeFilter` and `AttributeOrderFilter` are API Platform filters (REST and GraphQL); `attributes @> :json` for equality; undefined path gives a 400. Citus: `customer_sort_keys` is co-located with `customers` on `tenant_id`; the Citus guard covers both tables. Optional later: ParadeDB `pg_search`.
+
+## 8. Architecture Decision Records (repository level)
+
+### CS-1 Tenant source and default tenant
+
+- Status: Proposed (needs OQ-1 answer from api-gateway-service; assumption recorded).
+- Context: no tenant concept exists; the shard-ready rules and the single filter need one from the first migration.
+- Decision: `TenantContext` (Application port) returns a ULID. Production implementation reads the identity context forwarded by the gateway after authentication (header or claim name fixed by the gateway contract, trusted only from the gateway through NetworkPolicy and a signature). Until that contract exists the implementation returns `CORE_DEFAULT_TENANT_ID` from configuration (single-tenant mode). The filter, keys and Citus guard behave identically in both modes.
+- Consequences: no schema change when real tenants arrive; a request without tenant context in multi-tenant mode is rejected with 401 before the repository is reached.
+- Rejected: deriving tenant from a request body field (client-controlled); adding `tenant_id` later (violates rule 1 and costs 1 to 2 months at the Citus step).
+
+### CS-2 ULID stored as native `uuid`
+
+- Status: Accepted (confirmed by S21.4).
+- Decision: custom DBAL type `ulid` mapping the Domain `Ulid` to PostgreSQL `uuid`; ids stay application-assigned; ordering equals today's string order.
+- Consequences: compact keys, native btree order, no `varchar(26)` comparisons; the DBAL type replaces the Mongo `UlidType` and keeps the existing transformer.
+- Rejected: `char(26)` (larger indexes, collation risk), `bigserial` (single-server sequence, breaks rule 3).
+
+### CS-3 Annotation-free XML mapping
+
+- Status: Accepted.
+- Decision: `config/doctrine/*.orm.xml`, `doctrine_orm` in `config/packages/doctrine.yaml`; no attributes in Domain entities; Deptrac unchanged.
+- Rejected: PHP attributes on Domain classes (violates the domain-purity rule in `AGENTS.md`).
+
+### CS-4 Migrations: expand only in the PreSync Job
+
+- Status: Accepted (strategy 5.7).
+- Decision: `doctrine/migrations`, one migration class per change, `up()` only additive (new table, nullable column, index created normally on a small table, `CONCURRENTLY` marked for later large tables); destructive changes ship one release later and need a human approval label.
+- Consequences: the previous Rollout revision always works against the new schema; a rollback never needs a down migration.
+
+### CS-5 Pooler-safe ORM usage
+
+- Status: Accepted (ADR-4, FR-14).
+- Decision: no `SET` statements, advisory locks, `LISTEN`, temp tables or server-side cursors; long transactions avoided; the `doctrine.dbal` connection uses `driver: pdo_pgsql` with emulated prepares disabled only if the S21.5 slice shows protocol-level prepared statements work through the Pooler; otherwise `PDO::ATTR_EMULATE_PREPARES` is enabled and documented. Native prepares through PgBouncer transaction mode need PgBouncer 1.21 or later with `max_prepared_statements` above 0 on the CNPG Pooler (org S25.3 setting, checked in S21.5). doctrine/migrations and Doctrine ORM take no advisory locks; the PreSync Job connection (Pooler or the CNPG `-rw` service) is decided in S21.5, because non-transactional DDL such as `CREATE INDEX CONCURRENTLY` and long statements may hit Pooler timeouts. A CI check runs the integration suite through a PgBouncer container in transaction mode.
+- Rejected: session pooling for core-service (wastes server connections; gateway alone uses session mode).
+
+### CS-6 One deliberate contract delta: malformed cursor is a 4xx
+
+- Status: Proposed (OQ-3).
+- Context: today `UlidFilterProcessor` ignores a malformed ULID or an unknown operator and the request succeeds with an unfiltered result, which silently returns the wrong page. The org acceptance criteria require a 4xx problem response.
+- Decision: pin today's behaviour in S32.1 as a characterization test marked `@group behaviour-delta`, change it in S32.3 with a Behat scenario that expects 400 `application/problem+json`, document the change in `docs/api-endpoints.md` and `CHANGELOG.md`, and regenerate the OpenAPI snapshot (the filter description gains a 400 response).
+- Rejected: keeping silent ignore (data-correctness hazard once clients paginate through large tenants).
+
+### CS-7 Cache semantics survive the ORM move unchanged
+
+- Status: Accepted.
+- Decision: keys, tags, TTLs, SWR and refresh policy classes (`CustomerCachePolicyCollection`, `CustomerCacheTagResolver`, `CacheKeyBuilder`) do not change; only the change-set source changes (CS listener port). Tags and keys gain no tenant segment in single-tenant mode; the tenant segment is added in S34.2 behind `TenantContext` so a multi-tenant deployment never shares cache entries.
+- Consequence: a one-time cache flush at cut-over is acceptable (Valkey starts empty by plan).
+
+### CS-8 Idempotency store
+
+- Status: Proposed (depends on the E13 shared package, S13.3).
+- Decision: use the shared package's idempotency middleware; its store is a PostgreSQL table in database `core` (`processed_messages(tenant_id uuid, message_id uuid, handler text, processed_at timestamptz, PRIMARY KEY (tenant_id, message_id, handler))`, a distributed table in the Citus guard) with a retention job, not Valkey, so that dedupe survives a cache flush. If the shared package from E13 ships a store without a tenant key, this repository keeps its own store behind the package's interface (risk CR-11).
+- Rejected: Valkey keys with TTL (a flush or outage would re-run side effects).
+
+### CS-9 Reference data is global, writes are admin-only
+
+- Status: Proposed (OQ-2).
+- Decision: keep `customer_types` and `customer_statuses` as Citus reference tables as the strategy states; the gateway route file marks POST, PUT, PATCH and DELETE on those resources admin-only (extends #332); the app keeps its own authorization check so the service does not rely on the gateway alone.
+- Consequence: if product later wants per-tenant statuses, add a nullable `tenant_id` table variant in a new migration; the Citus guard already enforces the rule on whichever shape lands.
+
+### CS-10 Citus guard on PostgreSQL 18 until Citus supports 19
+
+- Status: Accepted (strategy 3.1).
+- Decision: the guard job uses `citusdata/citus` (PostgreSQL 18 tag, pinned by digest) with the same migrations; it checks every table: either a distribution column `tenant_id` with `create_distributed_table`, or a listed reference table with `create_reference_table`. The classification of every table (distributed by `tenant_id`, reference, or coordinator-local such as `doctrine_migration_versions`) lives in `tests/Citus/tables.json` (created in S34.1, filled in S32.2). A negative fixture migration (a table without `tenant_id`) must fail the job.
+- Consequence: a Citus-incompatible construct (for example a unique key without the distribution column, a cross-tenant foreign key) fails the job before it reaches `main`.
+
+## 9. Risks and Mitigations (repository view)
+
+| Id    | Risk                                                                                        | Likelihood / Impact | Mitigation                                                                                                                   |
+| ----- | ------------------------------------------------------------------------------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| CR-1  | Cursor order differs between Mongo binary and PostgreSQL `uuid` for some ULIDs              | Low / High          | S21.4 test with 1000 generated and 100 boundary ULIDs (same millisecond, max and min values)                                 |
+| CR-2  | ORM change-set listener misses a write path (bulk update, `NormalizeCustomerEmailsCommand`) | Medium / Medium     | Port the repository-fallback classification of issue 176; Behat plus integration test per path                               |
+| CR-3  | 100 percent coverage and MSI gates slow or block the ORM rewrite                            | Medium / Medium     | Pinning tests first; split pull requests by story; never lower thresholds                                                    |
+| CR-4  | Pooler transaction mode breaks prepared statements or the paginator                         | Medium / High       | S21.5 slice first; CI job through PgBouncer                                                                                  |
+| CR-5  | Kafka transport package (E13) late or incompatible                                          | Medium / High       | S15.3 depends on S13.6; interface-level contract test in this repo; fall back to staying on in-memory transport in test only |
+| CR-6  | Tenant source unavailable when exposure starts                                              | Medium / Medium     | Default-tenant mode is complete and safe for a single-tenant launch; CS-1                                                    |
+| CR-7  | Reference tables writable by every tenant                                                   | Medium / High       | CS-9 admin-only; app-level check; test                                                                                       |
+| CR-8  | A blocker issue (#330 etc.) is closed incorrectly                                           | Low / High          | S15.1 guard reads issue state and requires the fixing PR to be merged and tests present                                      |
+| CR-9  | Worker pods leak memory in FrankenPHP/consumer mode                                         | Medium / Medium     | `--memory-limit` and `--time-limit`; `worker-smoke`; existing `memory-tests` pattern extended                                |
+| CR-10 | `check-architecture.php` and Deptrac need new directories (migrations, Citus guard)         | Medium / Low        | Request maintainer approval under the approval label; do not edit protected config                                           |
+| CR-11 | The shared idempotency store (E13) has no tenant key and fails the Citus guard              | Medium / Low        | Keep a local tenant-keyed store behind the same interface (CS-8)                                                             |
+
+## 10. Quality Gate Impact
+
+- No threshold changes. New classes ship with unit tests at 100 percent line coverage and mutation tests at 100 percent MSI. Deptrac layers stay: ORM and DBAL types live in Infrastructure; `TenantContext` interface in Application; entities in Domain without Doctrine imports.
+- Gates added (not lowered): `forbid-legacy-stack`, `citus-guard`, `chart-unittest`, `flags-lint`, `security-blockers-guard`.
+- `make ci` list in `Makefile` (`ci` target) gains the new targets; this is a Makefile change reviewed in the story pull request.
+- Contract gates: `openapi-diff.yml` and `graphql-diff.yml` stay as they are and must show only the documented deltas: CS-6 (malformed cursor 400) and the 409 on deleting a referenced type or status (T32.2.4, #334). Deltas introduced by the security fixes (#330, #332, #335, #344) are documented in their own pull requests.
