@@ -83,10 +83,10 @@ Skills with the same name as a repository skill follow the repository version (r
 | `README.md`                   | `0b48b0f814e79ba3422a8a0cd30df0d9742e9d600406068cf46d0808dbed3fcb` |
 | `research.md`                 | `afe9f0db025f02d0d24c172e0271b3c13987f48e2de5420c6d642c8856820e59` |
 | `product-brief.md`            | `3dd5001c02f65bb028ebf910431c3363124fba32735fde27d6c186c9a84f0f51` |
-| `prd.md`                      | `4c5ceb4cbeab51baf6df19b20a772b5d4b4954106715a22b9afae6f692646cda` |
-| `architecture.md`             | `015ba1da19711943d993555afa18e4f0ebe6c06eaf04b2ff6bafc92c6a9a60bd` |
-| `epics.md`                    | `ee9ab8f9e10fcce27dc452e1539a097a6bc1acf41e27a03041f511d9ec2a1682` |
-| `implementation-readiness.md` | `59e9e1a0e24a66f2cd4039fe28eb5d0ecc8a8e10d26b08faf49cee16417ffdea` |
+| `prd.md`                      | `a42473e6abac59a3a2e7739da0ceaf7fcfd88d6cdeaa6347982f87efeb45b3d6` |
+| `architecture.md`             | `fe240ab7c706b6e0367a85893a54f6d2df86005907a8a94e4f81b03f2472ad41` |
+| `epics.md`                    | `02458cd6d691efb8747800abba100d0a75651aadaa22c03bccb0dc04e50d0781` |
+| `implementation-readiness.md` | `276dbf4e23c191503544d0b19c1c05e6031a114fd988220be33fad2c741e156f` |
 
 ## Open Questions, Warnings, Blockers
 
@@ -189,10 +189,12 @@ Trigger: the org plan added the parity decisions P-D1 to P-D10 after an audit of
 | Effort            | Repository plan 89.5 d against 75 d in the org plan: E15 39.5 d against 26 d, the slices of E21 and E28 10 d against 9 d                                                                                                                                                                                                                                    |
 | Files not changed | No production code, locked configuration, threshold or steering file                                                                                                                                                                                                                                                                                        |
 
+Follow-up fix made after the approved review: the TEST Rollout is now blue-green with `prePromotionAnalysis` and a `previewService` (a canary `setCanaryScale` is invalid without `trafficRouting`), with fail-closed deadline, `failureLimit` and URL checks. An independent re-review on 2026-12-07 approved this fix after its findings were applied. Promotion in TEST waits for the `prePromotionAnalysis` and is automatic. The library chart renders the strategy from `rollout.strategy`, with `blueGreen` allowed only in TEST and `canary` only in prod. Lanes that did not run are reported as `not run`, and `restartPolicy: Never` is set on the verify pod and the prod smoke Job pod.
+
 ### Org follow-ups (points the org plan has to take over)
 
 1. S15.9 is 3 d in the org plan and 6.5 d here; S15.10 to S15.12 (9.5 d) and T15.8.6 are not in the org plan, so the E15 total differs (39.5 d against 26 d).
-2. Org S36.2 names `prePromotionAnalysis`, which Argo Rollouts has only for blue-green; the `api` Rollout is a canary: TEST uses `setCanaryScale` of one replica with three analysis steps against the `canaryService` (T15.9.5), prod uses the steps 25, 50, 100 (T15.9.9), so the org story must say which form it means.
+2. TEST is blue-green with `prePromotionAnalysis`, as org S36.2 says (T15.9.5); prod is the replica-ratio canary 25, 50, 100 (T15.9.9).
 3. The org publish workflow must accept a second image (the verify image) and carry its digest in `release.yaml`.
 4. Org S36.15 has no lane for the core-service audit line (T15.4.6).
 5. The third acceptance criterion of org S32.5 (seed-data rehearsal) conflicts with the deferral of S32.5 (decision C3).
@@ -201,8 +203,10 @@ Trigger: the org plan added the parity decisions P-D1 to P-D10 after an audit of
 8. The AWS k6 harness (`tests/Load/aws-*`) is kept until org S30.3 decides keep or drop.
 9. The gate budgets of CS-NFR-16 (90, 15, 5 and 15 minutes) are proposals and unmeasured.
 10. OQ-8 (the smoke principal) needs the gateway and IAM contract before the prod probes and the gateway-route check can be switched on; until then the prod smoke calls the canary Service directly and no flag step goes above the QA cohort. The TEST Jobs need a sealed `verify-principal`.
-11. Org S36.5 (nightly suites) covers frontends only; `nightly.yml` is self-contained here.
-12. The residuals (CS-NFR-14, readiness 8.4, OQ-10) are pending owner sign-off in org S0.13.
+11. S36.2 verify Job runs lanes as ordered init containers (Argo runs the templates and metrics of a `prePromotionAnalysis` concurrently, so core-service orders the lanes inside one Job).
+12. The `vilna-service` library chart (S7.11) must render `spec.strategy` from values and support blue-green with `prePromotionAnalysis`.
+13. Org S36.5 (nightly suites) covers frontends only; `nightly.yml` is self-contained here.
+14. The residuals (CS-NFR-14, readiness 8.4, OQ-10) are pending owner sign-off in org S0.13.
 
 ### Proposed issue checklist detail for the new stories
 

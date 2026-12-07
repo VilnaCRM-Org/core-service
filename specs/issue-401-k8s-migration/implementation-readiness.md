@@ -132,6 +132,8 @@ Proceed to an independent review of the parity amendment (section 8), then to pu
 
 ## 8. Parity Re-check (2026-12-07)
 
+Follow-up fix after the approved review: the TEST Rollout was changed from a canary with `setCanaryScale` (invalid without `trafficRouting`) to blue-green with `prePromotionAnalysis` and a `previewService`, and fail-closed deadline, `failureLimit` and URL checks were added (T15.9.5, T15.9.7, T15.9.9, T15.8.2). An independent re-review on 2026-12-07 approved this fix after its findings were applied. In TEST the `api` Rollout is blue-green with an `activeService`, a `previewService` with one preview pod, and the default promotion, which waits for the `prePromotionAnalysis`. The library chart renders `spec.strategy` from `rollout.strategy`, and the schema allows `blueGreen` only in TEST and `canary` only in prod. The verify pod and the prod smoke Job pod both set `restartPolicy: Never`.
+
 Reviewer: the author of the amendment (self-check), followed by an independent review on 2026-12-07 by a reviewer that did not write the bundle. Over four rounds that review found 4 blocking findings in round 1, 3 in round 2 and 1 in round 3, plus minor points, and approved in round 4. Every finding is fixed in this section and in the files it names. Inputs: the parity audit of the shared infrastructure template (rows TPL-P-1 to TPL-P-50), the org parity decisions P-D1 to P-D10, the org stories S15.9 and S36.1 to S36.44 that apply to core-service, and the 20 workflow files of this repository.
 
 ### 8.1 Checks re-run
@@ -205,7 +207,7 @@ All residuals R-S1 to R-S6, and the residual rows of the parity trace (CS-NFR-14
 
 ### 8.5 Points for the org plan
 
-- Org S36.2 names `prePromotionAnalysis`; Argo Rollouts has it only for blue-green. The `api` Rollout here is a canary: T15.9.5 defines the TEST steps (`setCanaryScale` of one replica, three consecutive analysis steps against the `canaryService`, then `setWeight: 100`) and T15.9.9 the prod steps (25, 50, 100, then the library chart's route-register analysis); the org story needs the same wording.
+- TEST is blue-green with `prePromotionAnalysis`, as org S36.2 says (T15.9.5); prod is the replica-ratio canary 25, 50, 100 with an inline smoke analysis step and the library chart's route-register analysis (T15.9.9). No canary `setCanaryScale` is used, because Argo Rollouts rejects it without `trafficRouting`.
 - The org publish workflow must accept a second image (the verify image of T15.9.1) and carry its digest.
 - Org S36.15 (log archive) has no lane for the core-service audit line of T15.4.6.
 - Org S32.5 has a third acceptance criterion (seed-data rehearsal) that the deferral of S32.5 (C3) makes inapplicable; the org plan needs the same note.
@@ -214,9 +216,11 @@ All residuals R-S1 to R-S6, and the residual rows of the parity trace (CS-NFR-14
 - The org effort of S15.9 is 3 d and the repository plan needs 6.5 d; S15.10 to S15.12 (9.5 d) are not in the org plan.
 - The AWS k6 harness (`tests/Load/aws-*`) is kept until org S30.3 decides.
 - Org S36.5 (nightly suites) covers frontends only, so `nightly.yml` is self-contained here; the org plan needs a service-level nightly or accepts this one.
-- The TEST verify Jobs need a sealed `verify-principal`: a test-only signed identity context for the default tenant with the role CS-9 needs for reference-data writes; the org gateway and IAM contract has to allow such an identity in TEST (OQ-8).
+- Argo runs the templates and metrics of a `prePromotionAnalysis` concurrently, so the core-service verify Job orders its lanes inside one Job (Behat and Schemathesis as `initContainers`, k6 as the main container). Follow-up for the org plan: S36.2 verify Job runs lanes as ordered init containers.
+- The `vilna-service` library chart (S7.11) must render `spec.strategy` from values and support blue-green with `prePromotionAnalysis`.
+- The TEST verify Job needs a sealed `verify-principal`: a test-only signed identity context for the default tenant with the role CS-9 needs for reference-data writes; the org gateway and IAM contract has to allow such an identity in TEST (OQ-8).
 - Prod canary steps follow the org 25, 50, 100 with the library chart's route-register analysis after 100; the org story must confirm that smoke Jobs may target the `canaryService`.
 
 ### 8.6 Verdict
 
-**READY WITH CONDITIONS, independently reviewed.** The bundle meets the checks of 8.1. An independent review of the amendment (2026-12-07, four rounds) approved it after fixes: the TEST canary Service with a digest check, the prod smoke path with a report-only PostSync copy, the exception list of the lane contract test, `verify-principal` with the test signer and the tenancy guard, C3 recorded as a product-owner decision, and the minor points. Open conditions: OQ-1, OQ-2, OQ-8 to OQ-11, the measurement of C2 in S15.3, the five security blockers for exposure, the review of the points in 8.5 with the org plan, and owner sign-off of the residuals in org S0.13.
+**READY WITH CONDITIONS, independently reviewed.** The bundle meets the checks of 8.1. An independent review of the amendment (2026-12-07, four rounds) approved it after fixes: the TEST blue-green `previewService` with a digest check, the prod smoke path with a report-only PostSync copy, the exception list of the lane contract test, `verify-principal` with the test signer and the tenancy guard, C3 recorded as a product-owner decision, and the minor points. Open conditions: OQ-1, OQ-2, OQ-8 to OQ-11, the measurement of C2 in S15.3, the five security blockers for exposure, the review of the points in 8.5 with the org plan, and owner sign-off of the residuals in org S0.13.
