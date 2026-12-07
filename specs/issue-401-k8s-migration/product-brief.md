@@ -1,6 +1,6 @@
 # Product Brief: core-service on the Kubernetes-Native Platform
 
-Date: 2026-12-06. Owner issue: VilnaCRM-Org/core-service#401 (E15). Org source: `specs/issue-307-k8s-native-platform/` in VilnaCRM-Org/bootstrap-infrastructure#311.
+Date: 2026-12-06; amended 2026-12-07 for the parity decisions. Owner issue: VilnaCRM-Org/core-service#401 (E15). Org source: `specs/issue-307-k8s-native-platform/` in VilnaCRM-Org/bootstrap-infrastructure#311.
 
 ## Problem
 
@@ -20,7 +20,8 @@ Run core-service in the shared k3s cluster from the same Helm chart in test and 
 3. Kafka instead of SQS, Prometheus instead of EMF, the standalone Valkey for cache, OpenFeature flags with default off,
 4. a hardened, signed, multi-arch image and the standard deploy layout,
 5. exposure only through a caller-side flag ladder (QA, 1, 5, 25, 50, 100 percent) and dark promotion with a p95 budget,
-6. a public API contract that changes only by the documented deltas: the malformed-cursor 400 (CS-6), the 409 on deleting a referenced type or status (T32.2.4) and the deltas of the security fixes #330, #332, #335 and #344, which their own pull requests document; the committed OpenAPI and GraphQL snapshots show no other diff.
+6. a delivery gate with no weaker test than the legacy lanes: the full repository gate before publish, a verify Job in test, a read-only smoke and rollback in prod, probes and nightly suites (parity decision P-D6, ADRs CS-13 to CS-15),
+7. a public API contract that changes only by the documented deltas: the malformed-cursor 400 (CS-6), the 409 on deleting a referenced type or status (T32.2.4) and the deltas of the security fixes #330, #332, #335 and #344, which their own pull requests document; the committed OpenAPI and GraphQL snapshots show no other diff.
 
 ## Users and Value
 
@@ -33,7 +34,7 @@ Run core-service in the shared k3s cluster from the same Helm chart in test and 
 
 ## Scope
 
-In scope (this repository): E15 (8 stories), E32 (6), E34 (4), E35 (4, roadmap), the core-service slice of E21 (3 stories: S21.1, S21.4, S21.5) and of E28 (1 consumer story). 26 stories in total, expanded to repository tasks in `epics.md`.
+In scope (this repository): E15 (12 stories: the 8 of the first plan, org S15.9, and the repository stories S15.10 to S15.12), E32 (6), E34 (4), E35 (4, roadmap), the core-service slice of E21 (3 stories: S21.1, S21.4, S21.5) and of E28 (1 consumer story). 30 stories in total, expanded to repository tasks in `epics.md`.
 
 Out of scope here (owned elsewhere, referenced by id): the shared Kafka transport package and slim image (E13, php-service-template), the `vilna-service` library chart (E7), Kafka and Valkey and CNPG platform components (E2, E5, E25, E27), the gateway route and authentication contract (E16, E17), CRM caller-side flag (E14 pattern, crm). core-service consumes their outputs.
 
@@ -51,13 +52,13 @@ Out of scope here (owned elsewhere, referenced by id): the shared Kafka transpor
 
 ## Constraints and Assumptions
 
-> Assumption: the platform inventory (P0, A1) will find no live core-service data, because the service has never been deployed (strategy section 2). S15.7 and S32.5 and S32.6 are built but stay conditional.
+> Assumption: the platform inventory (P0, A1) will find no live core-service data, because the service has never been deployed (strategy section 2). S15.7 stays conditional, and S32.5 and S32.6 are deferred (decision C3) until a live store is found.
 
 > Assumption: tenant identity arrives from the gateway or IAM contract after #330 closes. Until then a configured default tenant is used (ADR CS-1). The gateway claim name is an open question for api-gateway-service.
 
-> Assumption: strategy 10.2's 0.50 GB core-service memory budget covers the API and worker pods together; S15.3 measures worker usage, and S15.6 resolves condition C2 before chart sizing.
+> Assumption: strategy 10.2's 0.50 GB core-service memory budget covers the API and worker pods together; S15.3 measures worker usage and org decision C2 settles the shape (one worker Deployment if it fits 0.50 GB). Migration Jobs use the CNPG `-rw` service, not the Pooler (org decision C4).
 
-- Repository rules win over plugin skills (`AGENTS.md`). All commands run through `make`. No static methods. No threshold is lowered. Protected configuration changes go to a maintainer under the approval label.
+- Repository rules win over any generic skill (`AGENTS.md`). All commands run through `make`. No static methods. No threshold is lowered. Protected configuration changes go to a maintainer under the approval label.
 - Commits and pull-request titles follow `type(#issue): subject`, with the issue of the owning epic. Work is delivered one pull request at a time (serial CI), not as one large change.
 
 ## Risks (top 5)
@@ -68,4 +69,4 @@ Out of scope here (owned elsewhere, referenced by id): the shared Kafka transpor
 | R38 | Schema drifts away from shard-ready                                | Citus guard as a required job (S34.3), single tenant filter (S34.2)             |
 | R39 | ORM estimate (2 to 3 weeks) is exceeded                            | E21 slice confirms it in P0 (S21.6 of the org plan)                             |
 | R8  | Kafka at-least-once duplicates side effects                        | Idempotent consumers and UUID v7 event ids before Kafka goes live (S15.3)       |
-| R36 | A live legacy store appears late                                   | S32.5 and S32.6 prepared; old store stays snapshotted                           |
+| R36 | A live legacy store appears late                                   | S32.5 and S32.6 are planned but deferred; the old store stays snapshotted       |

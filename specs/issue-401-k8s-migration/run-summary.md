@@ -4,30 +4,30 @@ Bundle directory: `specs/issue-401-k8s-migration/` (follows `specs/issue-176-asy
 
 Task: Plan the core-service part of the Kubernetes-native platform migration (epics E15 #401, E32 #398, E34 #399, E35 #400, plus the core-service slices of E21 and E28), grounded in the real code, from the approved org plan `specs/issue-307-k8s-native-platform/` in VilnaCRM-Org/bootstrap-infrastructure#311.
 
-Scope guard: planning only. No production code, threshold, protected configuration or agent steering file (`AGENTS.md`, `CLAUDE.md`, `.claude/**`) was changed.
+Scope guard: planning only. No production code, threshold, protected configuration or agent steering file was changed.
 
-Plugin: `php-backend-sdlc` (`/sdlc-plan` planning stage and its `bmad-autonomous-planning` skill). Repository rules won over the plugin where they differ: this repository's `bmad-autonomous-planning` skill, `AGENTS.md` and the issue-176 bundle shape were followed. The repository has no `.claude/php-sdlc.yml` and no governance block in `CLAUDE.md`, so `/sdlc-setup` has not been run here; `validate-profile.sh` was therefore not run.
+Planning skill: this repository's `bmad-autonomous-planning`. Repository rules won where they differ from any generic guidance: `AGENTS.md` and the issue-176 bundle shape were followed. The repository has no software-delivery profile file, so no profile validation was run.
 
 ## Stage Execution Log
 
-The repository skill asks for one subagent per BMALPH stage with `_bmad/` assets. `_bmad/` is not present in this checkout (it is created locally by `bmalph init` and git-ignored) and no subagent tool was available, so every stage was executed by the single worker, following the stage order and artifact contents of the skill. This differs from the skill's "one subagent per stage" rule and is recorded as a deviation.
+The repository skill asks for one separate pass per BMALPH stage with `_bmad/` assets. `_bmad/` is not present in this checkout (it is created locally by `bmalph init` and git-ignored) and no way to run separate passes was available, so every stage was executed by the single worker, following the stage order and artifact contents of the skill. This differs from the skill's "one separate pass per stage" rule and is recorded as a deviation.
 
-| Phase                    | BMALPH command             | Artifact                      | Status                                                                                       |
-| ------------------------ | -------------------------- | ----------------------------- | -------------------------------------------------------------------------------------------- |
-| Research                 | `analyst`                  | `research.md`                 | Complete, direct synthesis from code and org plan                                            |
-| Product brief            | `create-brief`             | `product-brief.md`            | Complete                                                                                     |
-| PRD                      | `create-prd`               | `prd.md`                      | Complete (38 FR, 13 NFR)                                                                     |
-| Architecture             | `create-architecture`      | `architecture.md`             | Complete (12 ADRs, 11 risks)                                                                 |
-| Epics and stories        | `create-epics-stories`     | `epics.md`                    | Complete (26 stories, 140 tasks)                                                             |
-| Implementation readiness | `implementation-readiness` | `implementation-readiness.md` | Self-review PASS with conditions; independent review done (section 6: READY WITH CONDITIONS) |
+| Phase                    | BMALPH command             | Artifact                      | Status                                                                                                                                                                                                    |
+| ------------------------ | -------------------------- | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Research                 | `analyst`                  | `research.md`                 | Complete, direct synthesis from code and org plan                                                                                                                                                         |
+| Product brief            | `create-brief`             | `product-brief.md`            | Complete                                                                                                                                                                                                  |
+| PRD                      | `create-prd`               | `prd.md`                      | Complete (49 FR, 18 NFR; 38 and 13 before the parity amendment)                                                                                                                                           |
+| Architecture             | `create-architecture`      | `architecture.md`             | Complete (16 ADRs, 16 risks; 12 and 11 before the amendment)                                                                                                                                              |
+| Epics and stories        | `create-epics-stories`     | `epics.md`                    | Complete (30 stories, 168 tasks; 26 and 140 before the amendment)                                                                                                                                         |
+| Implementation readiness | `implementation-readiness` | `implementation-readiness.md` | Self-review PASS with conditions. The independent review (section 6) covers only the content before the parity amendment; the amendment (section 8) is self-checked and still needs an independent review |
 
-Validation rounds: research 1, brief 1, PRD 1, architecture 1, epics 1, readiness 1 self-review pass with 5 corrections (listed in `implementation-readiness.md` section 4). The self-review ran in this worker. The independent review requested by the brief was completed separately by a reviewer that did not write the bundle on 2026-12-06; its findings and conditions C1 to C4 are in `implementation-readiness.md` section 6.
+Validation rounds: research 1, brief 1, PRD 1, architecture 1, epics 1, readiness 1 self-review pass with 5 corrections (listed in `implementation-readiness.md` section 4). The self-review ran in this worker. The independent review requested by the brief was completed separately by a reviewer that did not write the bundle on 2026-12-06, on the content before the parity amendment; its findings and conditions C1 to C4 are in `implementation-readiness.md` section 6. The parity amendment of 2026-12-07 was independently reviewed in four rounds and approved (`implementation-readiness.md` section 8).
 
 ## Skill Triage
 
-Verdicts follow the plugin rule: every skill gets EXECUTE with evidence or NOT APPLICABLE with a reason. The run changes only Markdown under `specs/`.
+Verdicts follow the skill-triage rule: every skill gets EXECUTE with evidence or NOT APPLICABLE with a reason. The run changes only Markdown under `specs/`.
 
-### Repository skills (`.claude/skills`)
+### Repository skills
 
 | Skill                         | Verdict        | Evidence or reason                                                                                                             |
 | ----------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------ |
@@ -52,7 +52,7 @@ Verdicts follow the plugin rule: every skill gets EXECUTE with evidence or NOT A
 | query-performance-analysis    | NOT APPLICABLE | No query runs now; `EXPLAIN` assertions planned in T21.4.6, T32.3.5, T35.4.2                                                   |
 | structurizr-architecture-sync | NOT APPLICABLE | No component changes now; `workspace.dsl` updates are planned in S15.2, S15.3, S32.4                                           |
 
-### Plugin skills (`php-backend-sdlc`)
+### Additional skills
 
 Skills with the same name as a repository skill follow the repository version (rule: repository rules first) and share its verdict above.
 
@@ -66,39 +66,40 @@ Skills with the same name as a repository skill follow the repository version (r
 
 ## Commands Run
 
-| Command                                                                                                                        | Result                                                                                                                               |
-| ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `git status`, `git branch -a` in `/home/user/core-service`                                                                     | Branch `claude/vilnacrm-sdlc-orchestrator-xcu1qj` exists locally and on origin with no commit beyond `main` (HEAD `8304100`); reused |
-| `gh api repos/VilnaCRM-Org/core-service/issues/{n}` (read only) for 330, 332, 335, 343, 344, 355, 327, 396, 398, 399, 400, 401 | All open; titles recorded in `research.md`; no write call                                                                            |
-| `prettier --config .prettierrc.yml --write` then `--check` on `specs/issue-401-k8s-migration/*.md`                             | All files use Prettier code style (prettier 3.9.10)                                                                                  |
-| `make docs-check`                                                                                                              | `docs-check: validated 21 required documents and local Markdown links`                                                               |
-| Trailing-whitespace grep over the bundle                                                                                       | None                                                                                                                                 |
-| markdownlint (super-linter `VALIDATE_MARKDOWN`)                                                                                | Not run: tool not installed locally; CI super-linter step is `continue-on-error` and auto-fixes Prettier                             |
-| `make ci`, unit, integration, Behat, Infection, Psalm, PHPInsights, Deptrac                                                    | Not run: no code changed; Docker stack not started for a documentation-only change                                                   |
+| Command                                                                                                                        | Result                                                                                                   |
+| ------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| `git status`, `git branch -a` in `/home/user/core-service`                                                                     | The working branch exists locally and on origin with no commit beyond `main` (HEAD `8304100`); reused    |
+| `gh api repos/VilnaCRM-Org/core-service/issues/{n}` (read only) for 330, 332, 335, 343, 344, 355, 327, 396, 398, 399, 400, 401 | All open; titles recorded in `research.md`; no write call                                                |
+| `prettier --write` then `--check` on `specs/issue-401-k8s-migration/*.md` from the repository root (uses `.prettierrc.yml`)    | All files use Prettier code style (prettier 3.8.1), run again after the parity amendment                 |
+| `make docs-check`                                                                                                              | `docs-check: validated 21 required documents and local Markdown links`                                   |
+| Trailing-whitespace grep over the bundle                                                                                       | None                                                                                                     |
+| markdownlint (super-linter `VALIDATE_MARKDOWN`)                                                                                | Not run: tool not installed locally; CI super-linter step is `continue-on-error` and auto-fixes Prettier |
+| `make ci`, unit, integration, Behat, Infection, Psalm, PHPInsights, Deptrac                                                    | Not run: no code changed; Docker stack not started for a documentation-only change                       |
 
 ## Artifact Checksums (sha256, taken after formatting; `run-summary.md` cannot hash itself)
 
 | File                          | sha256                                                             |
 | ----------------------------- | ------------------------------------------------------------------ |
-| `README.md`                   | `0ded8643efe97ba52847b18ac59d1dd0921efdc2ea5f023bc9b3218b3f53279d` |
-| `research.md`                 | `859379aa78039ee413aa5bf5b3a18dfbb6ed012b7b5ccb94de0ac76b24a26564` |
-| `product-brief.md`            | `8e6ccadab6f2a0dd6a596179fdf968a33866d09b3b15f5e1f96fa4579f8c2da4` |
-| `prd.md`                      | `8fada9690cd811b74d26bd453f1873b5dd390c4f0828bf0e12810bfaaaf8a654` |
-| `architecture.md`             | `4b205e709cc8d51f83c99818d4a71d66a795129489c4e96ca81b9415cff3603b` |
-| `epics.md`                    | `d111d9fd2b5da4f4f7131b029dd7f9f68b615cd0041633b3dda346cd815806d7` |
-| `implementation-readiness.md` | `a0d43721021e33e699cf548f3f413b4c1b87273a3b1b927db0fc898f1cea4a7f` |
+| `README.md`                   | `0b48b0f814e79ba3422a8a0cd30df0d9742e9d600406068cf46d0808dbed3fcb` |
+| `research.md`                 | `afe9f0db025f02d0d24c172e0271b3c13987f48e2de5420c6d642c8856820e59` |
+| `product-brief.md`            | `3dd5001c02f65bb028ebf910431c3363124fba32735fde27d6c186c9a84f0f51` |
+| `prd.md`                      | `4c5ceb4cbeab51baf6df19b20a772b5d4b4954106715a22b9afae6f692646cda` |
+| `architecture.md`             | `015ba1da19711943d993555afa18e4f0ebe6c06eaf04b2ff6bafc92c6a9a60bd` |
+| `epics.md`                    | `ee9ab8f9e10fcce27dc452e1539a097a6bc1acf41e27a03041f511d9ec2a1682` |
+| `implementation-readiness.md` | `59e9e1a0e24a66f2cd4039fe28eb5d0ecc8a8e10d26b08faf49cee16417ffdea` |
 
 ## Open Questions, Warnings, Blockers
 
-- Independent readiness review done on 2026-12-06 (`implementation-readiness.md` section 6): READY WITH CONDITIONS, 0 blocking, 7 major (4 fixed, 1 accepted, 2 open), 12 minor findings; conditions C1 to C4 gate S15.4, S15.6, S21.6 and S21.5.
+- Independent readiness review of 2026-12-06 (`implementation-readiness.md` section 6, content before the parity amendment): READY WITH CONDITIONS, 0 blocking, 7 major (4 fixed, 1 accepted, 2 open), 12 minor findings. Conditions C1 to C4 were decided on 2026-12-06 and applied (section 8.3 of the readiness check). The parity amendment of 2026-12-07 was independently reviewed in four rounds and approved (`implementation-readiness.md` section 8).
 - OQ-1 (tenant source, gateway contract) and OQ-2 (who writes reference data) need answers before S34.2 and S32.2.
-- OQ-3 (malformed cursor is 4xx) is one of the planned contract deltas (the other is the 409 of T32.2.4); product confirmation needed before S32.3.
+- OQ-3 is decided (2026-12-06): a malformed cursor returns 400. It is one of the planned contract deltas (the other is the 409 of T32.2.4); snapshots and changelog are updated in T21.4.7.
 - OQ-5 (topic and event schema names, `#397` notification events) must be agreed with the platform event-envelope contract before S15.3 merges.
 - Blocker for exposure, not for planning: #330, #332, #335, #343, #344 are open.
 - Org-text note: the strategy cites #327 for "secrets out of the image"; the issue is titled "signed, multi-arch, reproducible image". Both halves are planned.
-- Git note: the commit carries the session's attribution trailer.
 
-## Review round (cubic, PR #402)
+## Review round 1 (automated review, PR #402)
+
+The review rounds in this section and the next three, and the independent re-checks named in them, cover the bundle as it stood before the parity amendment of 2026-12-07 (next section but one); none of them reviewed the amendment.
 
 Automated review raised 23 findings; all were checked against the bundle and the code at HEAD and all led to edits. Changes:
 
@@ -118,7 +119,7 @@ Independent check of the round: five follow-up fixes.
 - T15.6.2, T15.8.5 and CS-NFR-3 describe the 0.50 GB as the budget for api and workers together (condition C2).
 - The readiness coverage row names S28.2c and links bootstrap-infrastructure#331.
 
-## Review round 2 (cubic, PR #402)
+## Review round 2 (automated review, PR #402)
 
 Six further findings on the new head; all were verified against the bundle, `Dockerfile`, `.github/openapi-spec/spec.yaml` and the handler code, and all were valid.
 
@@ -170,9 +171,51 @@ One finding on `epics.md`, valid as a wording issue; task, story, FR, NFR and AD
 | ---------- | ----------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | 4817333193 | T15.2.4 creates `.env.local.php` but its task text asks for an image with no `.env*` file | Valid. The task text now allows only that `.env.local.php`, with `APP_ENV` and `APP_DEBUG` as its only keys, matching the Verification column |
 
+## Parity Amendment (2026-12-07)
+
+Trigger: the org plan added the parity decisions P-D1 to P-D10 after an audit of the shared infrastructure template (50 rows) and the pull request lanes of this repository. This section records what the amendment changed. Its checks are in `implementation-readiness.md` section 8. **An independent review blocked the first version of the amendment; after three rounds of fixes it approved the amendment on 2026-12-07.**
+
+### Changes
+
+| Area              | Change                                                                                                                                                                                                                                                                                                                                                      |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Requirements      | CS-FR-39 to CS-FR-49 (publish precondition, TEST verify Job, prod post-sync smoke, probes and nightly suites, lane binding, alerts, dashboard and runbooks, render and k3d install, chart guards, labels, pin rule and template sync, migration through `-rw`); CS-NFR-14 to CS-NFR-18 (parity, fail closed, gate duration, alert hygiene, read-only smoke) |
+| Decisions         | ADRs CS-13 (three-layer CD test gate), CS-14 (`make ci-release` and the subset rule), CS-15 (read-only prod smoke), CS-16 (stateless chart); CS-4 label, CS-5 `-rw`, CS-6 Accepted; risks CR-12 to CR-16; open questions OQ-8 to OQ-11                                                                                                                      |
+| Org decisions     | C1 sidecar exporter, C2 measure then one Deployment, C3 (product owner, 2026-12-06) S32.5 and S32.6 deferred, C4 `-rw`, OQ-3 400 for a malformed cursor; P-D6, P-D7, P-D9 applied, P-D1 to P-D5, P-D8 and P-D10 traced in `prd.md` section 8.3                                                                                                              |
+| Stories added     | S15.9 (org story, 6.5 d here against 3 d in the org plan), S15.10 (3.5 d), S15.11 (4 d), S15.12 (2 d); the last three are repository stories that the org plan does not list                                                                                                                                                                                |
+| Stories changed   | S15.6 (T15.6.2, T15.6.5, T15.6.7), S15.8 (T15.8.2 to T15.8.5, new T15.8.6, 3.5 d), S15.1, S15.3 (T15.3.4, T15.3.5, T15.3.10), S15.4 (T15.4.2, T15.4.6), S21.4 (T21.4.5, new T21.4.7, 3.5 d with S21.5), S21.5 (new T21.5.5), S32.3 and S32.5 and S32.6 wording                                                                                              |
+| Parity trace      | `prd.md` section 8: 14 weaker or GAP rows mapped (12 to a core-service task, 2 residual), 36 other rows bound, decisions P-D1 to P-D10 traced                                                                                                                                                                                                               |
+| Counts            | Stories 26 to 30; tasks 140 to 168; FR 38 to 49; NFR 13 to 18; ADRs 12 to 16; risks 11 to 16; open questions 7 to 11                                                                                                                                                                                                                                        |
+| Effort            | Repository plan 89.5 d against 75 d in the org plan: E15 39.5 d against 26 d, the slices of E21 and E28 10 d against 9 d                                                                                                                                                                                                                                    |
+| Files not changed | No production code, locked configuration, threshold or steering file                                                                                                                                                                                                                                                                                        |
+
+### Org follow-ups (points the org plan has to take over)
+
+1. S15.9 is 3 d in the org plan and 6.5 d here; S15.10 to S15.12 (9.5 d) and T15.8.6 are not in the org plan, so the E15 total differs (39.5 d against 26 d).
+2. Org S36.2 names `prePromotionAnalysis`, which Argo Rollouts has only for blue-green; the `api` Rollout is a canary: TEST uses `setCanaryScale` of one replica with three analysis steps against the `canaryService` (T15.9.5), prod uses the steps 25, 50, 100 (T15.9.9), so the org story must say which form it means.
+3. The org publish workflow must accept a second image (the verify image) and carry its digest in `release.yaml`.
+4. Org S36.15 has no lane for the core-service audit line (T15.4.6).
+5. The third acceptance criterion of org S32.5 (seed-data rehearsal) conflicts with the deferral of S32.5 (decision C3).
+6. Org S36.41 excludes core-service by default; OQ-10 asks whether the reviewer gate applies to prod promotion.
+7. The org dependency list of S15.6 lacks S15.10, and that of S15.8 lacks S15.12 (the org S15.8 already names S15.9 and S36.44).
+8. The AWS k6 harness (`tests/Load/aws-*`) is kept until org S30.3 decides keep or drop.
+9. The gate budgets of CS-NFR-16 (90, 15, 5 and 15 minutes) are proposals and unmeasured.
+10. OQ-8 (the smoke principal) needs the gateway and IAM contract before the prod probes and the gateway-route check can be switched on; until then the prod smoke calls the canary Service directly and no flag step goes above the QA cohort. The TEST Jobs need a sealed `verify-principal`.
+11. Org S36.5 (nightly suites) covers frontends only; `nightly.yml` is self-contained here.
+12. The residuals (CS-NFR-14, readiness 8.4, OQ-10) are pending owner sign-off in org S0.13.
+
+### Proposed issue checklist detail for the new stories
+
+Paste under the S15.9 to S15.12 lines of the E15 checklist if tasks are wanted in the issue.
+
+- [ ] S15.9 (11 tasks): verify image, deployed Behat smoke, deployed Schemathesis, deployed k6 smoke and budget, chart wiring, reports and status, fault drill, prod smoke Job, canary step and rollback proof, alerts and dashboard, runbooks and security checklist
+- [ ] S15.10 (4 tasks): `make ci-release` and `contract-snapshot-check`, lane contract test, pin rule and template sync, lane table and required checks
+- [ ] S15.11 (6 tasks): `make chart-render`, k3d install, RBAC cases, stateless guard and destructive-migration rule, owner and cost labels, migration connection test
+- [ ] S15.12 (4 tasks): synthetic probes, nightly workflow, nightly issue handling, probe fault case
+
 ## Recommended Next Step
 
-Review and merge this planning pull request, answer OQ-1 to OQ-3, and resolve OQ-5 before S15.3 merges; then implement in the order of `prd.md` section 5, one pull request at a time: S21.x slice on throwaway branches, then S15.1, S15.2, S34.1, S32.1.
+Review and merge this planning pull request, answer OQ-1, OQ-2 and OQ-8 to OQ-11, and resolve OQ-5 before S15.3 merges; get an independent review of the parity amendment (`implementation-readiness.md` section 8), then implement in the order of `prd.md` section 5, one pull request at a time: S21.x slice on throwaway branches, then S15.1, S15.10, S15.2, S34.1, S32.1.
 
 ## Proposed Issue Checklists
 
@@ -188,6 +231,10 @@ Issues hold only epics with sub-tasks. Paste each block into the named issue bod
 - [ ] S15.6 Chart, values, Tilt and route file
 - [ ] S15.7 Live store import (conditional)
 - [ ] S15.8 Exposure ladder, dark promotion and budgets
+- [ ] S15.9 Post-deploy gate and operability pack for core-service (org S15.9)
+- [ ] S15.10 Publish precondition and lane binding (repository story)
+- [ ] S15.11 Chart parity controls (repository story)
+- [ ] S15.12 Probes and nightly suites (repository story)
 - [ ] S21.1 PostgreSQL 19 compose and CI slice (core-service slice of E21)
 - [ ] S21.4 `UlidRangeFilter` and cursor pagination slice (E21)
 - [ ] S21.5 ORM paginator and prepared statements behind the Pooler, core-service slice (E21)
@@ -199,8 +246,8 @@ Issues hold only epics with sub-tasks. Paste each block into the named issue bod
 - [ ] S32.2 Entities and the first tenant-aware migration
 - [ ] S32.3 Repositories, cursor pagination and `UlidRangeFilter`
 - [ ] S32.4 ODM removal and green suites on PostgreSQL 19
-- [ ] S32.5 Export, import and dual-read tooling
-- [ ] S32.6 Data-migration rehearsal sign-off (conditional, human)
+- [ ] S32.5 Export, import and dual-read tooling (deferred, decision C3)
+- [ ] S32.6 Data-migration rehearsal sign-off (conditional, human, deferred with S32.5)
 
 ### VilnaCRM-Org/core-service#399 (E34) Shard-ready rules and Citus CI guard
 

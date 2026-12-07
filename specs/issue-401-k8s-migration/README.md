@@ -15,6 +15,8 @@ E15, E32, E34 and E35 are owned by this repository. E21 and E28 are owned by boo
 | E21  | VilnaCRM-Org/bootstrap-infrastructure#324                                                                        | Core-service slice of the Doctrine ORM spike (S21.1, S21.4, S21.5)                           |
 | E28  | [VilnaCRM-Org/bootstrap-infrastructure#331](https://github.com/VilnaCRM-Org/bootstrap-infrastructure/issues/331) | Core-service slice of the feature-flag spike (local story S28.2c, the consumer of org S28.2) |
 
+The bundle was amended on 2026-12-07 for the org parity decisions (CD test gate, chart controls, operability pack). The amendment adds the repository stories S15.10 to S15.12, mirrors org S15.9 and was independently reviewed and approved on 2026-12-07; see `implementation-readiness.md` section 8.
+
 ## Artifacts
 
 - [Research](research.md)
