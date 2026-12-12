@@ -7,7 +7,7 @@ Date: 2026-12-06; parity amendment 2026-12-07 (section 8); hosting alignment 202
 **READY WITH CONDITIONS. The parity amendment (section 8) was independently reviewed on 2026-12-07 by a reviewer that did not write the bundle.
 The first round blocked on four findings; three further rounds checked the fixes, and the fourth round approved with no blocking finding.
 The independent review of 2026-12-06 (section 6) covers the content before the amendment.**
-The hosting alignment of 2026-12-12 (section 9) was reviewed independently once and blocked; its findings are applied in section 9 and it needs a further independent review.
+The hosting alignment of 2026-12-12 (section 9) was reviewed independently three times; the findings of the first two reviews are applied in section 9, and the third review approved it.
 
 The author's self-review is in sections 1 to 5 and 8. The independent review by a reviewer that did not write the bundle is in section 6 (it covers the bundle as it stood on 2026-12-06, before the parity amendment): 0 blocking findings, 7 major findings (4 fixed in the bundle, 1 accepted, 2 open as conditions), 12 minor findings. Conditions C1 to C4 in section 6.4 gate the named stories.
 
@@ -232,7 +232,7 @@ All residuals R-S1 to R-S6, and the residual rows of the parity trace (CS-NFR-14
 
 ## 9. Hosting Alignment (2026-12-12)
 
-Trigger: the org plan v1.3 (strategy section 10.6, decision of 2026-12-12) moves the hosting to one HA k3s cluster of three Contabo nodes with Cloudflare in front, namespaces `core-service` and `core-service-test`, and different Kafka and Valkey topologies in test and prod. Reviewer: the author (self-check). An independent review has not covered this section.
+Trigger: the org plan v1.3 (strategy section 10.6, decision of 2026-12-12) moves the hosting to one HA k3s cluster of three Contabo nodes with Cloudflare in front, namespaces `core-service` and `core-service-test`, and different Kafka and Valkey topologies in test and prod. Reviewer: the author (self-check), followed by three independent reviews, the last of which approved this section.
 
 No story, task, requirement, ADR, risk or open-question id was added, removed or renumbered. Only the text of existing rows changed.
 
@@ -254,12 +254,16 @@ No story, task, requirement, ADR, risk or open-question id was added, removed or
 
 | #   | Check                                                 | Result                                                                                                                                                                                                                                                   |
 | --- | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | No target-state reference to the retired AWS services | Pass: the word-bounded grep over the bundle finds only legacy-state text (section 1 and the Today column of the architecture, the research and brief problem statements, the SQS to Kafka move) and the org story ids S3.8 and S3.9                      |
+| 1   | No target-state reference to the retired AWS services | Pass: the word-bounded grep finds only legacy-state text, the org story ids S3.8 and S3.9, and the exceptions of the note below                                                                                                                          |
 | 2   | Kafka and Valkey values are per environment           | Pass: CS-FR-7, CS-FR-13, T15.3.2, T15.5.1, T15.6.2 and architecture sections 2.3 and 4 agree                                                                                                                                                             |
 | 3   | Default deny holds and every egress path is listed    | Pass: architecture section 6.1 lists api, workers, CronJobs, the migration Job, the verify Job (with its node-IP rule to the kube-apiserver on 6443), the smoke Job, `kafka-provision` and `route-register`; the migration Job is the only path to `-rw` |
 | 4   | Counts unchanged                                      | Pass: 30 stories, 168 tasks, 49 FR, 18 NFR, 16 ADRs, 16 risks, 11 open questions                                                                                                                                                                         |
 | 5   | Story and task dependencies stay acyclic              | Pass: no dependency was added; the cross-reference script finds the same pairs as before the change (section 8.1, check 6)                                                                                                                               |
 | 6   | Locked configuration not touched                      | Pass: only Markdown under `specs/issue-401-k8s-migration/` changed                                                                                                                                                                                       |
+
+Note on check 1: the legacy-state text is section 1 and the Today column of the architecture, the research and brief problem statements and the SQS to Kafka move.
+The documented remaining platform AWS resources (SES, the state bucket and its KMS key, Budgets, EventBridge, CloudTrail and Access Analyzer) are named in the architecture, not used by core-service.
+The open exception is the k6 harness `tests/Load/aws-*` (EC2 and S3), an open follow-up under strategy 10.6.
 
 ### 9.3 Points for the org plan (2026-12-12)
 
@@ -269,3 +273,9 @@ No story, task, requirement, ADR, risk or open-question id was added, removed or
 - The `iam-control` management port (8081 today) for the `route-register` rule and the gateway listener port (8443 today) for the smoke Job after OQ-8 come from the gateway.
 - After OQ-8 the ingress policy of the gateway must admit the core-service smoke Job on 8443; today it admits only `edge` and its own smoke pods.
 - The AWS k6 harness `tests/Load/aws-*` (EC2 and S3, org epic E30) is an open follow-up under strategy 10.6: replace it with in-cluster k6 or retire it. It is kept until that change lands. Org S30.3 does not decide it (it covers user-service and api-gateway-service only).
+
+### 9.4 Verdict
+
+**READY WITH CONDITIONS, independently reviewed.** The hosting alignment was reviewed independently three times; the last review approved it.
+The accepted residuals are the `X-Forwarded-For` trust inside the pod CIDR (architecture section 2.3) and the open harness follow-up.
+The open conditions of section 8.6 stand.

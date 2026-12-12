@@ -99,6 +99,9 @@ Decision of 2026-12-12 (issue #307): the whole product runs on one HA k3s cluste
 | Test and prod          | A default-deny NetworkPolicy of the library chart stops any pod of one environment from reaching the other | The same policy                                                                                         |
 
 - Edge and client address: Cloudflare Tunnel is the only public entry and the edge is a ClusterIP. The client address flows edge to gateway to core-service. The gateway writes `X-Forwarded-For`, core-service trusts forwarded headers and the tenant context only from the gateway, and `TRUSTED_PROXIES` is the pod CIDR (CS-1, section 6.1). There is no PROXY protocol and no TLS in the image.
+  The trust comes from the NetworkPolicy, which admits ingress to core-service only from `api-gateway`, plus `observability` and the service's own verify and smoke Jobs.
+  Accepted residual: because `TRUSTED_PROXIES` covers the whole pod CIDR, those Jobs could present any `X-Forwarded-For`; they are the service's own test Jobs. A narrower gateway identity (a gateway-only CIDR or a signed header) is a possible org follow-up.
+  The same residual is accepted in user-service, and the trust model matches strategy 3.6.
 - Certificates and storage: cert-manager issues the origin certificates of the edge and the gateway with DNS-01. core-service holds no certificate and no volume (CS-16); the local-path volumes on NVMe belong to the platform data services.
 - PostgreSQL backups: pgBackRest sends the `pg` backups to object storage at Cloudflare (R2), and a weekly restore drill proves them, database `core` included. Test has no more than 3 days of recovery history and prod 14.
 - Kafka has no backup. After the loss of the EU site Kafka restarts empty; the core-service topics carry only derived state (CS-12), so the cache rebuilds from PostgreSQL and a consumer-group reset is the accepted operator action of CS-8.

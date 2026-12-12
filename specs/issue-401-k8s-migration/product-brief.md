@@ -1,6 +1,6 @@
 # Product Brief: core-service on the Kubernetes-Native Platform
 
-Date: 2026-12-06; amended 2026-12-07 for the parity decisions. Owner issue: VilnaCRM-Org/core-service#401 (E15). Org source: `specs/issue-307-k8s-native-platform/` in VilnaCRM-Org/bootstrap-infrastructure#311.
+Date: 2026-12-06; amended 2026-12-07 for the parity decisions and 2026-12-12 for the hosting decision of the org plan v1.3. Owner issue: VilnaCRM-Org/core-service#401 (E15). Org source: `specs/issue-307-k8s-native-platform/` in VilnaCRM-Org/bootstrap-infrastructure#311.
 
 ## Problem
 

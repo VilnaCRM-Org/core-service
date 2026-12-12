@@ -12,14 +12,14 @@ Planning skill: this repository's `bmad-autonomous-planning`. Repository rules w
 
 The repository skill asks for one separate pass per BMALPH stage with `_bmad/` assets. `_bmad/` is not present in this checkout (it is created locally by `bmalph init` and git-ignored) and no way to run separate passes was available, so every stage was executed by the single worker, following the stage order and artifact contents of the skill. This differs from the skill's "one separate pass per stage" rule and is recorded as a deviation.
 
-| Phase                    | BMALPH command             | Artifact                      | Status                                                                                                                                                                                                                                                                           |
-| ------------------------ | -------------------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Research                 | `analyst`                  | `research.md`                 | Complete, direct synthesis from code and org plan                                                                                                                                                                                                                                |
-| Product brief            | `create-brief`             | `product-brief.md`            | Complete                                                                                                                                                                                                                                                                         |
-| PRD                      | `create-prd`               | `prd.md`                      | Complete (49 FR, 18 NFR; 38 and 13 before the parity amendment)                                                                                                                                                                                                                  |
-| Architecture             | `create-architecture`      | `architecture.md`             | Complete (16 ADRs, 16 risks; 12 and 11 before the amendment)                                                                                                                                                                                                                     |
-| Epics and stories        | `create-epics-stories`     | `epics.md`                    | Complete (30 stories, 168 tasks; 26 and 140 before the amendment)                                                                                                                                                                                                                |
-| Implementation readiness | `implementation-readiness` | `implementation-readiness.md` | Self-review PASS with conditions. The independent review (section 6) covers only the content before the parity amendment; the amendment (section 8) was independently reviewed in four rounds and approved; the hosting alignment of 2026-12-12 (section 9) is self-checked only |
+| Phase                    | BMALPH command             | Artifact                      | Status                                                                                                                                                                                                                                                                                                          |
+| ------------------------ | -------------------------- | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Research                 | `analyst`                  | `research.md`                 | Complete, direct synthesis from code and org plan                                                                                                                                                                                                                                                               |
+| Product brief            | `create-brief`             | `product-brief.md`            | Complete                                                                                                                                                                                                                                                                                                        |
+| PRD                      | `create-prd`               | `prd.md`                      | Complete (49 FR, 18 NFR; 38 and 13 before the parity amendment)                                                                                                                                                                                                                                                 |
+| Architecture             | `create-architecture`      | `architecture.md`             | Complete (16 ADRs, 16 risks; 12 and 11 before the amendment)                                                                                                                                                                                                                                                    |
+| Epics and stories        | `create-epics-stories`     | `epics.md`                    | Complete (30 stories, 168 tasks; 26 and 140 before the amendment)                                                                                                                                                                                                                                               |
+| Implementation readiness | `implementation-readiness` | `implementation-readiness.md` | Self-review PASS with conditions. The independent review (section 6) covers only the content before the parity amendment; the amendment (section 8) was independently reviewed in four rounds and approved; the hosting alignment of 2026-12-12 (section 9) was reviewed independently three times and approved |
 
 Validation rounds: research 1, brief 1, PRD 1, architecture 1, epics 1, readiness 1 self-review pass with 5 corrections (listed in `implementation-readiness.md` section 4). The self-review ran in this worker. The independent review requested by the brief was completed separately by a reviewer that did not write the bundle on 2026-12-06, on the content before the parity amendment; its findings and conditions C1 to C4 are in `implementation-readiness.md` section 6. The parity amendment of 2026-12-07 was independently reviewed in four rounds and approved (`implementation-readiness.md` section 8).
 
@@ -83,11 +83,11 @@ Skills with the same name as a repository skill follow the repository version (r
 | ----------------------------- | ------------------------------------------------------------------ |
 | `README.md`                   | `0b48b0f814e79ba3422a8a0cd30df0d9742e9d600406068cf46d0808dbed3fcb` |
 | `research.md`                 | `62e6b26c3a84d39e1df17f6470c11b4c437595679e37bbd827779d4acff44bcf` |
-| `product-brief.md`            | `284131a96f5217be31173ad25eeb7af8a767926ca31d3aeb4e9b788e17b0d7e9` |
+| `product-brief.md`            | `e36f6eccce758bf9e15eac88d789f5f0d643191561c59699d09e29d29f959a73` |
 | `prd.md`                      | `9eff9674363dfcd035dc9573cd00f30078bd35fe735fa6f0f5e3db6e138b6c7c` |
-| `architecture.md`             | `fabffb9d77e3e594753af9b9d336461331acef7daa9feb49f8ab601ccc9001d8` |
-| `epics.md`                    | `7e83a7c483b3a7e19ecde175888cdb8835b48d9d61b3a0d9ef2cc99a33eb19c2` |
-| `implementation-readiness.md` | `b5a390409f4082a404f7b4e66127d0ba8d3035fc72afcbfb75e7a98764dee04a` |
+| `architecture.md`             | `eb7a6c5937ff08e4834dbd1fd4ff2257595f0aca44aee840bb0692bd8d3cb26b` |
+| `epics.md`                    | `f1cc90243e695d9abe586ea69b949eb32a0c73718d8c1f87dc18e6588709d81b` |
+| `implementation-readiness.md` | `f2c110a8e79ae2dc31adaea2bfe87457087c133c666045ff73f067df1f9206f8` |
 
 ## Open Questions, Warnings, Blockers
 
@@ -253,7 +253,7 @@ An independent review blocked the hosting alignment of round 6. Every finding wa
 - Worker ingress on the sidecar port 9464 is a separate line (`observability` and the verify Job). The verify and smoke rows name the pod labels of `previewMetadata` and `canaryMetadata` and the gateway listener port.
 - Readiness section 7 is marked superseded by section 9, the former 8.5 bullet moved to the new 9.3, the P-D7 rows cite ADR-45 and strategy 10.6, and the long lines of the readiness result paragraph and of this file were split.
 - The AWS k6 harness is named as the one AWS-dependent development tool (architecture 2.3, brief, research). The nodes are x86-64 and arm64 is a portability proof, not a cluster gate. T15.2.1 gives `TRUSTED_PROXIES` a private-range default for local runs.
-- The hosting alignment still needs a further independent review.
+- That pass was followed by a further independent review that approved the hosting alignment.
 
 ### Review round 6, pass 3
 
@@ -265,10 +265,20 @@ The independent review blocked pass 2. Every finding was checked and applied; co
 - The multi-arch bullet cites org ADR-46 beside strategy 3.4.
 - The older mentions of S30.3 for the harness (parity trace TPL-P-26, readiness 8.5, the org follow-up list, the Makefile bullet and T15.3.4) now use the same wording; the S30.3 references for the live-store inventory (S32.5, S32.6) are unchanged.
 
+## Review round 7 (PR #402)
+
+Four findings on the pushed head; all were checked and led to edits. Counts are unchanged.
+
+- 4897253661 (P2), `TRUSTED_PROXIES` as the pod CIDR lets any admitted pod spoof `X-Forwarded-For`. Valid as a residual. The text now matches the trust model of the org plan (strategy 3.6) and the residual recorded in user-service: the trust rests on the NetworkPolicy that admits ingress only from `api-gateway`, `observability` and the service's own verify and smoke Jobs.
+- 4897253661, continued: the residual that those Jobs can present any `X-Forwarded-For` is accepted (they are the service's own test Jobs); a gateway-only CIDR or a signed header is a possible org follow-up. `architecture.md` section 2.3 and T15.2.1 say exactly this, and T15.2.1 adds a PHPUnit case and the ingress case of T15.6.7.
+- 4897253656 (P2), hosting check row 1 of the readiness file was too absolute. Valid. The row now names the exceptions, and a note below the table lists the legacy-state text, the documented remaining platform resources and the open harness follow-up.
+- 4897253666 (P3), the readiness result paragraph, section 9, the new 9.4 verdict and the next step said that the hosting alignment still needs review. Valid: it was reviewed independently three times and the last review approved it. Those places are updated.
+- 4897253664 (P3), the brief header lacked the 2026-12-12 revision. Valid; added.
+
 ## Recommended Next Step
 
 Review and merge this planning pull request, answer OQ-1, OQ-2 and OQ-8 to OQ-11, and resolve OQ-5 before S15.3 merges;
-get a further independent review of the hosting alignment (`implementation-readiness.md` section 9; the parity amendment of section 8 is already approved),
+the parity amendment (section 8) and the hosting alignment (section 9) are independently reviewed and approved,
 then implement in the order of `prd.md` section 5, one pull request at a time: S21.x slice on throwaway branches, then S15.1, S15.10, S15.2, S34.1, S32.1.
 
 ## Proposed Issue Checklists
