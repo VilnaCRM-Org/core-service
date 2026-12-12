@@ -228,15 +228,15 @@ Counts: 14 weaker or GAP rows plus 36 other rows is 50. Of the 14, 12 have a cor
 
 ### 8.3 Parity decisions P-D1 to P-D10 for core-service
 
-| Decision               | Effect on core-service                                                                                                                                                            |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| P-D1 edge protection   | None in this repository. The service stays behind the gateway; CS-1 and CS-9 do not rely on the edge                                                                              |
-| P-D2 previews          | Frontends only. core-service gets the k3d install per pull request instead (S15.11)                                                                                               |
-| P-D3 log archive       | Logs stay JSON on stdout (S15.4); archive lanes are org S36.15; the audit line of T15.4.6 is a lane request                                                                       |
-| P-D4 Slack             | Alert rules carry the labels the org routing needs (T15.9.10)                                                                                                                     |
-| P-D5 Perses            | Dashboard values and business panels, T15.9.10                                                                                                                                    |
-| P-D6 CD test gates     | CS-FR-39 to CS-FR-42, S15.9, S15.10, S15.12                                                                                                                                       |
-| P-D7 availability      | Inputs recorded in T15.8.6; `flags-lint` refuses a step above 5 percent without the signature                                                                                     |
-| P-D8 backups           | Platform only (org S36.13, S36.14): pgBackRest to object storage at Cloudflare (R2) with a weekly restore drill; Kafka has no backup; S15.7 rehearsal never touches the old store |
-| P-D9 prune safety      | Stateless chart guard, T15.11.4                                                                                                                                                   |
-| P-D10 account baseline | Not applicable to core-service                                                                                                                                                    |
+| Decision               | Effect on core-service                                                                                                                                                                            |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P-D1 edge protection   | None in this repository. The service stays behind the gateway; CS-1 and CS-9 do not rely on the edge                                                                                              |
+| P-D2 previews          | Frontends only. core-service gets the k3d install per pull request instead (S15.11)                                                                                                               |
+| P-D3 log archive       | Logs stay JSON on stdout (S15.4); archive lanes are org S36.15; the audit line of T15.4.6 is a lane request                                                                                       |
+| P-D4 Slack             | Alert rules carry the labels the org routing needs (T15.9.10)                                                                                                                                     |
+| P-D5 Perses            | Dashboard values and business panels, T15.9.10                                                                                                                                                    |
+| P-D6 CD test gates     | CS-FR-39 to CS-FR-42, S15.9, S15.10, S15.12                                                                                                                                                       |
+| P-D7 availability      | Inputs recorded in T15.8.6; `flags-lint` refuses a step above 5 percent without the signature; settled in favour of HA by the org plan (ADR-45, strategy 10.6), the signed record of S36.44 stays |
+| P-D8 backups           | Platform only (org S36.13, S36.14): pgBackRest to object storage at Cloudflare (R2) with a weekly restore drill; Kafka has no backup; S15.7 rehearsal never touches the old store                 |
+| P-D9 prune safety      | Stateless chart guard, T15.11.4                                                                                                                                                                   |
+| P-D10 account baseline | Not applicable to core-service                                                                                                                                                                    |

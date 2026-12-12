@@ -86,7 +86,8 @@ Date: 2026-12-06. Method: read the approved organisation plan (`specs/issue-307-
 
 - Hosting (org plan v1.3, decision of 2026-12-12): one HA k3s cluster of three Contabo Cloud VPS 8 nodes in the EU with a rehearsal node in a second region; Cloudflare Tunnel is the only public entry; test and prod are namespaces (`core-service-test`, `core-service`).
 - Data tier of the same decision: CloudNativePG backs up with pgBackRest to R2; prod Kafka has 3 brokers (factor 3, 2 in-sync replicas) and test 1; Valkey has Sentinel in prod and one instance in test.
-- The org row for core-service lists no AWS service beyond the legacy SQS and EMF (strategy 5.1); the AWS footprint that remains org-wide (SES, the state bucket and its key, Budgets, EventBridge, CloudTrail, Access Analyzer) is not used by core-service.
+- The org row for core-service lists no AWS service beyond the legacy SQS and EMF (strategy 5.1); the AWS footprint that remains org-wide (SES, the state bucket and its key, Budgets, EventBridge, CloudTrail, Access Analyzer) is not used by core-service at runtime.
+  The AWS k6 harness `tests/Load/aws-*` (EC2 and S3) is the one AWS-dependent development tool and stays until org S30.3 (strategy 5.1 and 10.6).
 
 ## 5. Open Questions Carried Forward
 

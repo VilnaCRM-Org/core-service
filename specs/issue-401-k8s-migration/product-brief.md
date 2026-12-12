@@ -56,7 +56,8 @@ Out of scope here (owned elsewhere, referenced by id): the shared Kafka transpor
 
 > Assumption: tenant identity arrives from the gateway or IAM contract after #330 closes. Until then a configured default tenant is used (ADR CS-1). The gateway claim name is an open question for api-gateway-service.
 
-> Assumption (org plan v1.3, 2026-12-12): the platform is one HA k3s cluster of three Contabo nodes behind a Cloudflare Tunnel; Kafka and Valkey differ per environment (prod: 3 brokers with factor 3 and 2 in-sync replicas, Valkey with a replica and Sentinels; test: one instance each); core-service uses no AWS service.
+> Assumption (org plan v1.3, 2026-12-12): the platform is one HA k3s cluster of three Contabo nodes behind a Cloudflare Tunnel; Kafka and Valkey differ per environment (prod: 3 brokers with factor 3 and 2 in-sync replicas, Valkey with a replica and Sentinels; test: one instance each); core-service uses no AWS service at runtime.
+> The one AWS-dependent dev tool is the k6 harness `tests/Load/aws-*`, kept until org S30.3 (strategy 5.1 and 10.6).
 
 > Assumption: strategy 10.2's 0.50 GB core-service memory budget covers the API and worker pods together; S15.3 measures worker usage and org decision C2 settles the shape (one worker Deployment if it fits 0.50 GB). Migration Jobs use the CNPG `-rw` service, not the Pooler (org decision C4).
 

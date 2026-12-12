@@ -66,28 +66,28 @@ Skills with the same name as a repository skill follow the repository version (r
 
 ## Commands Run
 
-| Command                                                                                                                                                            | Result                                                                                                                                                      |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `git status`, `git branch -a` in `/home/user/core-service`                                                                                                         | The working branch exists locally and on origin with no commit beyond `main` (HEAD `8304100`); reused                                                       |
-| `gh api repos/VilnaCRM-Org/core-service/issues/{n}` (read only) for 330, 332, 335, 343, 344, 355, 327, 396, 398, 399, 400, 401                                     | All open; titles recorded in `research.md`; no write call                                                                                                   |
-| `prettier --write` then `--check` on `specs/issue-401-k8s-migration/*.md` from the repository root (uses `.prettierrc.yml`)                                        | All files use Prettier code style (prettier 3.8.1), run again after the parity amendment and after review round 6                                           |
-| `make docs-check`                                                                                                                                                  | `docs-check: validated 21 required documents and local Markdown links`                                                                                      |
-| Word-bounded grep for the retired AWS services, the banned words and odd indentation; line-length and dependency-cycle scripts over the bundle (hosting alignment) | No target-state AWS reference; no banned word; no odd indentation; no new line above 400 characters; the same cross-reference pairs as before, no new cycle |
-| Trailing-whitespace grep over the bundle                                                                                                                           | None                                                                                                                                                        |
-| markdownlint (super-linter `VALIDATE_MARKDOWN`)                                                                                                                    | Not run: tool not installed locally; CI super-linter step is `continue-on-error` and auto-fixes Prettier                                                    |
-| `make ci`, unit, integration, Behat, Infection, Psalm, PHPInsights, Deptrac                                                                                        | Not run: no code changed; Docker stack not started for a documentation-only change                                                                          |
+| Command                                                                                                                        | Result                                                                                                                                                                                                                                      |
+| ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `git status`, `git branch -a` in `/home/user/core-service`                                                                     | The working branch exists locally and on origin with no commit beyond `main` (HEAD `8304100`); reused                                                                                                                                       |
+| `gh api repos/VilnaCRM-Org/core-service/issues/{n}` (read only) for 330, 332, 335, 343, 344, 355, 327, 396, 398, 399, 400, 401 | All open; titles recorded in `research.md`; no write call                                                                                                                                                                                   |
+| `prettier --write` then `--check` on `specs/issue-401-k8s-migration/*.md` from the repository root (uses `.prettierrc.yml`)    | All files use Prettier code style (prettier 3.8.1), run again after the parity amendment and after review round 6                                                                                                                           |
+| `make docs-check`                                                                                                              | `docs-check: validated 21 required documents and local Markdown links`                                                                                                                                                                      |
+| Word-bounded greps, line-length and dependency-cycle scripts over the bundle (hosting alignment)                               | No target-state AWS reference; no banned word; no odd indentation; no new prose line above 400 characters (padded table rows and lines that were already longer are kept as before); the same cross-reference pairs as before, no new cycle |
+| Trailing-whitespace grep over the bundle                                                                                       | None                                                                                                                                                                                                                                        |
+| markdownlint (super-linter `VALIDATE_MARKDOWN`)                                                                                | Not run: tool not installed locally; CI super-linter step is `continue-on-error` and auto-fixes Prettier                                                                                                                                    |
+| `make ci`, unit, integration, Behat, Infection, Psalm, PHPInsights, Deptrac                                                    | Not run: no code changed; Docker stack not started for a documentation-only change                                                                                                                                                          |
 
 ## Artifact Checksums (sha256, taken after formatting; `run-summary.md` cannot hash itself)
 
 | File                          | sha256                                                             |
 | ----------------------------- | ------------------------------------------------------------------ |
 | `README.md`                   | `0b48b0f814e79ba3422a8a0cd30df0d9742e9d600406068cf46d0808dbed3fcb` |
-| `research.md`                 | `eb063855c9f7cdcd6ac83595e2edeada84c13aededf21d5c20bde09c191c99b6` |
-| `product-brief.md`            | `bbd6db8eda3d0c0305475ff81fde9dec0b5b99361492b685143f2a1781e2e349` |
-| `prd.md`                      | `3a186af1b4b01ce64dd2645a46acc316598d46c3d793f84c2f8295a83c7950b5` |
-| `architecture.md`             | `02b3253ce0aece6a781a870404074db412be56a603858e44943dbb57f941512e` |
-| `epics.md`                    | `6ef8d9b91f7bee197a3fba6e3c9510a7778b4204515b957f2e52d19b034c846e` |
-| `implementation-readiness.md` | `ece9f353b252536fc1ecef5013eee5ac3d7e36cf4fe8ef4c99b2d209b7e87fcd` |
+| `research.md`                 | `ca07052852d9926ad74d11fecc70a2969453f4b367a4df170776651e028a8ac9` |
+| `product-brief.md`            | `df05e58eaacb9d41d6faf65b68520470638469a93428d15417874e880ddf97f6` |
+| `prd.md`                      | `5eee5e2d314566ad947564853ecfea8f5f8bc84f873e4467a3c426bde9ab71d3` |
+| `architecture.md`             | `59fa8912a15aa7f7b0e6dcde99918c5fbac6c9ea911695bba56deb8168514cc7` |
+| `epics.md`                    | `ea79ddae8f1dd9e4d9f112b18f4485173266b34a1ce421c72752cb874de1e1f6` |
+| `implementation-readiness.md` | `0be2e849b97e84708dc58b82d7ab2b64daa5c4579d2c592690e98faadecca83e` |
 
 ## Open Questions, Warnings, Blockers
 
@@ -224,7 +224,8 @@ Paste under the S15.9 to S15.12 lines of the E15 checklist if tasks are wanted i
 
 Three findings, each checked against the bundle; all were valid and all led to edits. Story, task, FR, NFR, ADR, risk and open-question counts are unchanged.
 
-- 4896961458 (P2), `architecture.md` section 6, `networkPolicy`: the egress list omitted the CNPG `-rw` service that the PreSync migration Job reaches through `core-db-migrate`. Disposition: valid. The list now says that the Job reaches only `-rw`, and the new section 6.1 gives one rule set per workload class: api, workers and CronJobs (Pooler, Kafka, Valkey, flag relay, DNS), the migration Job (`-rw` only), the TEST verify Job (the preview pods and the worker sidecar port) and the prod smoke Job (the canary or api pods).
+- 4896961458 (P2), `architecture.md` section 6, `networkPolicy`: the egress list omitted the CNPG `-rw` service that the PreSync migration Job reaches through `core-db-migrate`. Disposition: valid.
+  The list now says that the Job reaches only `-rw`, and the new section 6.1 gives one rule set per workload class: api, workers and CronJobs (Pooler, Kafka, Valkey, flag relay, DNS), the migration Job (`-rw` only), the TEST verify Job (the preview pods and the worker sidecar port) and the prod smoke Job (the canary or api pods).
 - 4896961458, continued: default deny is kept, no pod carries the external egress label, and T15.6.2, T15.6.7, T15.11.6 and CS-FR-49 carry the matching values and helm-unittest cases.
 - 4896961454 (P2), `run-summary.md` stage log row and "Recommended Next Step": both said that the parity amendment still needs an independent review. Section 8 of `implementation-readiness.md` (result paragraph, reviewer paragraph and 8.6) records four independent rounds and an approval, so the finding is valid. Both places now say so, and the one self-checked part is the hosting alignment below.
 - 4896961461 (P3), review-round cross-reference above "Review round 1": the text said "this section and the next three", which skipped round 5. Disposition: valid. It now reads "Review rounds 1 to 5" and names the real headings.
@@ -237,13 +238,28 @@ Trigger: strategy section 10.6 of the org plan (issue #307) replaces the AWS hos
 - New `architecture.md` section 2.3: environment table (namespaces, replicas, PostgreSQL, Kafka, Valkey), edge and client address, certificates and storage, backups, rehearsal node, remaining AWS (none for core-service), multi-arch images.
 - Kafka per environment: replication factor 3 and 2 in-sync replicas in prod, 1 and 1 in test, `acks=all` (CS-FR-7, `architecture.md` section 4, T15.3.2, T15.6.2). Valkey per environment: Sentinel-aware DSN in prod, plain DSN in test (CS-FR-13, T15.5.1, T15.5.2, the S15.5 acceptance).
 - Client address: the gateway writes `X-Forwarded-For`, core-service trusts only the gateway, `TRUSTED_PROXIES` is the pod CIDR (CS-1, T15.2.1, T15.6.2). Namespaces `core-service` and `core-service-test` (CS-FR-15). Backups are pgBackRest to R2 with a weekly restore drill (P-D8 row, T15.8.6); Kafka has no backup.
-- Choices taken where the brief left them open (recommended or most conservative option): reads retry once after a failover and writes surface the error (CS-5, T21.5.3); the values schema rejects a replication factor above the broker count (section 4); Sentinel host names, the set name, the CNPG primary pod selector and the pod CIDR stay platform values and are not invented here (readiness 8.5); no core-service pod gets external egress.
-- Org follow-up: the org plan has to publish the Sentinel hosts and set name of `valkey`, the primary-role pod selector of the CNPG cluster and the pod CIDR.
+- Choices taken where the brief left them open (recommended or most conservative option):
+  reads retry once after a failover and writes surface the error (CS-5, T21.5.3);
+  the values schema rejects a replication factor above the broker count (section 4); Sentinel host names, the set name, the CNPG primary pod selector and the pod CIDR stay platform values and are not invented here (readiness 9.3); no core-service pod gets external egress.
+- Org follow-up: the org plan has to publish the Sentinel hosts, set name and port 26379 of `valkey` (the egress template lists 6379 and 16379), the node IPs for the verify rule on 6443, the primary-role pod selector of the CNPG cluster and the pod CIDR.
 - No independent review has covered the hosting alignment. No threshold, protected file or steering file changed.
+
+### Review round 6, pass 2
+
+An independent review blocked the hosting alignment of round 6. Every finding was checked and applied; counts are unchanged.
+
+- Verify Job egress: T15.9.2 checks the worker Deployment through the kube-apiserver, which default deny blocked. The verify row of `architecture.md` section 6.1 now allows the node IPs on TCP 6443 (a platform value), and the Kafka-offset fallback was dropped from T15.9.2. T15.6.7, T15.11.6 and readiness 9.2 check 3 match.
+- Section 6.1 gained rows for `kafka-provision` (brokers on 9093 only, policy of the `kafka` namespace) and for the prod `route-register` analysis (the `api-gateway` management API only); T15.6.7 and T15.9.9 carry the helm-unittest cases.
+- Worker ingress on the sidecar port 9464 is a separate line (`observability` and the verify Job). The verify and smoke rows name the pod labels of `previewMetadata` and `canaryMetadata` and the gateway listener port.
+- Readiness section 7 is marked superseded by section 9, the former 8.5 bullet moved to the new 9.3, the P-D7 rows cite ADR-45 and strategy 10.6, and the long lines of the readiness result paragraph and of this file were split.
+- The AWS k6 harness is named as the one AWS-dependent development tool (architecture 2.3, brief, research). The nodes are x86-64 and arm64 is a portability proof, not a cluster gate. T15.2.1 gives `TRUSTED_PROXIES` a private-range default for local runs.
+- The hosting alignment still needs a further independent review.
 
 ## Recommended Next Step
 
-Review and merge this planning pull request, answer OQ-1, OQ-2 and OQ-8 to OQ-11, and resolve OQ-5 before S15.3 merges; get an independent review of the hosting alignment (`implementation-readiness.md` section 9; the parity amendment of section 8 is already approved), then implement in the order of `prd.md` section 5, one pull request at a time: S21.x slice on throwaway branches, then S15.1, S15.10, S15.2, S34.1, S32.1.
+Review and merge this planning pull request, answer OQ-1, OQ-2 and OQ-8 to OQ-11, and resolve OQ-5 before S15.3 merges;
+get a further independent review of the hosting alignment (`implementation-readiness.md` section 9; the parity amendment of section 8 is already approved),
+then implement in the order of `prd.md` section 5, one pull request at a time: S21.x slice on throwaway branches, then S15.1, S15.10, S15.2, S34.1, S32.1.
 
 ## Proposed Issue Checklists
 
