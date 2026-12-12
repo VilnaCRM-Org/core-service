@@ -7,17 +7,17 @@ Date: 2026-12-06; amended 2026-12-07 for the parity decisions. Owner issue: Viln
 core-service is the Customer, CustomerType and CustomerStatus API of VilnaCRM (REST and GraphQL on Symfony 7, API Platform 4, FrankenPHP). It has never been deployed. It is also the service the product owner marked last in P3 because it cannot be exposed safely today:
 
 - Anyone can create, read, change and delete customer PII (#330, #332, #335, #343, #344).
-- It depends on AWS SQS, CloudWatch EMF and the MongoDB wire protocol (Doctrine ODM), none of which exist on the new platform. The platform decision of 2026-12-05 is plain PostgreSQL 19 for every service, with no MongoDB-compatible store.
+- Its legacy runtime depends on AWS SQS, CloudWatch EMF and the MongoDB wire protocol (Doctrine ODM), none of which exist on the new platform. The platform decision of 2026-12-05 is plain PostgreSQL 19 for every service, with no MongoDB-compatible store.
 - Its image contains `.env` files with secrets (the final stage already has no `git` or `composer`), a Mercure hub that is open by design (#355), and TLS termination that the platform edge now owns.
 - No process consumes its queues.
 
 ## Goal
 
-Run core-service in the shared k3s cluster from the same Helm chart in test and prod, with:
+Run core-service in the shared k3s cluster (three Contabo nodes in the EU, namespaces `core-service` and `core-service-test`) from the same Helm chart in test and prod, with:
 
 1. the five security blockers closed before any public route,
 2. persistence on PostgreSQL 19 through Doctrine ORM, shard-ready from the first migration,
-3. Kafka instead of SQS, Prometheus instead of EMF, the standalone Valkey for cache, OpenFeature flags with default off,
+3. Kafka instead of SQS (3 brokers in prod, 1 in test), Prometheus instead of EMF, the standalone Valkey for cache (Sentinel in prod, one instance in test), OpenFeature flags with default off,
 4. a hardened, signed, multi-arch image and the standard deploy layout,
 5. exposure only through a caller-side flag ladder (QA, 1, 5, 25, 50, 100 percent) and dark promotion with a p95 budget,
 6. a delivery gate with no weaker test than the legacy lanes: the full repository gate before publish, a verify Job in test, a read-only smoke and rollback in prod, probes and nightly suites (parity decision P-D6, ADRs CS-13 to CS-15),
@@ -55,6 +55,8 @@ Out of scope here (owned elsewhere, referenced by id): the shared Kafka transpor
 > Assumption: the platform inventory (P0, A1) will find no live core-service data, because the service has never been deployed (strategy section 2). S15.7 stays conditional, and S32.5 and S32.6 are deferred (decision C3) until a live store is found.
 
 > Assumption: tenant identity arrives from the gateway or IAM contract after #330 closes. Until then a configured default tenant is used (ADR CS-1). The gateway claim name is an open question for api-gateway-service.
+
+> Assumption (org plan v1.3, 2026-12-12): the platform is one HA k3s cluster of three Contabo nodes behind a Cloudflare Tunnel; Kafka and Valkey differ per environment (prod: 3 brokers with factor 3 and 2 in-sync replicas, Valkey with a replica and Sentinels; test: one instance each); core-service uses no AWS service.
 
 > Assumption: strategy 10.2's 0.50 GB core-service memory budget covers the API and worker pods together; S15.3 measures worker usage and org decision C2 settles the shape (one worker Deployment if it fits 0.50 GB). Migration Jobs use the CNPG `-rw` service, not the Pooler (org decision C4).
 

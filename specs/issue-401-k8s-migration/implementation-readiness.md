@@ -1,10 +1,10 @@
 # Implementation Readiness: core-service Kubernetes Migration
 
-Date: 2026-12-06; parity amendment 2026-12-07 (section 8). Reviewed artifacts: `research.md`, `product-brief.md`, `prd.md`, `architecture.md`, `epics.md`.
+Date: 2026-12-06; parity amendment 2026-12-07 (section 8); hosting alignment 2026-12-12 (section 9). Reviewed artifacts: `research.md`, `product-brief.md`, `prd.md`, `architecture.md`, `epics.md`.
 
 ## Readiness Result
 
-**READY WITH CONDITIONS. The parity amendment (section 8) was independently reviewed on 2026-12-07 by a reviewer that did not write the bundle. The first round blocked on four findings; three further rounds checked the fixes, and the fourth round approved with no blocking finding. The independent review of 2026-12-06 (section 6) covers the content before the amendment.**
+**READY WITH CONDITIONS. The parity amendment (section 8) was independently reviewed on 2026-12-07 by a reviewer that did not write the bundle. The first round blocked on four findings; three further rounds checked the fixes, and the fourth round approved with no blocking finding. The independent review of 2026-12-06 (section 6) covers the content before the amendment.** The hosting alignment of 2026-12-12 (section 9) is self-checked and has not been independently reviewed.
 
 The author's self-review is in sections 1 to 5 and 8. The independent review by a reviewer that did not write the bundle is in section 6 (it covers the bundle as it stood on 2026-12-06, before the parity amendment): 0 blocking findings, 7 major findings (4 fixed in the bundle, 1 accepted, 2 open as conditions), 12 minor findings. Conditions C1 to C4 in section 6.4 gate the named stories.
 
@@ -181,18 +181,18 @@ The lane contract test of T15.10.2 keeps this table true: a workflow target that
 
 ### 8.3 Decisions applied
 
-| Decision                                | Applied as                                                                                                                                      |
-| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| Org C1                                  | Worker metrics by a sidecar exporter on port 9464 (T15.4.2, architecture section 5); R4 and condition C1 are resolved                           |
-| Org C2                                  | S15.3 measures the workers (T15.3.10); one Deployment if it fits 0.50 GB (T15.6.2); R5 and condition C2 are resolved except for the measurement |
-| Decision C3 (product owner, 2026-12-06) | S32.5 and S32.6 deferred; critical path and PRD order updated; R6 narrowed                                                                      |
-| Org C4                                  | PreSync migration Jobs use the CNPG `-rw` service (CS-5, T21.5.5, T15.6.2, T15.11.6)                                                            |
-| Org OQ-3                                | A malformed cursor returns 400; snapshots and changelog in T21.4.7; CS-6 is Accepted                                                            |
-| P-D6                                    | Three-layer CD test gate (CS-13); CS-FR-39 to CS-FR-42; S15.9, S15.10, S15.12                                                                   |
-| P-D7                                    | Inputs recorded in T15.8.6; no flag step above 5 percent without the signature (T15.8.2); single node and Kafka RF 1 stay with the owner        |
-| P-D9                                    | Stateless chart guard and the `approved-config-change` label (T15.11.4, CS-16)                                                                  |
-| P-D1, P-D2, P-D8, P-D10                 | No change in this repository (edge, previews, backups, account baseline); the k3d install replaces previews                                     |
-| P-D3, P-D4, P-D5                        | Audit line (T15.4.6), alert labels (T15.9.10) and Perses dashboard values (T15.9.10)                                                            |
+| Decision                                | Applied as                                                                                                                                                                                                                             |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Org C1                                  | Worker metrics by a sidecar exporter on port 9464 (T15.4.2, architecture section 5); R4 and condition C1 are resolved                                                                                                                  |
+| Org C2                                  | S15.3 measures the workers (T15.3.10); one Deployment if it fits 0.50 GB (T15.6.2); R5 and condition C2 are resolved except for the measurement                                                                                        |
+| Decision C3 (product owner, 2026-12-06) | S32.5 and S32.6 deferred; critical path and PRD order updated; R6 narrowed                                                                                                                                                             |
+| Org C4                                  | PreSync migration Jobs use the CNPG `-rw` service (CS-5, T21.5.5, T15.6.2, T15.11.6)                                                                                                                                                   |
+| Org OQ-3                                | A malformed cursor returns 400; snapshots and changelog in T21.4.7; CS-6 is Accepted                                                                                                                                                   |
+| P-D6                                    | Three-layer CD test gate (CS-13); CS-FR-39 to CS-FR-42; S15.9, S15.10, S15.12                                                                                                                                                          |
+| P-D7                                    | Inputs recorded in T15.8.6; no flag step above 5 percent without the signature (T15.8.2); the replicas are spread over three nodes and prod Kafka has factor 3 with 2 in-sync replicas (section 9); the signature stays with the owner |
+| P-D9                                    | Stateless chart guard and the `approved-config-change` label (T15.11.4, CS-16)                                                                                                                                                         |
+| P-D1, P-D2, P-D8, P-D10                 | No change in this repository (edge, previews, backups, account baseline); the k3d install replaces previews; backups are pgBackRest to R2 with a weekly restore drill (platform)                                                       |
+| P-D3, P-D4, P-D5                        | Audit line (T15.4.6), alert labels (T15.9.10) and Perses dashboard values (T15.9.10)                                                                                                                                                   |
 
 ### 8.4 Accepted residuals
 
@@ -219,8 +219,39 @@ All residuals R-S1 to R-S6, and the residual rows of the parity trace (CS-NFR-14
 - Argo runs the templates and metrics of a `prePromotionAnalysis` concurrently, so the core-service verify Job orders its lanes inside one Job (Behat and Schemathesis as `initContainers`, k6 as the main container). Follow-up for the org plan: S36.2 verify Job runs lanes as ordered init containers.
 - The `vilna-service` library chart (S7.11) must render `spec.strategy` from values and support blue-green with `prePromotionAnalysis`.
 - The TEST verify Job needs a sealed `verify-principal`: a test-only signed identity context for the default tenant with the role CS-9 needs for reference-data writes; the org gateway and IAM contract has to allow such an identity in TEST (OQ-8).
+- The Sentinel host names and set name of `valkey`, the pod selector of the CNPG primary role for the `-rw` egress rule and the pod CIDR for `TRUSTED_PROXIES` come from the platform values; the org plan has to publish them for T15.5.1, T15.6.2 and T15.11.6.
 - Prod canary steps follow the org 25, 50, 100 with the library chart's route-register analysis after 100; the org story must confirm that smoke Jobs may target the `canaryService`.
 
 ### 8.6 Verdict
 
 **READY WITH CONDITIONS, independently reviewed.** The bundle meets the checks of 8.1. An independent review of the amendment (2026-12-07, four rounds) approved it after fixes: the TEST blue-green `previewService` with a digest check, the prod smoke path with a report-only PostSync copy, the exception list of the lane contract test, `verify-principal` with the test signer and the tenancy guard, C3 recorded as a product-owner decision, and the minor points. Open conditions: OQ-1, OQ-2, OQ-8 to OQ-11, the measurement of C2 in S15.3, the five security blockers for exposure, the review of the points in 8.5 with the org plan, and owner sign-off of the residuals in org S0.13.
+
+## 9. Hosting Alignment (2026-12-12)
+
+Trigger: the org plan v1.3 (strategy section 10.6, decision of 2026-12-12) moves the hosting to one HA k3s cluster of three Contabo nodes with Cloudflare in front, namespaces `core-service` and `core-service-test`, and different Kafka and Valkey topologies in test and prod. Reviewer: the author (self-check). An independent review has not covered this section.
+
+No story, task, requirement, ADR, risk or open-question id was added, removed or renumbered. Only the text of existing rows changed.
+
+### 9.1 Rows that changed
+
+| Row                                   | Change                                                                                                                                                |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| CS-FR-7, T15.3.2                      | Kafka replication per environment (3 and 2 in prod, 1 and 1 in test), `acks=all`                                                                      |
+| CS-FR-13, T15.5.1, T15.5.2, S15.5     | Valkey per environment: Sentinel-aware DSN in prod, plain DSN in test; a failover case in the outage test and the acceptance block                    |
+| CS-FR-15, CS-FR-49, CS-NFR-8, T15.6.2 | Namespaces, per-environment values, `TRUSTED_PROXIES`, default-deny NetworkPolicy and the egress of the migration Job (finding on `networkPolicy`)    |
+| CS-1, T15.2.1                         | Client address and tenant context trusted only from the gateway; `TRUSTED_PROXIES` is the pod CIDR                                                    |
+| CS-5, T21.5.3                         | Pooler and synchronous standby: failover behaviour recorded on the rig                                                                                |
+| T15.6.7, T15.11.6                     | helm-unittest cases for the NetworkPolicy rule sets and the per-environment Kafka values                                                              |
+| T15.8.6                               | Availability inputs: three nodes, Kafka factor 3 in prod, pgBackRest to R2 and the weekly restore drill                                               |
+| Architecture sections 2.3 and 6.1     | New: hosting and environment table, edge and client address, backups, rehearsal node, remaining AWS, NetworkPolicy classes and rule sets per workload |
+
+### 9.2 Checks
+
+| #   | Check                                                 | Result                                                                                                                                                                                                                              |
+| --- | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | No target-state reference to the retired AWS services | Pass: the word-bounded grep over the bundle finds only legacy-state text (section 1 and the Today column of the architecture, the research and brief problem statements, the SQS to Kafka move) and the org story ids S3.8 and S3.9 |
+| 2   | Kafka and Valkey values are per environment           | Pass: CS-FR-7, CS-FR-13, T15.3.2, T15.5.1, T15.6.2 and architecture sections 2.3 and 4 agree                                                                                                                                        |
+| 3   | Default deny holds and every egress path is listed    | Pass: architecture section 6.1 lists api, workers, CronJobs, the migration Job, the verify Job and the smoke Job; the migration Job is the only path to `-rw`                                                                       |
+| 4   | Counts unchanged                                      | Pass: 30 stories, 168 tasks, 49 FR, 18 NFR, 16 ADRs, 16 risks, 11 open questions                                                                                                                                                    |
+| 5   | Story and task dependencies stay acyclic              | Pass: no dependency was added; the cross-reference script finds the same pairs as before the change (section 8.1, check 6)                                                                                                          |
+| 6   | Locked configuration not touched                      | Pass: only Markdown under `specs/issue-401-k8s-migration/` changed                                                                                                                                                                  |

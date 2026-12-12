@@ -84,6 +84,10 @@ Date: 2026-12-06. Method: read the approved organisation plan (`specs/issue-307-
 - CNPG Pooler (PgBouncer) in transaction mode serves core-service: no session state, no advisory locks, prepared statements must work (ADR-4, FR-14).
 - Doctrine ORM and API Platform ORM filters, the paginator and `doctrine/migrations` are the standard toolset; exact versions are pinned at implementation time against `composer.lock` (the org rule is that no dependency younger than 14 days is adopted, NFR-28).
 
+- Hosting (org plan v1.3, decision of 2026-12-12): one HA k3s cluster of three Contabo Cloud VPS 8 nodes in the EU with a rehearsal node in a second region; Cloudflare Tunnel is the only public entry; test and prod are namespaces (`core-service-test`, `core-service`).
+- Data tier of the same decision: CloudNativePG backs up with pgBackRest to R2; prod Kafka has 3 brokers (factor 3, 2 in-sync replicas) and test 1; Valkey has Sentinel in prod and one instance in test.
+- The org row for core-service lists no AWS service beyond the legacy SQS and EMF (strategy 5.1); the AWS footprint that remains org-wide (SES, the state bucket and its key, Budgets, EventBridge, CloudTrail, Access Analyzer) is not used by core-service.
+
 ## 5. Open Questions Carried Forward
 
 See `prd.md` section 7 (OQ-1 to OQ-7). None blocks planning; OQ-1 (tenant source) and OQ-2 (reference-data writers) must be answered before S34.2 and S32.2 start.

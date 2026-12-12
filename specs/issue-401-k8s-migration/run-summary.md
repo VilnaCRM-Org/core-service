@@ -12,14 +12,14 @@ Planning skill: this repository's `bmad-autonomous-planning`. Repository rules w
 
 The repository skill asks for one separate pass per BMALPH stage with `_bmad/` assets. `_bmad/` is not present in this checkout (it is created locally by `bmalph init` and git-ignored) and no way to run separate passes was available, so every stage was executed by the single worker, following the stage order and artifact contents of the skill. This differs from the skill's "one separate pass per stage" rule and is recorded as a deviation.
 
-| Phase                    | BMALPH command             | Artifact                      | Status                                                                                                                                                                                                    |
-| ------------------------ | -------------------------- | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Research                 | `analyst`                  | `research.md`                 | Complete, direct synthesis from code and org plan                                                                                                                                                         |
-| Product brief            | `create-brief`             | `product-brief.md`            | Complete                                                                                                                                                                                                  |
-| PRD                      | `create-prd`               | `prd.md`                      | Complete (49 FR, 18 NFR; 38 and 13 before the parity amendment)                                                                                                                                           |
-| Architecture             | `create-architecture`      | `architecture.md`             | Complete (16 ADRs, 16 risks; 12 and 11 before the amendment)                                                                                                                                              |
-| Epics and stories        | `create-epics-stories`     | `epics.md`                    | Complete (30 stories, 168 tasks; 26 and 140 before the amendment)                                                                                                                                         |
-| Implementation readiness | `implementation-readiness` | `implementation-readiness.md` | Self-review PASS with conditions. The independent review (section 6) covers only the content before the parity amendment; the amendment (section 8) is self-checked and still needs an independent review |
+| Phase                    | BMALPH command             | Artifact                      | Status                                                                                                                                                                                                                                                                           |
+| ------------------------ | -------------------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Research                 | `analyst`                  | `research.md`                 | Complete, direct synthesis from code and org plan                                                                                                                                                                                                                                |
+| Product brief            | `create-brief`             | `product-brief.md`            | Complete                                                                                                                                                                                                                                                                         |
+| PRD                      | `create-prd`               | `prd.md`                      | Complete (49 FR, 18 NFR; 38 and 13 before the parity amendment)                                                                                                                                                                                                                  |
+| Architecture             | `create-architecture`      | `architecture.md`             | Complete (16 ADRs, 16 risks; 12 and 11 before the amendment)                                                                                                                                                                                                                     |
+| Epics and stories        | `create-epics-stories`     | `epics.md`                    | Complete (30 stories, 168 tasks; 26 and 140 before the amendment)                                                                                                                                                                                                                |
+| Implementation readiness | `implementation-readiness` | `implementation-readiness.md` | Self-review PASS with conditions. The independent review (section 6) covers only the content before the parity amendment; the amendment (section 8) was independently reviewed in four rounds and approved; the hosting alignment of 2026-12-12 (section 9) is self-checked only |
 
 Validation rounds: research 1, brief 1, PRD 1, architecture 1, epics 1, readiness 1 self-review pass with 5 corrections (listed in `implementation-readiness.md` section 4). The self-review ran in this worker. The independent review requested by the brief was completed separately by a reviewer that did not write the bundle on 2026-12-06, on the content before the parity amendment; its findings and conditions C1 to C4 are in `implementation-readiness.md` section 6. The parity amendment of 2026-12-07 was independently reviewed in four rounds and approved (`implementation-readiness.md` section 8).
 
@@ -66,27 +66,28 @@ Skills with the same name as a repository skill follow the repository version (r
 
 ## Commands Run
 
-| Command                                                                                                                        | Result                                                                                                   |
-| ------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
-| `git status`, `git branch -a` in `/home/user/core-service`                                                                     | The working branch exists locally and on origin with no commit beyond `main` (HEAD `8304100`); reused    |
-| `gh api repos/VilnaCRM-Org/core-service/issues/{n}` (read only) for 330, 332, 335, 343, 344, 355, 327, 396, 398, 399, 400, 401 | All open; titles recorded in `research.md`; no write call                                                |
-| `prettier --write` then `--check` on `specs/issue-401-k8s-migration/*.md` from the repository root (uses `.prettierrc.yml`)    | All files use Prettier code style (prettier 3.8.1), run again after the parity amendment                 |
-| `make docs-check`                                                                                                              | `docs-check: validated 21 required documents and local Markdown links`                                   |
-| Trailing-whitespace grep over the bundle                                                                                       | None                                                                                                     |
-| markdownlint (super-linter `VALIDATE_MARKDOWN`)                                                                                | Not run: tool not installed locally; CI super-linter step is `continue-on-error` and auto-fixes Prettier |
-| `make ci`, unit, integration, Behat, Infection, Psalm, PHPInsights, Deptrac                                                    | Not run: no code changed; Docker stack not started for a documentation-only change                       |
+| Command                                                                                                                                                            | Result                                                                                                                                                      |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `git status`, `git branch -a` in `/home/user/core-service`                                                                                                         | The working branch exists locally and on origin with no commit beyond `main` (HEAD `8304100`); reused                                                       |
+| `gh api repos/VilnaCRM-Org/core-service/issues/{n}` (read only) for 330, 332, 335, 343, 344, 355, 327, 396, 398, 399, 400, 401                                     | All open; titles recorded in `research.md`; no write call                                                                                                   |
+| `prettier --write` then `--check` on `specs/issue-401-k8s-migration/*.md` from the repository root (uses `.prettierrc.yml`)                                        | All files use Prettier code style (prettier 3.8.1), run again after the parity amendment and after review round 6                                           |
+| `make docs-check`                                                                                                                                                  | `docs-check: validated 21 required documents and local Markdown links`                                                                                      |
+| Word-bounded grep for the retired AWS services, the banned words and odd indentation; line-length and dependency-cycle scripts over the bundle (hosting alignment) | No target-state AWS reference; no banned word; no odd indentation; no new line above 400 characters; the same cross-reference pairs as before, no new cycle |
+| Trailing-whitespace grep over the bundle                                                                                                                           | None                                                                                                                                                        |
+| markdownlint (super-linter `VALIDATE_MARKDOWN`)                                                                                                                    | Not run: tool not installed locally; CI super-linter step is `continue-on-error` and auto-fixes Prettier                                                    |
+| `make ci`, unit, integration, Behat, Infection, Psalm, PHPInsights, Deptrac                                                                                        | Not run: no code changed; Docker stack not started for a documentation-only change                                                                          |
 
 ## Artifact Checksums (sha256, taken after formatting; `run-summary.md` cannot hash itself)
 
 | File                          | sha256                                                             |
 | ----------------------------- | ------------------------------------------------------------------ |
 | `README.md`                   | `0b48b0f814e79ba3422a8a0cd30df0d9742e9d600406068cf46d0808dbed3fcb` |
-| `research.md`                 | `afe9f0db025f02d0d24c172e0271b3c13987f48e2de5420c6d642c8856820e59` |
-| `product-brief.md`            | `3dd5001c02f65bb028ebf910431c3363124fba32735fde27d6c186c9a84f0f51` |
-| `prd.md`                      | `a42473e6abac59a3a2e7739da0ceaf7fcfd88d6cdeaa6347982f87efeb45b3d6` |
-| `architecture.md`             | `fe240ab7c706b6e0367a85893a54f6d2df86005907a8a94e4f81b03f2472ad41` |
-| `epics.md`                    | `02458cd6d691efb8747800abba100d0a75651aadaa22c03bccb0dc04e50d0781` |
-| `implementation-readiness.md` | `276dbf4e23c191503544d0b19c1c05e6031a114fd988220be33fad2c741e156f` |
+| `research.md`                 | `eb063855c9f7cdcd6ac83595e2edeada84c13aededf21d5c20bde09c191c99b6` |
+| `product-brief.md`            | `bbd6db8eda3d0c0305475ff81fde9dec0b5b99361492b685143f2a1781e2e349` |
+| `prd.md`                      | `3a186af1b4b01ce64dd2645a46acc316598d46c3d793f84c2f8295a83c7950b5` |
+| `architecture.md`             | `02b3253ce0aece6a781a870404074db412be56a603858e44943dbb57f941512e` |
+| `epics.md`                    | `6ef8d9b91f7bee197a3fba6e3c9510a7778b4204515b957f2e52d19b034c846e` |
+| `implementation-readiness.md` | `ece9f353b252536fc1ecef5013eee5ac3d7e36cf4fe8ef4c99b2d209b7e87fcd` |
 
 ## Open Questions, Warnings, Blockers
 
@@ -99,7 +100,7 @@ Skills with the same name as a repository skill follow the repository version (r
 
 ## Review round 1 (automated review, PR #402)
 
-The review rounds in this section and the next three, and the independent re-checks named in them, cover the bundle as it stood before the parity amendment of 2026-12-07 (next section but one); none of them reviewed the amendment.
+Review rounds 1 to 5 (the sections titled "Review round 1" to "Review round 5") and the independent re-checks named in them cover the bundle as it stood before the parity amendment of 2026-12-07 (the section "Parity Amendment (2026-12-07)"); none of them reviewed the amendment.
 
 Automated review raised 23 findings; all were checked against the bundle and the code at HEAD and all led to edits. Changes:
 
@@ -217,9 +218,32 @@ Paste under the S15.9 to S15.12 lines of the E15 checklist if tasks are wanted i
 - [ ] S15.11 (6 tasks): `make chart-render`, k3d install, RBAC cases, stateless guard and destructive-migration rule, owner and cost labels, migration connection test
 - [ ] S15.12 (4 tasks): synthetic probes, nightly workflow, nightly issue handling, probe fault case
 
+## Review round 6 and hosting alignment (PR #402)
+
+### Automated review 6310841803
+
+Three findings, each checked against the bundle; all were valid and all led to edits. Story, task, FR, NFR, ADR, risk and open-question counts are unchanged.
+
+- 4896961458 (P2), `architecture.md` section 6, `networkPolicy`: the egress list omitted the CNPG `-rw` service that the PreSync migration Job reaches through `core-db-migrate`. Disposition: valid. The list now says that the Job reaches only `-rw`, and the new section 6.1 gives one rule set per workload class: api, workers and CronJobs (Pooler, Kafka, Valkey, flag relay, DNS), the migration Job (`-rw` only), the TEST verify Job (the preview pods and the worker sidecar port) and the prod smoke Job (the canary or api pods).
+- 4896961458, continued: default deny is kept, no pod carries the external egress label, and T15.6.2, T15.6.7, T15.11.6 and CS-FR-49 carry the matching values and helm-unittest cases.
+- 4896961454 (P2), `run-summary.md` stage log row and "Recommended Next Step": both said that the parity amendment still needs an independent review. Section 8 of `implementation-readiness.md` (result paragraph, reviewer paragraph and 8.6) records four independent rounds and an approval, so the finding is valid. Both places now say so, and the one self-checked part is the hosting alignment below.
+- 4896961461 (P3), review-round cross-reference above "Review round 1": the text said "this section and the next three", which skipped round 5. Disposition: valid. It now reads "Review rounds 1 to 5" and names the real headings.
+
+### Hosting alignment (org plan v1.3, decision of 2026-12-12)
+
+Trigger: strategy section 10.6 of the org plan (issue #307) replaces the AWS hosting target with one HA k3s cluster of three Contabo nodes in the EU, Cloudflare in front, and different Kafka and Valkey topologies in test and prod. `implementation-readiness.md` section 9 holds the checks.
+
+- A grep of the bundle for the retired services (EKS, EC2, ALB, NLB, CloudFront, Route 53, EBS, RDS, ElastiCache, MSK, ECR, eu-central-1, S3, SQS, SNS) finds no target-state reference. The remaining hits are legacy-state text (marked as legacy) and org story ids such as S3.8.
+- New `architecture.md` section 2.3: environment table (namespaces, replicas, PostgreSQL, Kafka, Valkey), edge and client address, certificates and storage, backups, rehearsal node, remaining AWS (none for core-service), multi-arch images.
+- Kafka per environment: replication factor 3 and 2 in-sync replicas in prod, 1 and 1 in test, `acks=all` (CS-FR-7, `architecture.md` section 4, T15.3.2, T15.6.2). Valkey per environment: Sentinel-aware DSN in prod, plain DSN in test (CS-FR-13, T15.5.1, T15.5.2, the S15.5 acceptance).
+- Client address: the gateway writes `X-Forwarded-For`, core-service trusts only the gateway, `TRUSTED_PROXIES` is the pod CIDR (CS-1, T15.2.1, T15.6.2). Namespaces `core-service` and `core-service-test` (CS-FR-15). Backups are pgBackRest to R2 with a weekly restore drill (P-D8 row, T15.8.6); Kafka has no backup.
+- Choices taken where the brief left them open (recommended or most conservative option): reads retry once after a failover and writes surface the error (CS-5, T21.5.3); the values schema rejects a replication factor above the broker count (section 4); Sentinel host names, the set name, the CNPG primary pod selector and the pod CIDR stay platform values and are not invented here (readiness 8.5); no core-service pod gets external egress.
+- Org follow-up: the org plan has to publish the Sentinel hosts and set name of `valkey`, the primary-role pod selector of the CNPG cluster and the pod CIDR.
+- No independent review has covered the hosting alignment. No threshold, protected file or steering file changed.
+
 ## Recommended Next Step
 
-Review and merge this planning pull request, answer OQ-1, OQ-2 and OQ-8 to OQ-11, and resolve OQ-5 before S15.3 merges; get an independent review of the parity amendment (`implementation-readiness.md` section 8), then implement in the order of `prd.md` section 5, one pull request at a time: S21.x slice on throwaway branches, then S15.1, S15.10, S15.2, S34.1, S32.1.
+Review and merge this planning pull request, answer OQ-1, OQ-2 and OQ-8 to OQ-11, and resolve OQ-5 before S15.3 merges; get an independent review of the hosting alignment (`implementation-readiness.md` section 9; the parity amendment of section 8 is already approved), then implement in the order of `prd.md` section 5, one pull request at a time: S21.x slice on throwaway branches, then S15.1, S15.10, S15.2, S34.1, S32.1.
 
 ## Proposed Issue Checklists
 
