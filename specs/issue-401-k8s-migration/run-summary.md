@@ -19,7 +19,7 @@ The repository skill asks for one separate pass per BMALPH stage with `_bmad/` a
 | PRD                      | `create-prd`               | `prd.md`                      | Complete (49 FR, 18 NFR; 38 and 13 before the parity amendment)                                                                                                                                                                                                                                                 |
 | Architecture             | `create-architecture`      | `architecture.md`             | Complete (16 ADRs, 16 risks; 12 and 11 before the amendment)                                                                                                                                                                                                                                                    |
 | Epics and stories        | `create-epics-stories`     | `epics.md`                    | Complete (30 stories, 168 tasks; 26 and 140 before the amendment)                                                                                                                                                                                                                                               |
-| Implementation readiness | `implementation-readiness` | `implementation-readiness.md` | Self-review PASS with conditions. The independent review (section 6) covers only the content before the parity amendment; the amendment (section 8) was independently reviewed in four rounds and approved; the hosting alignment of 2026-12-12 (section 9) was reviewed independently three times and approved |
+| Implementation readiness | `implementation-readiness` | `implementation-readiness.md` | Self-review PASS with conditions. The independent review (section 6) covers only the content before the parity amendment; the amendment (section 8) was independently reviewed in four rounds and approved; the hosting alignment of 2026-12-12 (section 9) had four independent reviews; the last two approved |
 
 Validation rounds: research 1, brief 1, PRD 1, architecture 1, epics 1, readiness 1 self-review pass with 5 corrections (listed in `implementation-readiness.md` section 4). The self-review ran in this worker. The independent review requested by the brief was completed separately by a reviewer that did not write the bundle on 2026-12-06, on the content before the parity amendment; its findings and conditions C1 to C4 are in `implementation-readiness.md` section 6. The parity amendment of 2026-12-07 was independently reviewed in four rounds and approved (`implementation-readiness.md` section 8).
 
@@ -86,8 +86,8 @@ Skills with the same name as a repository skill follow the repository version (r
 | `product-brief.md`            | `e36f6eccce758bf9e15eac88d789f5f0d643191561c59699d09e29d29f959a73` |
 | `prd.md`                      | `9eff9674363dfcd035dc9573cd00f30078bd35fe735fa6f0f5e3db6e138b6c7c` |
 | `architecture.md`             | `eb7a6c5937ff08e4834dbd1fd4ff2257595f0aca44aee840bb0692bd8d3cb26b` |
-| `epics.md`                    | `f1cc90243e695d9abe586ea69b949eb32a0c73718d8c1f87dc18e6588709d81b` |
-| `implementation-readiness.md` | `f2c110a8e79ae2dc31adaea2bfe87457087c133c666045ff73f067df1f9206f8` |
+| `epics.md`                    | `d1c96a253e2af08d7625c3a1e4d2a361845f72036b4876d83f030fe39afa183c` |
+| `implementation-readiness.md` | `7095a3382148e23978f287b505bd358cdfed5e8ba458c3549e6596614c2f48e3` |
 
 ## Open Questions, Warnings, Blockers
 
@@ -274,6 +274,7 @@ Four findings on the pushed head; all were checked and led to edits. Counts are 
 - 4897253656 (P2), hosting check row 1 of the readiness file was too absolute. Valid. The row now names the exceptions, and a note below the table lists the legacy-state text, the documented remaining platform resources and the open harness follow-up.
 - 4897253666 (P3), the readiness result paragraph, section 9, the new 9.4 verdict and the next step said that the hosting alignment still needs review. Valid: it was reviewed independently three times and the last review approved it. Those places are updated.
 - 4897253664 (P3), the brief header lacked the 2026-12-12 revision. Valid; added.
+- Follow-up nits from the fourth independent review: the review status now reads four independent reviews, the last two approving (readiness result, section 9 header and verdict, and the readiness row above); T15.2.1 names its PHPUnit test file `tests/Integration/TrustedProxiesTest.php` and runs it through `make integration-tests`.
 
 ## Recommended Next Step
 

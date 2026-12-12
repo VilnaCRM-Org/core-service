@@ -7,7 +7,7 @@ Date: 2026-12-06; parity amendment 2026-12-07 (section 8); hosting alignment 202
 **READY WITH CONDITIONS. The parity amendment (section 8) was independently reviewed on 2026-12-07 by a reviewer that did not write the bundle.
 The first round blocked on four findings; three further rounds checked the fixes, and the fourth round approved with no blocking finding.
 The independent review of 2026-12-06 (section 6) covers the content before the amendment.**
-The hosting alignment of 2026-12-12 (section 9) was reviewed independently three times; the findings of the first two reviews are applied in section 9, and the third review approved it.
+The hosting alignment of 2026-12-12 (section 9) was reviewed independently four times; the findings of the first two reviews are applied in section 9, and the last two reviews approved it.
 
 The author's self-review is in sections 1 to 5 and 8. The independent review by a reviewer that did not write the bundle is in section 6 (it covers the bundle as it stood on 2026-12-06, before the parity amendment): 0 blocking findings, 7 major findings (4 fixed in the bundle, 1 accepted, 2 open as conditions), 12 minor findings. Conditions C1 to C4 in section 6.4 gate the named stories.
 
@@ -132,7 +132,7 @@ Post-review note (review round after the independent review): after this review 
 ## 7. Decision
 
 Superseded by section 9 (2026-12-12): the parity amendment of section 8 was independently reviewed and approved, so that step is done.
-The step that still needs an independent review is the hosting alignment of section 9.
+The hosting alignment of section 9 was also reviewed independently four times, and the last two reviews approved it, so no independent review step remains.
 Text of 2026-12-06: proceed to an independent review of the parity amendment (section 8), then to pull request review. Implementation may start with the independent stories (S21.1 slice, S15.1, S15.2, S34.1, S32.1 after the E21 report). S34.2 waits for OQ-1, S32.2 waits for OQ-2, and every exposure step waits for the five blockers.
 
 ## 8. Parity Re-check (2026-12-07)
@@ -232,7 +232,7 @@ All residuals R-S1 to R-S6, and the residual rows of the parity trace (CS-NFR-14
 
 ## 9. Hosting Alignment (2026-12-12)
 
-Trigger: the org plan v1.3 (strategy section 10.6, decision of 2026-12-12) moves the hosting to one HA k3s cluster of three Contabo nodes with Cloudflare in front, namespaces `core-service` and `core-service-test`, and different Kafka and Valkey topologies in test and prod. Reviewer: the author (self-check), followed by three independent reviews, the last of which approved this section.
+Trigger: the org plan v1.3 (strategy section 10.6, decision of 2026-12-12) moves the hosting to one HA k3s cluster of three Contabo nodes with Cloudflare in front, namespaces `core-service` and `core-service-test`, and different Kafka and Valkey topologies in test and prod. Reviewer: the author (self-check), followed by four independent reviews, the last two of which approved this section.
 
 No story, task, requirement, ADR, risk or open-question id was added, removed or renumbered. Only the text of existing rows changed.
 
@@ -276,6 +276,6 @@ The open exception is the k6 harness `tests/Load/aws-*` (EC2 and S3), an open fo
 
 ### 9.4 Verdict
 
-**READY WITH CONDITIONS, independently reviewed.** The hosting alignment was reviewed independently three times; the last review approved it.
+**READY WITH CONDITIONS, independently reviewed.** The hosting alignment was reviewed independently four times; the last two reviews approved it.
 The accepted residuals are the `X-Forwarded-For` trust inside the pod CIDR (architecture section 2.3) and the open harness follow-up.
 The open conditions of section 8.6 stand.
