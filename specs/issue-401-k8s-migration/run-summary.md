@@ -82,12 +82,12 @@ Skills with the same name as a repository skill follow the repository version (r
 | File                          | sha256                                                             |
 | ----------------------------- | ------------------------------------------------------------------ |
 | `README.md`                   | `0b48b0f814e79ba3422a8a0cd30df0d9742e9d600406068cf46d0808dbed3fcb` |
-| `research.md`                 | `ca07052852d9926ad74d11fecc70a2969453f4b367a4df170776651e028a8ac9` |
-| `product-brief.md`            | `df05e58eaacb9d41d6faf65b68520470638469a93428d15417874e880ddf97f6` |
-| `prd.md`                      | `5eee5e2d314566ad947564853ecfea8f5f8bc84f873e4467a3c426bde9ab71d3` |
-| `architecture.md`             | `59fa8912a15aa7f7b0e6dcde99918c5fbac6c9ea911695bba56deb8168514cc7` |
-| `epics.md`                    | `ea79ddae8f1dd9e4d9f112b18f4485173266b34a1ce421c72752cb874de1e1f6` |
-| `implementation-readiness.md` | `0be2e849b97e84708dc58b82d7ab2b64daa5c4579d2c592690e98faadecca83e` |
+| `research.md`                 | `62e6b26c3a84d39e1df17f6470c11b4c437595679e37bbd827779d4acff44bcf` |
+| `product-brief.md`            | `284131a96f5217be31173ad25eeb7af8a767926ca31d3aeb4e9b788e17b0d7e9` |
+| `prd.md`                      | `9eff9674363dfcd035dc9573cd00f30078bd35fe735fa6f0f5e3db6e138b6c7c` |
+| `architecture.md`             | `fabffb9d77e3e594753af9b9d336461331acef7daa9feb49f8ab601ccc9001d8` |
+| `epics.md`                    | `7e83a7c483b3a7e19ecde175888cdb8835b48d9d61b3a0d9ef2cc99a33eb19c2` |
+| `implementation-readiness.md` | `b5a390409f4082a404f7b4e66127d0ba8d3035fc72afcbfb75e7a98764dee04a` |
 
 ## Open Questions, Warnings, Blockers
 
@@ -201,7 +201,7 @@ Follow-up fix made after the approved review: the TEST Rollout is now blue-green
 5. The third acceptance criterion of org S32.5 (seed-data rehearsal) conflicts with the deferral of S32.5 (decision C3).
 6. Org S36.41 excludes core-service by default; OQ-10 asks whether the reviewer gate applies to prod promotion.
 7. The org dependency list of S15.6 lacks S15.10, and that of S15.8 lacks S15.12 (the org S15.8 already names S15.9 and S36.44).
-8. The AWS k6 harness (`tests/Load/aws-*`) is kept until org S30.3 decides keep or drop.
+8. The AWS k6 harness (`tests/Load/aws-*`) is an open follow-up under strategy 10.6 (replace it with in-cluster k6 or retire it), kept until that change lands (org epic E30). Superseded text: it was first recorded as kept until org S30.3 decides keep or drop; S30.3 does not cover core-service.
 9. The gate budgets of CS-NFR-16 (90, 15, 5 and 15 minutes) are proposals and unmeasured.
 10. OQ-8 (the smoke principal) needs the gateway and IAM contract before the prod probes and the gateway-route check can be switched on; until then the prod smoke calls the canary Service directly and no flag step goes above the QA cohort. The TEST Jobs need a sealed `verify-principal`.
 11. S36.2 verify Job runs lanes as ordered init containers (Argo runs the templates and metrics of a `prePromotionAnalysis` concurrently, so core-service orders the lanes inside one Job).
@@ -249,11 +249,21 @@ Trigger: strategy section 10.6 of the org plan (issue #307) replaces the AWS hos
 An independent review blocked the hosting alignment of round 6. Every finding was checked and applied; counts are unchanged.
 
 - Verify Job egress: T15.9.2 checks the worker Deployment through the kube-apiserver, which default deny blocked. The verify row of `architecture.md` section 6.1 now allows the node IPs on TCP 6443 (a platform value), and the Kafka-offset fallback was dropped from T15.9.2. T15.6.7, T15.11.6 and readiness 9.2 check 3 match.
-- Section 6.1 gained rows for `kafka-provision` (brokers on 9093 only, policy of the `kafka` namespace) and for the prod `route-register` analysis (the `api-gateway` management API only); T15.6.7 and T15.9.9 carry the helm-unittest cases.
+- Section 6.1 gained rows for `kafka-provision` (brokers on 9093 only, policy of the `kafka` namespace) and for the prod `route-register` analysis (the `iam-control` management API only); T15.6.7 and T15.9.9 carry the helm-unittest cases.
 - Worker ingress on the sidecar port 9464 is a separate line (`observability` and the verify Job). The verify and smoke rows name the pod labels of `previewMetadata` and `canaryMetadata` and the gateway listener port.
 - Readiness section 7 is marked superseded by section 9, the former 8.5 bullet moved to the new 9.3, the P-D7 rows cite ADR-45 and strategy 10.6, and the long lines of the readiness result paragraph and of this file were split.
 - The AWS k6 harness is named as the one AWS-dependent development tool (architecture 2.3, brief, research). The nodes are x86-64 and arm64 is a portability proof, not a cluster gate. T15.2.1 gives `TRUSTED_PROXIES` a private-range default for local runs.
 - The hosting alignment still needs a further independent review.
+
+### Review round 6, pass 3
+
+The independent review blocked pass 2. Every finding was checked and applied; counts are unchanged.
+
+- `route-register` calls `PUT /api/route-configurations/{host}` on the `iam-control` management API in the `api-gateway` namespace (port 8081 today, a platform value), not on the gateway internal port 9090, which admits only `iam-control` and gateway pods. The row in `architecture.md` section 6.1, readiness 9.3 and the pass 2 entry are corrected; no task text named 9090.
+- The gateway admits its listener on 8443 only from `edge` and its own smoke pods, so readiness 9.3 records that after OQ-8 its ingress policy must admit the core-service smoke Job.
+- The `tests/Load/aws-*` harness is no longer attributed to org S30.3, which covers user-service and api-gateway-service only. It is recorded as an open follow-up under strategy 10.6 (replace by in-cluster k6 or retire), kept until that change lands, owned by org epic E30 (architecture 2.3, brief, research, readiness 9.3).
+- The multi-arch bullet cites org ADR-46 beside strategy 3.4.
+- The older mentions of S30.3 for the harness (parity trace TPL-P-26, readiness 8.5, the org follow-up list, the Makefile bullet and T15.3.4) now use the same wording; the S30.3 references for the live-store inventory (S32.5, S32.6) are unchanged.
 
 ## Recommended Next Step
 

@@ -219,7 +219,7 @@ All residuals R-S1 to R-S6, and the residual rows of the parity trace (CS-NFR-14
 - Org S36.41 (reviewer gate on prod promotion) excludes core-service by default (OQ-10).
 - The org dependency list of S15.6 lacks S15.10, and that of S15.8 lacks S15.12 (the org S15.8 already names S15.9 and S36.44).
 - The org effort of S15.9 is 3 d and the repository plan needs 6.5 d; S15.10 to S15.12 (9.5 d) are not in the org plan.
-- The AWS k6 harness (`tests/Load/aws-*`) is kept until org S30.3 decides.
+- The AWS k6 harness (`tests/Load/aws-*`) is an open follow-up under strategy 10.6 (replace it with in-cluster k6 or retire it), kept until that change lands (org epic E30).
 - Org S36.5 (nightly suites) covers frontends only, so `nightly.yml` is self-contained here; the org plan needs a service-level nightly or accepts this one.
 - Argo runs the templates and metrics of a `prePromotionAnalysis` concurrently, so the core-service verify Job orders its lanes inside one Job (Behat and Schemathesis as `initContainers`, k6 as the main container). Follow-up for the org plan: S36.2 verify Job runs lanes as ordered init containers.
 - The `vilna-service` library chart (S7.11) must render `spec.strategy` from values and support blue-green with `prePromotionAnalysis`.
@@ -266,5 +266,6 @@ No story, task, requirement, ADR, risk or open-question id was added, removed or
 - The Sentinel host names, the set name and the Sentinel port 26379 of `valkey` (the egress template of strategy 3.5 lists 6379 and 16379 only) come from the platform; T15.5.1, T15.6.2 and T15.11.6 need them.
 - The node IPs for the verify Job rule to the kube-apiserver on TCP 6443 (T15.9.2) are a platform value.
 - The pod selector of the CNPG primary role for the `-rw` egress rule and the pod CIDR for `TRUSTED_PROXIES` come from the platform values.
-- The management port of `api-gateway` for the `route-register` rule and the gateway listener port for the smoke Job after OQ-8 come from the gateway.
-- The AWS k6 harness `tests/Load/aws-*` (EC2 and S3) stays until org S30.3 decides (strategy 5.1 and 10.6).
+- The `iam-control` management port (8081 today) for the `route-register` rule and the gateway listener port (8443 today) for the smoke Job after OQ-8 come from the gateway.
+- After OQ-8 the ingress policy of the gateway must admit the core-service smoke Job on 8443; today it admits only `edge` and its own smoke pods.
+- The AWS k6 harness `tests/Load/aws-*` (EC2 and S3, org epic E30) is an open follow-up under strategy 10.6: replace it with in-cluster k6 or retire it. It is kept until that change lands. Org S30.3 does not decide it (it covers user-service and api-gateway-service only).
