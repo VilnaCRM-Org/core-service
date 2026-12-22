@@ -3,11 +3,12 @@ name: GraphQL spec backward comparability
 on:
   pull_request:
 
+# Pull-request workflow: it cannot use the org-deploy-app environment (main only),
+# so it uses the default token with the least permissions (#370).
+# GraphQL Inspector only creates and updates a check run.
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
   checks: write
-  statuses: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -23,14 +24,6 @@ jobs:
         if: startsWith(github.actor, 'dependabot')
         run: echo "Skipping GraphQL diff for Dependabot PR"
 
-      - name: Generate token with necessary permissions
-        if: ${{ !startsWith(github.actor, 'dependabot') }}
-        id: generate_token
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1
-        with:
-          app-id: ${{ secrets.VILNACRM_APP_ID }}
-          private-key: ${{ secrets.VILNACRM_APP_PRIVATE_KEY }}
-
       - uses: shivammathur/setup-php@7c071dfe9dc99bdf297fa79cb49ea005b9fcadbc
         if: ${{ !startsWith(github.actor, 'dependabot') }}
         with:
@@ -40,9 +33,9 @@ jobs:
         if: ${{ !startsWith(github.actor, 'dependabot') }}
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
         with:
-          token: ${{ !startsWith(github.actor, 'dependabot') && steps.generate_token.outputs.token || github.token }}
           ref: ${{ github.event.pull_request.head.ref }}
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Install Dependencies
         if: ${{ !startsWith(github.actor, 'dependabot') }}
@@ -60,12 +53,17 @@ jobs:
         if: ${{ !startsWith(github.actor, 'dependabot') }}
         run: docker cp core-service-php-1:/srv/app/.github/graphql-spec/spec .github/graphql-spec/spec
 
-      - name: Commit changes
+      - name: Fail when the committed GraphQL spec is out of date
         if: ${{ !startsWith(github.actor, 'dependabot') }}
-        uses: EndBug/add-and-commit@a94899bca583c204427a224a7af87c02f9b325d5
-        with:
-          add: '.github/graphql-spec/spec'
-          message: 'feat(#${{ github.event.number }}): generate graphql spec'
+        run: |
+          changed="$(git status --porcelain --untracked-files=all -- .github/graphql-spec)"
+          if [ -n "$changed" ]; then
+            echo "::error::.github/graphql-spec/spec does not match the GraphQL schema of this branch."
+            echo "Run 'make start && make generate-graphql-spec' locally, commit the changed spec and push."
+            echo "$changed"
+            git diff -- .github/graphql-spec | head -n 200
+            exit 1
+          fi
 
       - name: GraphQL Inspector
         if: ${{ !startsWith(github.actor, 'dependabot') }}
@@ -73,4 +71,4 @@ jobs:
         with:
           schema: '${{ github.base_ref }}:.github/graphql-spec/spec'
         env:
-          GITHUB_TOKEN: ${{ !startsWith(github.actor, 'dependabot') && steps.generate_token.outputs.token || github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
