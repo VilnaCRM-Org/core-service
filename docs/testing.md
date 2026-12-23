@@ -17,7 +17,7 @@ This document provides an overview of the testing strategies employed in the Cor
 
 ## Prerequisites
 
-Before executing tests, run `make setup-test-db`. This command will create a separate database for testing purposes.
+Before executing tests, run `make setup-test-db`. It recreates the schema of the local database, so it deletes your local data. The coverage targets run it for you.
 
 ## Unit Testing
 
@@ -56,13 +56,14 @@ Integration tests are located in the `/tests/Integration` directory. This organi
 
 ### Tools:
 
-For integration testing, we use PHPUnit in conjunction with real database connections (MongoDB) and external services. This approach allows us to test the application in an environment that closely resembles production.
+For integration testing, we use PHPUnit in conjunction with real database connections (PostgreSQL) and external services. This approach allows us to test the application in an environment that closely resembles production.
 
 ### Best Practices:
 
 - **Test Real Interactions**: Unlike unit tests, integration tests should use real instances of classes and services to ensure that their interactions are tested accurately.
 - **Use Database Cleanup**: To maintain a consistent state and avoid polluting the database, clean up data after each test. This ensures that each test starts in a clean state.
 - **Focus on Critical Paths**: Given the potentially large scope of integration testing, focus on critical paths through the application. This includes customer creation, update flows, and data processing tasks.
+- **Run Through the Pooler**: `make integration-tests-pooler` runs the same tests through PgBouncer in transaction mode, as in production.
 - **Monitor Performance**: Integration tests can be slower than unit tests due to their reliance on external services and databases. Monitor performance to ensure that the test suite remains efficient and manageable.
 
 ### Execution:

@@ -8,7 +8,7 @@ This document outlines the operational security practices adopted by our team to
 
 #### Customer Data
 
-Customer data in the Core Service is handled with care to ensure privacy and security. All customer information (initials, email, phone, lead source) is validated and stored securely in MongoDB.
+Customer data in the Core Service is handled with care to ensure privacy and security. All customer information (initials, email, phone, lead source) is validated and stored securely in PostgreSQL.
 
 Data validation is performed using the [Symfony Validator Component](https://symfony.com/doc/current/validation.html), which ensures that all input data meets the required criteria before being processed.
 
@@ -25,13 +25,13 @@ You can find our ULID factory implementation in the `src/Shared/Domain/Factory/`
 
 #### Database Security
 
-MongoDB is configured with proper authentication and access controls:
+PostgreSQL is configured with proper authentication and access controls:
 
 - **Authentication:** All database connections require authentication.
 - **Environment Variables:** Database credentials are stored in environment variables and never committed to version control.
 - **Connection Encryption:** Supports encrypted connections for production environments.
 
-You can find our MongoDB configuration in the `config/packages/doctrine.yaml` file.
+You can find our database configuration in the `config/packages/doctrine.yaml` file.
 
 ### Data Validation
 
@@ -55,10 +55,18 @@ The service includes custom validators:
 
 The `/api/health` endpoint monitors system health:
 
-- **Database Connectivity:** Verifies MongoDB connection.
+- **Database Connectivity:** Verifies the PostgreSQL connection.
 - **Cache Availability:** Checks Redis connectivity (if configured).
 - **Message Broker:** Validates broker connection for asynchronous messaging.
 
 Health checks use the event subscriber pattern with dedicated subscribers for each component.
+
+### Database Capacity
+
+Watch the metrics of the [scale-out path](performance.md#scale-out-path) and take the next step only when its trigger is met. When a trigger is met:
+
+1. Look for a slow query first: `pg_stat_statements` shows the statements with the highest total time.
+2. Check that the query uses an index of its tenant (`EXPLAIN (ANALYZE, BUFFERS)`).
+3. If the load itself has grown, record the metric in an issue and plan the step.
 
 Learn more about [Security Documentation](security.md).

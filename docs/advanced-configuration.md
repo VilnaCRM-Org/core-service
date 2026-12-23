@@ -10,11 +10,14 @@ The Core Service utilizes environment variables for configuration to ensure that
 
 - `APP_ENV`: Specifies the environment in which the application is running.
 - `APP_SECRET`: A secret key used for cryptographic purposes, such as generating CSRF tokens or signing cookies.
-- `DB_USER`: The username for the MongoDB database.
-- `DB_PASSWORD`: The password for the MongoDB database.
-- `DB_PORT`: The port on which the MongoDB database is running.
-- `DB_VERSION`: The MongoDB version.
-- `DB_URL`: The URL for connecting to the MongoDB database, including the username, password, host, and port.
+- `DATABASE_URL`: The URL for connecting to PostgreSQL, including the username, password, host, port, database name and `serverVersion`.
+- `DB_USER`: The username for the local PostgreSQL database.
+- `DB_PASSWORD`: The password for the local PostgreSQL database.
+- `DB_NAME`: The name of the local PostgreSQL database.
+- `DB_PORT`: The port on the host at which the local PostgreSQL database is reachable. Inside the Docker network it is always 5432.
+- `DB_VERSION`: The major version of PostgreSQL.
+- `CORE_TENANCY_MODE`: `single` puts all data under one tenant. `multi` rejects business requests with 401 until a trusted source of the tenant exists. See [shard-ready-rules.md](shard-ready-rules.md).
+- `CORE_DEFAULT_TENANT_ID`: The ULID of the tenant in `single` mode. Do not change it once data exists.
 - `EMAIL_QUEUE_NAME`: The name of the queue for sending emails.
 - `AWS_SQS_VERSION`: The AWS SQS API version.
 - `AWS_SQS_REGION`: The AWS region for SQS.

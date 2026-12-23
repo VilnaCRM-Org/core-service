@@ -22,8 +22,9 @@ Here is the list of primary dependencies used in Core Service and their licenses
 | Dependency                   | License                                         |
 | ---------------------------- | ----------------------------------------------- |
 | api-platform/core            | [MIT](https://license.md/licenses/mit-license/) |
-| doctrine/mongodb-odm         | [MIT](https://license.md/licenses/mit-license/) |
-| doctrine/mongodb-odm-bundle  | [MIT](https://license.md/licenses/mit-license/) |
+| doctrine/doctrine-bundle     | [MIT](https://license.md/licenses/mit-license/) |
+| doctrine/migrations          | [MIT](https://license.md/licenses/mit-license/) |
+| doctrine/orm                 | [MIT](https://license.md/licenses/mit-license/) |
 | fakerphp/faker               | [MIT](https://license.md/licenses/mit-license/) |
 | lambdish/phunctional         | [MIT](https://license.md/licenses/mit-license/) |
 | nelmio/cors-bundle           | [MIT](https://license.md/licenses/mit-license/) |

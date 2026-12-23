@@ -8,7 +8,7 @@ Core Service runs as a PHP/Symfony application with these required dependencies:
 
 - PHP application container
 - Caddy or another HTTP edge for local and deployed HTTP routing
-- MongoDB for customer, customer type, and customer status documents
+- PostgreSQL 19 for customers, customer types, and customer statuses, behind a transaction-mode connection pooler
 - Redis for cache storage
 - Amazon SQS-compatible queue transport for asynchronous work
 - Structurizr workspace service for architecture diagrams when enabled
@@ -23,7 +23,9 @@ Required production values include:
 
 - `APP_ENV=prod`
 - `APP_SECRET`
-- `DB_URL`
+- `DATABASE_URL`
+- `CORE_TENANCY_MODE`
+- `CORE_DEFAULT_TENANT_ID`
 - `DOMAIN_EVENTS_TRANSPORT_DSN`
 - `FAILED_DOMAIN_EVENTS_TRANSPORT_DSN`
 - `CACHE_REFRESH_TRANSPORT_DSN`
@@ -53,16 +55,21 @@ See [advanced-configuration.md](advanced-configuration.md) for the complete envi
 
 ## Database and Queue Preparation
 
-Core Service uses MongoDB ODM mappings under `config/doctrine/`. The deployment platform must provide the database before the app starts.
+Core Service needs a PostgreSQL 19 database. The deployment platform must provide it before the app starts.
 
 For new environments:
 
 ```bash
-make up
-make setup-test-db
+make start
 ```
 
-Production schema creation should be handled by the deployment runbook for the target platform. Do not run destructive schema-drop commands against production databases.
+In production, run the migrations once per release, before the new version starts:
+
+```bash
+DATABASE_URL="$DIRECT_DATABASE_URL" php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration
+```
+
+`DIRECT_DATABASE_URL` stands for the URL of the primary, which the migration job gets from its secret. The `DATABASE_URL` of the application points at the pooler, which migrations must not use; see [database.md](database.md#connection-pooling). Do not run destructive schema-drop commands against production databases.
 
 Queue configuration is handled by Symfony Messenger. Ensure the configured queue exists and the worker runtime has permission to consume and acknowledge messages.
 
@@ -78,7 +85,7 @@ A healthy response confirms that the application can execute its configured heal
 
 ## Rollback
 
-Rollback should deploy the previously known-good image and preserve database data. Because MongoDB schema changes are owned by Doctrine ODM mappings, any future migration that changes document shape must include a dedicated rollback note in the same PR.
+Rollback should deploy the previously known-good image and preserve database data. Migrations only add, so the previous image also works with the new schema. There are no `down` migrations. A migration that breaks this rule must include a dedicated rollback note in the same PR.
 
 ## Related Documents
 

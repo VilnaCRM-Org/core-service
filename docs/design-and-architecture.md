@@ -92,7 +92,7 @@ Writes never synchronously recompute cached repository entries. They invalidate 
 ```mermaid
 flowchart TD
     A[Customer write command] --> B[Domain event]
-    A --> C[Doctrine ODM UnitOfWork]
+    A --> C[Doctrine ORM UnitOfWork]
 
     B --> D[Customer cache invalidation subscriber]
     C --> E[CacheInvalidationDoctrineEventListener]
@@ -158,7 +158,7 @@ src/
 │   │       ├── CacheRefreshCommandHandlerResolverInterface.php
 │   │       ├── CacheRefreshPolicyResolverInterface.php
 │   │       ├── CacheRefreshTargetResolverInterface.php
-│   │       └── DocumentCacheInvalidationResolverInterface.php
+│   │       └── EntityCacheInvalidationResolverInterface.php
 │   └── Infrastructure/
 │       ├── Cache/
 │       │   └── CacheKeyBuilder.php
@@ -202,15 +202,32 @@ src/
 
 The shared handler and resolver classes are registered through service tags:
 
-- `app.cache_invalidation_resolver` for context-specific document invalidation resolvers.
+- `app.cache_invalidation_resolver` for context-specific entity invalidation resolvers.
 - `app.cache_refresh_handler` for context-specific warmers that extend `CacheRefreshCommandHandlerBase`.
 - `app.cache_refresh_policy_resolver` for context-specific cache policies.
 
 Customer repository read-through caching stays context-local: `CachedCustomerRepository` reads Customer TTL, beta, consistency, and refresh-source settings from `CustomerCachePolicyCollection`. Shared worker-side policy lookup uses `CacheRefreshPolicyResolverInterface`, with the shared resolver delegating to context resolvers such as `CustomerCachePolicyResolver`.
 
-Refresh commands use target-based dedupe keys built from context, family, normalized target identifier, and refresh source. Source event IDs and ODM write IDs stay as correlation metadata, so equivalent domain-event and ODM signals share one dedupe marker in the context cache pool.
+Refresh commands use target-based dedupe keys built from context, family, normalized target identifier, and refresh source. Source event IDs and ORM write IDs stay as correlation metadata, so equivalent domain-event and ORM signals share one dedupe marker in the context cache pool.
 
 The customer adapter defines the first policy set: detail cache entries use stale-while-revalidate behavior, lookup entries are eventual, collection/reference entries are invalidated without eager recompute, and negative lookups have a short TTL.
+
+## Tenancy and Shard-Ready Storage
+
+**Decision.** All tenants share one PostgreSQL database. Every tenant table holds `tenant_id` in all of its keys, one Doctrine filter adds the tenant to every query, ids are ULIDs, and tables that all tenants share have no tenant. The full rules, with examples, are in [shard-ready-rules.md](shard-ready-rules.md).
+
+**Why.** One database per tenant is expensive to run for many small tenants. Adding `tenant_id` to the keys later would rewrite every table and every query. With the rules in place, a later split by tenant changes neither.
+
+**How it works.**
+
+- `TenantIdResolverInterface` returns the tenant of the request or of the message. It fails when there is none.
+- `TenantRequestListener` rejects a business request without a tenant with 401, before any query runs.
+- `TenantMiddleware` stamps every message with the tenant of the sender and restores it in the worker.
+- `TenantFilter` adds the tenant condition to every ORM query. It is the only place that does so, and a query fails when no tenant is set. `TenantQueryExtension` adds no condition of its own: it points the filter at the current tenant again before each API Platform read.
+- Cache keys hold the tenant when `CORE_TENANCY_MODE` is `multi`. In `single` mode they are the same as before. Cache tags are global, except the email tag, whose hash depends on the tenant. A change can therefore also invalidate entries of another tenant. That costs a reload but never shows data of another tenant.
+- Deleting a type or status calls its repository without a command. No event follows it, and the foreign key is its only rule. Add a command when a rule or an event is needed.
+
+**Consequences.** The primary key of `customers` is `(tenant_id, id)`, while the API still shows only the ULID. Raw SQL in `src/` needs an entry in the allow-list of `make shard-rules`. `make citus-guard` must stay green.
 
 ## Architecture Diagram
 
