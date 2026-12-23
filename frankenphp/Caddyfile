@@ -24,6 +24,8 @@
 	encode zstd br gzip
 
 	mercure {
+		protocol_version_compatibility 8
+		name default
 		publisher_jwt {env.MERCURE_PUBLISHER_JWT_KEY} {env.MERCURE_PUBLISHER_JWT_ALG}
 		subscriber_jwt {env.MERCURE_SUBSCRIBER_JWT_KEY} {env.MERCURE_SUBSCRIBER_JWT_ALG}
 		anonymous

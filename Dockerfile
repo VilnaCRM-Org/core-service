@@ -137,7 +137,7 @@ RUN <<-EOF
 EOF
 
 COPY --link --exclude=var --from=frankenphp_prod_builder /srv/app /srv/app
-COPY --link --chown=www-data:www-data --from=frankenphp_prod_builder /srv/app/var /srv/app/var
+COPY --link --chown=33:33 --from=frankenphp_prod_builder /srv/app/var /srv/app/var
 COPY --link --chmod=755 frankenphp/docker-entrypoint.sh /usr/local/bin/docker-entrypoint
 COPY --link --chmod=755 frankenphp/healthcheck.php /usr/local/bin/frankenphp-healthcheck
 
