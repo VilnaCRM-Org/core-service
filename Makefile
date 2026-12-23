@@ -77,6 +77,17 @@ INFECTION_JOBS ?= 4
 .RECIPEPREFIX +=
 .PHONY: $(filter-out vendor node_modules,$(MAKECMDGOALS))
 
+# The Citus targets run in a database of their own: $(1) is its name.
+CITUS_PSQL = $(DOCKER_COMPOSE) --profile citus exec -T citus psql --username=$(DB_USER) --dbname=$(1)
+CITUS_PHP = $(DOCKER_COMPOSE) exec -T -e APP_ENV=test \
+	-e 'DATABASE_URL=postgresql://$(DB_USER):$(DB_PASSWORD)@citus:5432/$(1)?serverVersion=18&charset=utf8' php
+
+define RECREATE_CITUS_DATABASE
+$(call CITUS_PSQL,postgres) --quiet --command='DROP DATABASE IF EXISTS $(1) WITH (FORCE)' && \
+$(call CITUS_PSQL,postgres) --quiet --command='CREATE DATABASE $(1)' && \
+$(call CITUS_PSQL,$(1)) --quiet --command='CREATE EXTENSION citus'
+endef
+
 # Conditional execution based on CI environment variable
 EXEC_ENV ?= $(EXEC_PHP_TEST_ENV)
 ifeq ($(CI),1)
@@ -305,6 +316,20 @@ forbid-legacy-stack: ## Fail when a removed technology comes back into the depen
 shard-rules: ## Check the shard-ready rules in the mapping, the migrations and src/
 	python3 -m unittest discover --start-directory tests/Citus --pattern '*_test.py'
 	python3 scripts/check_shard_rules.py
+
+citus-guard: ensure-test-services ## Prove on a Citus container that the migrated schema can be distributed by tenant
+	$(DOCKER_COMPOSE) --profile citus up --detach --wait citus
+	@$(call RECREATE_CITUS_DATABASE,citus_guard)
+	$(call CITUS_PHP,citus_guard) php bin/console doctrine:migrations:migrate --no-interaction
+	python3 scripts/citus_guard.py --tables tests/Citus/tables.json -- $(call CITUS_PSQL,citus_guard)
+
+citus-guard-negative: ensure-test-services ## Prove that the Citus guard rejects tables that break the rules
+	$(DOCKER_COMPOSE) --profile citus up --detach --wait citus
+	@$(call RECREATE_CITUS_DATABASE,citus_guard_negative)
+	$(call CITUS_PHP,citus_guard_negative) php vendor/bin/doctrine-migrations migrate --no-interaction \
+		--configuration=tests/Citus/negative/migrations.json --db-configuration=tests/Citus/negative/connection.php
+	python3 scripts/citus_guard.py --tables tests/Citus/negative/tables.json \
+		--expect-failures tests/Citus/negative/expected.json -- $(call CITUS_PSQL,citus_guard_negative)
 
 behat: setup-test-db ## A php framework for autotesting business expectations
 	$(EXEC_ENV) $(BEHAT)

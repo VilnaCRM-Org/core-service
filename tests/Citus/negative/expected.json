@@ -1,0 +1,5 @@
+{
+  "without_tenant": "column \"tenant_id\" of relation \"without_tenant\" does not exist",
+  "unique_without_tenant": "cannot create constraint on \"unique_without_tenant\"",
+  "not_listed": "is not in the table list"
+}
