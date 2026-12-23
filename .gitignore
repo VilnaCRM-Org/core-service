@@ -52,3 +52,4 @@ summary.log
 .ralph/logs/
 _bmad/
 _bmad-output/
+__pycache__/

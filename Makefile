@@ -302,6 +302,10 @@ migrations-diff-check: setup-test-db ## Fail when the migrations and the entity 
 forbid-legacy-stack: ## Fail when a removed technology comes back into the dependencies or the code
 	./scripts/forbid-legacy-stack.sh
 
+shard-rules: ## Check the shard-ready rules in the mapping, the migrations and src/
+	python3 -m unittest discover --start-directory tests/Citus --pattern '*_test.py'
+	python3 scripts/check_shard_rules.py
+
 behat: setup-test-db ## A php framework for autotesting business expectations
 	$(EXEC_ENV) $(BEHAT)
 
@@ -622,9 +626,10 @@ ci: ## Run comprehensive CI checks (excludes bats and load tests)
 	if ! make phpmd; then failed_checks="$$failed_checks\n❌ PHPMD quality analysis"; fi; \
 	echo "9️⃣  Running code quality analysis with PHPInsights..."; \
 	if ! make phpinsights; then failed_checks="$$failed_checks\n❌ PHPInsights quality analysis"; fi; \
-	echo "🔟  Validating architecture with Deptrac..."; \
+	echo "🔟  Validating architecture with Deptrac and the shard-ready rules..."; \
 	if ! make deptrac; then failed_checks="$$failed_checks\n❌ Deptrac architecture validation"; fi; \
 	if ! make forbid-legacy-stack; then failed_checks="$$failed_checks\n❌ legacy stack"; fi; \
+	if ! make shard-rules; then failed_checks="$$failed_checks\n❌ shard-ready rules"; fi; \
 	echo "1️⃣1️⃣ Running complete test suite (unit, integration, memory, e2e)..."; \
 	if ! make unit-tests; then failed_checks="$$failed_checks\n❌ unit tests"; fi; \
 	if ! make integration-tests; then failed_checks="$$failed_checks\n❌ integration tests"; fi; \
