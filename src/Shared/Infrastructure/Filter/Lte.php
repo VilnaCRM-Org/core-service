@@ -4,18 +4,20 @@ declare(strict_types=1);
 
 namespace App\Shared\Infrastructure\Filter;
 
-use Doctrine\ODM\MongoDB\Aggregation\Builder;
+use App\Shared\Domain\ValueObject\Ulid;
+use App\Shared\Infrastructure\DoctrineType\UlidDbalType;
+use Doctrine\ORM\QueryBuilder;
 
-/**
- * @psalm-suppress UnusedClass
- */
 final class Lte implements OperatorStrategyInterface
 {
     public function apply(
-        Builder $builder,
+        QueryBuilder $queryBuilder,
         string $field,
-        mixed $filterValue
+        string $parameter,
+        Ulid ...$bounds
     ): void {
-        $builder->match()->field($field)->lte($filterValue);
+        $queryBuilder
+            ->andWhere(sprintf('%s <= :%s', $field, $parameter))
+            ->setParameter($parameter, $bounds[0], UlidDbalType::NAME);
     }
 }

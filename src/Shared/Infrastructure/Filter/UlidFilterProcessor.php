@@ -4,85 +4,73 @@ declare(strict_types=1);
 
 namespace App\Shared\Infrastructure\Filter;
 
+use App\Shared\Application\Exception\InvalidUlidFilterException;
 use App\Shared\Domain\ValueObject\Ulid;
-use Doctrine\ODM\MongoDB\Aggregation\Builder;
+use Doctrine\ORM\QueryBuilder;
 use Symfony\Component\Uid\Ulid as SymfonyUlid;
 
+/**
+ * Adds one ULID range condition, or rejects a range that is not valid.
+ */
 final class UlidFilterProcessor
 {
+    private const RANGE_OPERATOR = 'between';
+    private const RANGE_SEPARATOR = '..';
+
     public function process(
-        string $property,
+        QueryBuilder $queryBuilder,
+        string $field,
+        string $parameter,
         string $operator,
-        string|array|int|float|bool|null $rawValue,
-        Builder $builder
+        mixed $rawValue
     ): void {
-        if (! $this->canProcess($property, $rawValue)) {
-            return;
+        $this->strategy($operator)->apply(
+            $queryBuilder,
+            $field,
+            $parameter,
+            ...$this->parseBounds($operator, $rawValue)
+        );
+    }
+
+    /**
+     * @return list<Ulid>
+     */
+    private function parseBounds(string $operator, mixed $rawValue): array
+    {
+        if (! is_string($rawValue)) {
+            throw new InvalidUlidFilterException();
         }
 
-        $parsedValue = $this->parseUlidValue($rawValue);
-        if ($parsedValue === null) {
-            return;
+        $bounds = explode(self::RANGE_SEPARATOR, $rawValue);
+        $expectedBounds = $operator === self::RANGE_OPERATOR ? 2 : 1;
+
+        if (count($bounds) !== $expectedBounds) {
+            throw new InvalidUlidFilterException();
         }
 
-        $this->applyOperator($operator, $parsedValue, $property, $builder);
+        return array_map($this->parseUlid(...), $bounds);
     }
 
-    private function canProcess(string $property, string|array|int|float|bool|null $rawValue): bool
+    private function parseUlid(string $bound): Ulid
     {
-        return $this->isUlidProperty($property)
-            && is_string($rawValue);
-    }
+        $value = trim($bound);
 
-    private function isUlidProperty(string $property): bool
-    {
-        return str_ends_with($property, 'ulid');
-    }
-
-    private function parseUlidValue(string $value): Ulid|array|null
-    {
-        if (str_contains($value, '..')) {
-            $parts = explode('..', $value, 2);
-            $min = $this->createUlidIfValid(trim($parts[0]));
-            $max = $this->createUlidIfValid(trim($parts[1]));
-            if (! $min instanceof Ulid || ! $max instanceof Ulid) {
-                return null;
-            }
-
-            return [$min, $max];
-        }
-
-        return $this->createUlidIfValid(trim($value));
-    }
-
-    private function createUlidIfValid(string $value): ?Ulid
-    {
-        if ($value === '' || ! SymfonyUlid::isValid($value)) {
-            return null;
+        if (! SymfonyUlid::isValid($value)) {
+            throw new InvalidUlidFilterException();
         }
 
         return new Ulid($value);
     }
 
-    private function applyOperator(
-        string $operator,
-        Ulid|array $filterValue,
-        string $field,
-        Builder $builder
-    ): void {
-        $strategies = [
-            'between' => new Between(),
+    private function strategy(string $operator): OperatorStrategyInterface
+    {
+        return match ($operator) {
+            self::RANGE_OPERATOR => new Between(),
             'gt' => new Gt(),
             'gte' => new Gte(),
             'lt' => new Lt(),
             'lte' => new Lte(),
-        ];
-
-        $strategy = $strategies[$operator] ?? null;
-        if ($strategy === null) {
-            return;
-        }
-
-        $strategy->apply($builder, $field, $filterValue);
+            default => throw new InvalidUlidFilterException(),
+        };
     }
 }

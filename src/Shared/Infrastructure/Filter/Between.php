@@ -4,23 +4,25 @@ declare(strict_types=1);
 
 namespace App\Shared\Infrastructure\Filter;
 
-use Doctrine\ODM\MongoDB\Aggregation\Builder;
+use App\Shared\Domain\ValueObject\Ulid;
+use App\Shared\Infrastructure\DoctrineType\UlidDbalType;
+use Doctrine\ORM\QueryBuilder;
 
-/**
- * @psalm-suppress UnusedClass
- */
 final class Between implements OperatorStrategyInterface
 {
     public function apply(
-        Builder $builder,
+        QueryBuilder $queryBuilder,
         string $field,
-        mixed $filterValue
+        string $parameter,
+        Ulid ...$bounds
     ): void {
-        if (is_array($filterValue)) {
-            [$min, $max] = $filterValue;
-            $builder->match()->field($field)
-                ->gte($min)
-                ->lte($max);
-        }
+        $queryBuilder
+            ->andWhere(sprintf(
+                '%1$s BETWEEN :%2$s_min AND :%2$s_max',
+                $field,
+                $parameter
+            ))
+            ->setParameter($parameter . '_min', $bounds[0], UlidDbalType::NAME)
+            ->setParameter($parameter . '_max', $bounds[1], UlidDbalType::NAME);
     }
 }

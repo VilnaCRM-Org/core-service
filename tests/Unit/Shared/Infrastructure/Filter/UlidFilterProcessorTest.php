@@ -4,130 +4,120 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Shared\Infrastructure\Filter;
 
+use App\Shared\Application\Exception\InvalidUlidFilterException;
+use App\Shared\Infrastructure\DoctrineType\UlidDbalType;
 use App\Shared\Infrastructure\Filter\UlidFilterProcessor;
-use App\Tests\Unit\UnitTestCase;
-use Doctrine\ODM\MongoDB\Aggregation\Builder;
-use Doctrine\ODM\MongoDB\Aggregation\Stage\MatchStage;
-use PHPUnit\Framework\MockObject\MockObject;
 
-final class UlidFilterProcessorTest extends UnitTestCase
+final class UlidFilterProcessorTest extends QueryBuilderTestCase
 {
-    private UlidFilterProcessor $processor;
-    private Builder|MockObject $builder;
-    private MatchStage|MockObject $matchStage;
+    private const string ULID = '01JKX8XGHVDZ46MWYMZT94YER4';
+    private const string OTHER_ULID = '01JKX8XGHVDZ46MWYMZT94YER5';
+    private const string DIGITS_ULID = '01234567890123456789012345';
 
-    protected function setUp(): void
+    /**
+     * @dataProvider singleBoundOperators
+     */
+    public function testAppliesOneBound(string $operator, string $sql): void
     {
-        parent::setUp();
+        $this->process($operator, ' ' . self::ULID . ' ');
 
-        $this->processor = new UlidFilterProcessor();
-        $this->builder = $this->createMock(Builder::class);
-        $this->matchStage = $this->createMock(MatchStage::class);
-    }
-
-    public function testProcessWithNonUlidProperty(): void
-    {
-        $this->builder->expects($this->never())->method('match');
-        $this->processor->process(
-            'email',
-            'lt',
-            (string) $this->faker->ulid(),
-            $this->builder
+        $this->assertQuery(
+            sprintf('WHERE o.ulid %s :bound', $sql),
+            ['bound' => self::ULID],
+            UlidDbalType::NAME
         );
     }
 
-    public function testProcessWithNonUlidPropertyAndValidUlidValue(): void
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public function singleBoundOperators(): iterable
     {
-        $this->builder->expects($this->never())->method('match');
+        yield 'lt' => ['lt', '<'];
+        yield 'lte' => ['lte', '<='];
+        yield 'gt' => ['gt', '>'];
+        yield 'gte' => ['gte', '>='];
+    }
 
-        $this->processor->process(
-            'email',
-            'lt',
-            (string) $this->faker->ulid(),
-            $this->builder
+    public function testAppliesARange(): void
+    {
+        $this->process('between', self::ULID . ' .. ' . self::OTHER_ULID);
+
+        $this->assertQuery(
+            'WHERE o.ulid BETWEEN :bound_min AND :bound_max',
+            ['bound_min' => self::ULID, 'bound_max' => self::OTHER_ULID],
+            UlidDbalType::NAME
         );
     }
 
-    public function testProcessWithNonStringValue(): void
+    public function testRejectsANumber(): void
     {
-        $this->builder->expects($this->never())->method('match');
-        $this->processor->process('ulid', 'lt', 123, $this->builder);
+        $this->expectException(InvalidUlidFilterException::class);
+
+        $this->process('gt', '-29');
     }
 
-    public function testProcessWithValidUlid(): void
+    public function testUsesAUlidThatHasOnlyDigits(): void
     {
-        $ulid = (string) $this->faker->ulid();
-        $this->builder->expects($this->once())
-            ->method('match')
-            ->willReturn($this->matchStage);
+        $this->process('gt', self::DIGITS_ULID);
 
-        $this->processor->process('ulid', 'lt', $ulid, $this->builder);
-    }
-
-    public function testProcessWithUlidRange(): void
-    {
-        $ulid1 = (string) $this->faker->ulid();
-        $ulid2 = (string) $this->faker->ulid();
-        $range = sprintf('%s..%s', $ulid1, $ulid2);
-        $this->builder->expects($this->once())
-            ->method('match')
-            ->willReturn($this->matchStage);
-
-        $this->processor->process('ulid', 'between', $range, $this->builder);
-    }
-
-    public function testProcessWithDifferentOperators(): void
-    {
-        $ulid = (string) $this->faker->ulid();
-        $this->builder->expects($this->exactly(4))
-            ->method('match')
-            ->willReturn($this->matchStage);
-
-        $this->processor->process('ulid', 'lt', $ulid, $this->builder);
-        $this->processor->process('ulid', 'lte', $ulid, $this->builder);
-        $this->processor->process('ulid', 'gt', $ulid, $this->builder);
-        $this->processor->process('ulid', 'gte', $ulid, $this->builder);
-    }
-
-    public function testProcessSkipsUnknownOperator(): void
-    {
-        $ulid = (string) $this->faker->ulid();
-        $this->builder->expects($this->never())->method('match');
-
-        $this->processor->process('ulid', 'evil', $ulid, $this->builder);
-    }
-
-    public function testProcessSkipsInvalidUlid(): void
-    {
-        $this->builder->expects($this->never())->method('match');
-
-        $this->processor->process('ulid', 'lt', 'IM', $this->builder);
-    }
-
-    public function testProcessSkipsInvalidEmojiUlid(): void
-    {
-        $this->builder->expects($this->never())->method('match');
-
-        $this->processor->process('ulid', 'lt', '😍', $this->builder);
-    }
-
-    public function testProcessSkipsInvalidUlidRange(): void
-    {
-        $this->builder->expects($this->never())->method('match');
-
-        $this->processor->process(
-            'ulid',
-            'between',
-            '01ARZ3NDEKTSV4RRFFQ69G5FAV..IM',
-            $this->builder
+        $this->assertQuery(
+            'WHERE o.ulid > :bound',
+            ['bound' => self::DIGITS_ULID],
+            UlidDbalType::NAME
         );
     }
 
-    public function testProcessSkipsInvalidEmojiUlidRange(): void
-    {
-        $ulid = (string) $this->faker->ulid();
-        $this->builder->expects($this->never())->method('match');
+    /**
+     * @dataProvider invalidFilters
+     *
+     * @param string|int|list<string>|null $value
+     */
+    public function testRejectsWhatItCannotUnderstand(
+        string $operator,
+        string|int|array|null $value
+    ): void {
+        $this->expectException(InvalidUlidFilterException::class);
+        $this->expectExceptionMessage(
+            'The "ulid" filter needs an operator (lt, lte, gt, gte or between) and a valid ULID.'
+        );
 
-        $this->processor->process('ulid', 'between', sprintf('%s..%s', $ulid, '😍'), $this->builder);
+        $this->process($operator, $value);
+    }
+
+    /**
+     * @return iterable<string, array{string, string|int|list<string>|null}>
+     */
+    public function invalidFilters(): iterable
+    {
+        yield 'unknown operator' => ['near', self::ULID];
+        yield 'unknown operator with a number' => ['near', '0'];
+        yield 'missing operator' => ['0', self::ULID];
+        yield 'malformed value' => ['lt', 'not-a-ulid'];
+        yield 'emoji' => ['lt', '😍'];
+        yield 'empty value' => ['lt', ''];
+        yield 'nested value' => ['lt', [self::ULID]];
+        yield 'integer value' => ['lt', 0];
+        yield 'null value' => ['lt', null];
+        yield 'range for one bound' => ['lt', self::ULID . '..' . self::OTHER_ULID];
+        yield 'one bound for a range' => ['between', self::ULID];
+        yield 'number for a range' => ['between', '0'];
+        yield 'three bounds' => ['between', self::ULID . '..' . self::ULID . '..' . self::ULID];
+        yield 'malformed lower bound' => ['between', 'nope..' . self::ULID];
+        yield 'malformed upper bound' => ['between', self::ULID . '..nope'];
+    }
+
+    /**
+     * @param string|int|list<string>|null $value
+     */
+    private function process(string $operator, string|int|array|null $value): void
+    {
+        (new UlidFilterProcessor())->process(
+            $this->queryBuilder,
+            'o.ulid',
+            'bound',
+            $operator,
+            $value
+        );
     }
 }
