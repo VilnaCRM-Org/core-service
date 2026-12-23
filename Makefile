@@ -77,6 +77,12 @@ INFECTION_JOBS ?= 4
 .RECIPEPREFIX +=
 .PHONY: $(filter-out vendor node_modules,$(MAKECMDGOALS))
 
+# The application reaches PostgreSQL through a transaction-mode pooler in production.
+POOLER_PHP = $(DOCKER_COMPOSE) exec -T -e APP_ENV=test \
+	-e 'DATABASE_URL=postgresql://$(DB_USER):$(DB_PASSWORD)@pooler:5432/$(DB_NAME)?serverVersion=$(DB_VERSION)&charset=utf8' php
+LOG_STATEMENTS = $(DOCKER_COMPOSE) exec -T database psql --username=$(DB_USER) --dbname=$(DB_NAME) --quiet \
+	--command="ALTER DATABASE $(DB_NAME) SET log_statement = $(1)"
+
 # The Citus targets run in a database of their own: $(1) is its name.
 CITUS_PSQL = $(DOCKER_COMPOSE) --profile citus exec -T citus psql --username=$(DB_USER) --dbname=$(1)
 CITUS_PHP = $(DOCKER_COMPOSE) exec -T -e APP_ENV=test \
@@ -309,6 +315,14 @@ migrations-migrate: ensure-test-services ## Apply the database migrations that h
 
 migrations-diff-check: setup-test-db ## Fail when the migrations and the entity mapping describe different schemas
 	$(SYMFONY_TEST_ENV) doctrine:schema:validate
+
+integration-tests-pooler: setup-test-db ## Run the integration tests through PgBouncer in transaction mode
+	$(DOCKER_COMPOSE) --profile pooler up --detach --wait pooler
+	@since=$$(date -u +%Y-%m-%dT%H:%M:%SZ); \
+	$(call LOG_STATEMENTS,'all') && \
+	{ $(POOLER_PHP) $(PHPUNIT) --testsuite=Integration; status=$$?; } ; \
+	$(call LOG_STATEMENTS,'none') && [ $$status -eq 0 ] && \
+	$(DOCKER_COMPOSE) logs --no-log-prefix --since "$$since" database | python3 scripts/check_pooler_statements.py
 
 forbid-legacy-stack: ## Fail when a removed technology comes back into the dependencies or the code
 	./scripts/forbid-legacy-stack.sh
