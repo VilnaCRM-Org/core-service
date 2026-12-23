@@ -7,6 +7,8 @@ email:
 initials:
   spaces: 'Initials can not consist only of spaces'
   invalid: 'Initials must contain only uppercase letters (A-Z), optionally separated by dots'
+text:
+  nul: 'This value should not contain NUL characters'
 emf:
   key:
     empty: 'EMF dimension key must contain at least one non-whitespace character'
