@@ -9,6 +9,7 @@ use App\Core\Customer\Domain\Entity\CustomerStatus;
 use App\Core\Customer\Domain\Entity\CustomerType;
 use App\Core\Customer\Domain\Factory\CustomerFactoryInterface;
 use App\Shared\Domain\ValueObject\Ulid;
+use App\Tests\Support\TestTenant;
 use Faker\Generator;
 
 final class CustomerTestDataBuilder
@@ -101,7 +102,8 @@ final class CustomerTestDataBuilder
             $this->type,
             $this->status,
             $this->confirmed,
-            $this->ulid
+            $this->ulid,
+            (new TestTenant())->id()
         );
     }
 

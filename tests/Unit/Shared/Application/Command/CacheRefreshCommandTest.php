@@ -59,7 +59,7 @@ final class CacheRefreshCommandTest extends UnitTestCase
             'customer_id',
             'customer-1',
             CacheRefreshPolicy::SOURCE_REPOSITORY_REFRESH,
-            'odm_change_set',
+            'orm_change_set',
             'odm-change-1',
             '2026-01-01T00:00:01+00:00'
         );

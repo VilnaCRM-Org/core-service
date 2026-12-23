@@ -2,6 +2,7 @@ App\Core\Customer\Domain\Entity\Customer:
   exceptionToStatus:
     'App\Core\Customer\Domain\Exception\CustomerNotFoundException': 404
     'App\Core\Customer\Domain\Exception\CustomerTypeNotFoundException': 404
+    'App\Core\Customer\Domain\Exception\CustomerReferenceNotFoundException': 404
     'App\Core\Customer\Domain\Exception\CustomerStatusNotFoundException': 404
   normalizationContext:
     groups: ['output']
@@ -20,11 +21,11 @@ App\Core\Customer\Domain\Entity\Customer:
   operations:
     ApiPlatform\Metadata\GetCollection:
       filters:
-        - customer.mongodb.search
-        - customer.mongodb.order
-        - customer.mongodb.date
-        - customer.mongodb.boolean
-        - mongodb.range
+        - customer.orm.search
+        - customer.orm.order
+        - customer.orm.date
+        - customer.orm.boolean
+        - customer.orm.range
       # HTTP Cache headers for collection (shorter TTL)
       cacheHeaders:
         public: false
@@ -62,18 +63,18 @@ App\Core\Customer\Domain\Entity\Customer:
   graphQlOperations:
     ApiPlatform\Metadata\GraphQl\Query:
       filters:
-        - customer.mongodb.search
-        - customer.mongodb.order
-        - customer.mongodb.date
-        - customer.mongodb.boolean
-        - mongodb.range
+        - customer.orm.search
+        - customer.orm.order
+        - customer.orm.date
+        - customer.orm.boolean
+        - customer.orm.range
     ApiPlatform\Metadata\GraphQl\QueryCollection:
       filters:
-        - customer.mongodb.search
-        - customer.mongodb.order
-        - customer.mongodb.date
-        - customer.mongodb.boolean
-        - mongodb.range
+        - customer.orm.search
+        - customer.orm.order
+        - customer.orm.date
+        - customer.orm.boolean
+        - customer.orm.range
       paginationType: cursor
     ApiPlatform\Metadata\GraphQl\Mutation:
       name: create

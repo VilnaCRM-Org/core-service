@@ -7,28 +7,30 @@ namespace Tests\Integration\Customer\Infrastructure\Repository;
 use App\Core\Customer\Domain\Entity\Customer;
 use App\Core\Customer\Domain\Entity\CustomerStatus;
 use App\Core\Customer\Domain\Entity\CustomerType;
+use App\Core\Customer\Domain\Exception\CustomerReferenceInUseException;
 use App\Core\Customer\Domain\Repository\CustomerRepositoryInterface;
-use App\Core\Customer\Infrastructure\Repository\MongoStatusRepository;
-use App\Core\Customer\Infrastructure\Repository\MongoTypeRepository;
+use App\Core\Customer\Infrastructure\Repository\OrmStatusRepository;
+use App\Core\Customer\Infrastructure\Repository\OrmTypeRepository;
 use App\Shared\Domain\ValueObject\Ulid;
 use App\Shared\Infrastructure\Cache\CacheKeyBuilder;
-use Doctrine\ODM\MongoDB\DocumentManager;
-use MongoDB\BSON\Binary;
+use App\Shared\Infrastructure\DoctrineType\UlidDbalType;
+use App\Tests\Support\TestTenant;
+use Doctrine\ORM\EntityManagerInterface;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Uid\Ulid as SymfonyUlid;
 use Symfony\Contracts\Cache\ItemInterface;
 use Symfony\Contracts\Cache\TagAwareCacheInterface;
 
-final class MongoCustomerRepositoryTagInvalidationTest extends KernelTestCase
+final class OrmCustomerRepositoryTagInvalidationTest extends KernelTestCase
 {
     private CustomerRepositoryInterface $repository;
-    private MongoTypeRepository $typeRepository;
-    private MongoStatusRepository $statusRepository;
+    private OrmTypeRepository $typeRepository;
+    private OrmStatusRepository $statusRepository;
     private TagAwareCacheInterface $cache;
     private CacheItemPoolInterface $cachePool;
     private CacheKeyBuilder $cacheKeyBuilder;
-    private DocumentManager $documentManager;
+    private EntityManagerInterface $entityManager;
     private ?CustomerType $defaultType = null;
     private ?CustomerStatus $defaultStatus = null;
 
@@ -37,12 +39,12 @@ final class MongoCustomerRepositoryTagInvalidationTest extends KernelTestCase
         self::bootKernel();
 
         $this->repository = self::getContainer()->get(CustomerRepositoryInterface::class);
-        $this->typeRepository = self::getContainer()->get(MongoTypeRepository::class);
-        $this->statusRepository = self::getContainer()->get(MongoStatusRepository::class);
+        $this->typeRepository = self::getContainer()->get(OrmTypeRepository::class);
+        $this->statusRepository = self::getContainer()->get(OrmStatusRepository::class);
         $this->cache = self::getContainer()->get('cache.customer');
         $this->cachePool = self::getContainer()->get('cache.customer');
         $this->cacheKeyBuilder = self::getContainer()->get(CacheKeyBuilder::class);
-        $this->documentManager = self::getContainer()->get('doctrine_mongodb.odm.document_manager');
+        $this->entityManager = self::getContainer()->get('doctrine.orm.entity_manager');
 
         $this->cachePool->clear();
         $this->ensureDefaultTypeAndStatus();
@@ -66,7 +68,7 @@ final class MongoCustomerRepositoryTagInvalidationTest extends KernelTestCase
         self::assertSame('Customer 2', $result2a->getInitials());
 
         $this->updateCustomerDirectly($customer1->getUlid(), 'Updated Customer 1');
-        $this->documentManager->clear();
+        $this->entityManager->clear();
 
         $this->cache->invalidateTags(["customer.{$customer1->getUlid()}"]);
 
@@ -83,7 +85,7 @@ final class MongoCustomerRepositoryTagInvalidationTest extends KernelTestCase
 
         $this->warmCustomerDetailCaches($customers);
         $this->updateCustomersDirectly($customers);
-        $this->documentManager->clear();
+        $this->entityManager->clear();
 
         $this->cache->invalidateTags(['customer']);
 
@@ -175,52 +177,82 @@ final class MongoCustomerRepositoryTagInvalidationTest extends KernelTestCase
         $this->assertRelatedCustomerCachesMiss($detailKey, $lookupKey, 'status-change');
     }
 
-    public function testCustomTypeRepositoryDeleteByValueInvalidatesRelatedCustomerTags(): void
+    public function testTypeInUseCannotBeDeletedByValueAndKeepsCaches(): void
     {
-        $typeValue = sprintf('custom-delete-type-%s', (string) $this->generateUlid());
-        $type = new CustomerType($typeValue, $this->generateUlid());
+        $value = sprintf('in-use-type-%s', (string) $this->generateUlid());
+        $type = new CustomerType($value, $this->generateUlid());
         $this->typeRepository->save($type);
-
         $customer = $this->createTestCustomerWithReferences(
             'Custom Type Delete Customer',
-            sprintf('custom-type-delete+%s@example.com', (string) $this->generateUlid()),
+            sprintf('in-use-type+%s@example.com', (string) $this->generateUlid()),
             $type,
             $this->defaultStatus()
         );
         $detailKey = $this->cacheKeyBuilder->buildCustomerKey((string) $customer->getUlid());
         $lookupKey = $this->cacheKeyBuilder->buildCustomerEmailKey($customer->getEmail());
-
         $this->warmCustomerLookupCaches($customer);
-        $this->warmReferenceCaches('custom-type-delete');
-        $this->assertRelatedCustomerCachesHit($detailKey, $lookupKey, 'custom-type-delete');
+        $this->warmReferenceCaches('in-use-type');
 
-        $this->typeRepository->deleteByValue($typeValue);
+        try {
+            $this->typeRepository->deleteByValue($value);
+            self::fail('A type that a customer uses must not be deleted.');
+        } catch (CustomerReferenceInUseException) {
+            self::assertNotNull($this->typeRepository->findOneByCriteria(['value' => $value]));
+        }
 
-        $this->assertRelatedCustomerCachesMiss($detailKey, $lookupKey, 'custom-type-delete');
+        $this->assertRelatedCustomerCachesHit($detailKey, $lookupKey, 'in-use-type');
     }
 
-    public function testCustomStatusRepositoryDeleteByValueInvalidatesRelatedCustomerTags(): void
+    public function testDeletingAnUnusedTypeByValueInvalidatesReferenceCaches(): void
     {
-        $statusValue = sprintf('custom-delete-status-%s', (string) $this->generateUlid());
-        $status = new CustomerStatus($statusValue, $this->generateUlid());
-        $this->statusRepository->save($status);
+        $value = sprintf('unused-type-%s', (string) $this->generateUlid());
+        $this->typeRepository->save(new CustomerType($value, $this->generateUlid()));
+        $this->warmReferenceCaches('unused-type');
 
+        $this->typeRepository->deleteByValue($value);
+
+        self::assertNull($this->typeRepository->findOneByCriteria(['value' => $value]));
+        $this->assertCacheMiss($this->collectionCacheKey('unused-type'));
+        $this->assertCacheMiss($this->referenceCacheKey('unused-type'));
+    }
+
+    public function testStatusInUseCannotBeDeletedByValueAndKeepsCaches(): void
+    {
+        $value = sprintf('in-use-status-%s', (string) $this->generateUlid());
+        $status = new CustomerStatus($value, $this->generateUlid());
+        $this->statusRepository->save($status);
         $customer = $this->createTestCustomerWithReferences(
             'Custom Status Delete Customer',
-            sprintf('custom-status-delete+%s@example.com', (string) $this->generateUlid()),
+            sprintf('in-use-status+%s@example.com', (string) $this->generateUlid()),
             $this->defaultType(),
             $status
         );
         $detailKey = $this->cacheKeyBuilder->buildCustomerKey((string) $customer->getUlid());
         $lookupKey = $this->cacheKeyBuilder->buildCustomerEmailKey($customer->getEmail());
-
         $this->warmCustomerLookupCaches($customer);
-        $this->warmReferenceCaches('custom-status-delete');
-        $this->assertRelatedCustomerCachesHit($detailKey, $lookupKey, 'custom-status-delete');
+        $this->warmReferenceCaches('in-use-status');
 
-        $this->statusRepository->deleteByValue($statusValue);
+        try {
+            $this->statusRepository->deleteByValue($value);
+            self::fail('A status that a customer uses must not be deleted.');
+        } catch (CustomerReferenceInUseException) {
+            self::assertNotNull($this->statusRepository->findOneByCriteria(['value' => $value]));
+        }
 
-        $this->assertRelatedCustomerCachesMiss($detailKey, $lookupKey, 'custom-status-delete');
+        $this->assertRelatedCustomerCachesHit($detailKey, $lookupKey, 'in-use-status');
+    }
+
+    public function testDeletingAnUnusedStatusByValueInvalidatesReferenceCaches(): void
+    {
+        $value = sprintf('unused-status-%s', (string) $this->generateUlid());
+        $this->statusRepository->save(new CustomerStatus($value, $this->generateUlid()));
+        $this->warmReferenceCaches('unused-status');
+
+        $this->statusRepository->deleteByValue($value);
+
+        self::assertNull($this->statusRepository->findOneByCriteria(['value' => $value]));
+        $this->assertCacheMiss($this->collectionCacheKey('unused-status'));
+        $this->assertCacheMiss($this->referenceCacheKey('unused-status'));
     }
 
     /**
@@ -238,8 +270,8 @@ final class MongoCustomerRepositoryTagInvalidationTest extends KernelTestCase
         // First read - cache miss, queries database
         $this->repository->find($customer->getUlid());
 
-        // Clear document manager to ensure no identity map interference
-        $this->documentManager->clear();
+        // Clear the entity manager to ensure no identity map interference
+        $this->entityManager->clear();
 
         // Second read - should be cache hit
         $result = $this->repository->find($customer->getUlid());
@@ -294,7 +326,8 @@ final class MongoCustomerRepositoryTagInvalidationTest extends KernelTestCase
             type: $type,
             status: $status,
             confirmed: true,
-            ulid: $this->generateUlid()
+            ulid: $this->generateUlid(),
+            tenantId: (new TestTenant())->id()
         );
 
         $this->repository->save($customer);
@@ -373,7 +406,7 @@ final class MongoCustomerRepositoryTagInvalidationTest extends KernelTestCase
         $this->assertCustomerDetailInitials($customer, 'Original Name');
 
         $this->updateCustomerDirectly($customer->getUlid(), 'Updated Name');
-        $this->documentManager->clear();
+        $this->entityManager->clear();
 
         $this->assertCustomerDetailInitials($customer, 'Original Name');
     }
@@ -383,7 +416,7 @@ final class MongoCustomerRepositoryTagInvalidationTest extends KernelTestCase
         $this->assertCustomerEmailInitials($email, 'Original Email Name');
 
         $this->updateCustomerDirectly($customer->getUlid(), 'Updated Email Name');
-        $this->documentManager->clear();
+        $this->entityManager->clear();
 
         $this->assertCustomerEmailInitials($email, 'Original Email Name');
     }
@@ -406,16 +439,16 @@ final class MongoCustomerRepositoryTagInvalidationTest extends KernelTestCase
 
     private function updateCustomerDirectly(string $customerId, string $newInitials): void
     {
-        $result = $this->documentManager
-            ->getDocumentCollection(Customer::class)
-            ->updateOne(
-                ['_id' => new Binary((new Ulid($customerId))->toBinary(), Binary::TYPE_GENERIC)],
-                ['$set' => ['initials' => $newInitials]]
-            );
+        $updatedRows = $this->entityManager->getConnection()->update(
+            'customers',
+            ['initials' => $newInitials],
+            ['id' => new Ulid($customerId)],
+            ['id' => UlidDbalType::NAME]
+        );
 
         self::assertSame(
             1,
-            $result->getMatchedCount(),
+            $updatedRows,
             "Customer {$customerId} not found for raw update"
         );
     }

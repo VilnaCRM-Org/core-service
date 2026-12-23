@@ -13,6 +13,7 @@ use App\Core\Customer\Domain\Repository\StatusRepositoryInterface;
 use App\Core\Customer\Domain\Repository\TypeRepositoryInterface;
 use App\Shared\Domain\ValueObject\Ulid;
 use App\Tests\Integration\PersistencePurger;
+use App\Tests\Support\TestTenant;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
@@ -73,7 +74,8 @@ abstract class PinningTestCase extends KernelTestCase
             $this->type,
             $this->status,
             true,
-            $this->ulid($ulid)
+            $this->ulid($ulid),
+            (new TestTenant())->id()
         );
         $this->customers->save($customer);
 

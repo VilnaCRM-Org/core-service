@@ -8,18 +8,19 @@ use App\Core\Customer\Domain\Entity\Customer;
 use App\Core\Customer\Domain\Entity\CustomerStatus;
 use App\Core\Customer\Domain\Entity\CustomerType;
 use App\Core\Customer\Domain\Repository\CustomerRepositoryInterface;
-use App\Core\Customer\Infrastructure\Repository\MongoStatusRepository;
-use App\Core\Customer\Infrastructure\Repository\MongoTypeRepository;
+use App\Core\Customer\Infrastructure\Repository\OrmStatusRepository;
+use App\Core\Customer\Infrastructure\Repository\OrmTypeRepository;
 use App\Shared\Domain\ValueObject\Ulid;
+use App\Tests\Support\TestTenant;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Uid\Ulid as SymfonyUlid;
 
-final class MongoCustomerRepositorySwrTest extends KernelTestCase
+final class OrmCustomerRepositorySwrTest extends KernelTestCase
 {
     private CustomerRepositoryInterface $repository;
-    private MongoTypeRepository $typeRepository;
-    private MongoStatusRepository $statusRepository;
+    private OrmTypeRepository $typeRepository;
+    private OrmStatusRepository $statusRepository;
     private CacheItemPoolInterface $cachePool;
     private ?CustomerType $defaultType = null;
     private ?CustomerStatus $defaultStatus = null;
@@ -29,8 +30,8 @@ final class MongoCustomerRepositorySwrTest extends KernelTestCase
         self::bootKernel();
 
         $this->repository = self::getContainer()->get(CustomerRepositoryInterface::class);
-        $this->typeRepository = self::getContainer()->get(MongoTypeRepository::class);
-        $this->statusRepository = self::getContainer()->get(MongoStatusRepository::class);
+        $this->typeRepository = self::getContainer()->get(OrmTypeRepository::class);
+        $this->statusRepository = self::getContainer()->get(OrmStatusRepository::class);
         $this->cachePool = self::getContainer()->get('cache.customer');
 
         $this->cachePool->clear();
@@ -85,7 +86,8 @@ final class MongoCustomerRepositorySwrTest extends KernelTestCase
             type: $this->defaultType,
             status: $this->defaultStatus,
             confirmed: true,
-            ulid: $this->generateUlid()
+            ulid: $this->generateUlid(),
+            tenantId: (new TestTenant())->id()
         );
 
         $this->repository->save($customer);

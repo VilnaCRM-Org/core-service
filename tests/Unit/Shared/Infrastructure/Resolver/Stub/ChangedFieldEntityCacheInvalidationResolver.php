@@ -9,69 +9,69 @@ use App\Shared\Application\DTO\CacheChangeSet;
 use App\Shared\Application\DTO\CacheInvalidationRule;
 use App\Shared\Application\DTO\CacheInvalidationTagSet;
 use App\Shared\Application\DTO\CacheRefreshPolicy;
-use App\Shared\Application\Resolver\DocumentCacheInvalidationResolverInterface;
+use App\Shared\Application\Resolver\EntityCacheInvalidationResolverInterface;
 use App\Shared\Infrastructure\Collection\CacheRefreshCommandCollection;
 
-final class ChangedFieldDocumentCacheInvalidationResolver implements
-    DocumentCacheInvalidationResolverInterface
+final class ChangedFieldEntityCacheInvalidationResolver implements
+    EntityCacheInvalidationResolverInterface
 {
-    private ?object $document = null;
+    private ?object $entity = null;
     private ?string $operation = null;
     private ?CacheChangeSet $changeSet = null;
 
-    public function supports(object $document, string $operation): bool
+    public function supports(object $entity, string $operation): bool
     {
-        return $document instanceof CacheResolverTestDocument
+        return $entity instanceof CacheResolverTestEntity
             && $operation === CacheInvalidationRule::OPERATION_UPDATED;
     }
 
-    public function context(object $document, string $operation): string
+    public function context(object $entity, string $operation): string
     {
-        return 'document';
+        return 'entity';
     }
 
     public function resolveTags(
-        object $document,
+        object $entity,
         string $operation,
         CacheChangeSet $changeSet
     ): CacheInvalidationTagSet {
-        $this->record($document, $operation, $changeSet);
+        $this->record($entity, $operation, $changeSet);
         $statusChange = $changeSet->get('status');
 
-        \assert($document instanceof CacheResolverTestDocument);
+        \assert($entity instanceof CacheResolverTestEntity);
 
         return new CacheInvalidationTagSet(
-            'document.' . $document->id(),
+            'entity.' . $entity->id(),
             'status.' . $statusChange?->oldValue(),
             'status.' . $statusChange?->newValue()
         );
     }
 
     public function resolveRefreshCommands(
-        object $document,
+        object $entity,
         string $operation,
         CacheChangeSet $changeSet
     ): CacheRefreshCommandCollection {
-        $this->record($document, $operation, $changeSet);
+        $this->record($entity, $operation, $changeSet);
         $statusChange = $changeSet->get('status');
 
-        \assert($document instanceof CacheResolverTestDocument);
+        \assert($entity instanceof CacheResolverTestEntity);
 
         return new CacheRefreshCommandCollection(new CacheRefreshCommand(
-            'document',
+            'entity',
             'detail',
-            'document_id',
-            $document->id(),
+            'entity_id',
+            $entity->id(),
             CacheRefreshPolicy::SOURCE_REPOSITORY_REFRESH,
-            'odm_change_set',
+            'orm_change_set',
             (string) $statusChange?->newValue(),
             (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM)
         ));
     }
 
-    public function document(): ?object
+    public function entity(): ?object
     {
-        return $this->document;
+        return $this->entity;
     }
 
     public function operation(): ?string
@@ -84,9 +84,9 @@ final class ChangedFieldDocumentCacheInvalidationResolver implements
         return $this->changeSet;
     }
 
-    private function record(object $document, string $operation, CacheChangeSet $changeSet): void
+    private function record(object $entity, string $operation, CacheChangeSet $changeSet): void
     {
-        $this->document = $document;
+        $this->entity = $entity;
         $this->operation = $operation;
         $this->changeSet = $changeSet;
     }

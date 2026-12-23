@@ -25,8 +25,8 @@ RUN <<-EOF
 		@composer \
 		apcu \
 		intl \
-		mongodb-2.3.0 \
 		opcache \
+		pdo_pgsql \
 		redis \
 		xsl \
 		zip

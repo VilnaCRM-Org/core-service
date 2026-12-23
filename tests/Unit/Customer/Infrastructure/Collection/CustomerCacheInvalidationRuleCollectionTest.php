@@ -88,21 +88,21 @@ final class CustomerCacheInvalidationRuleCollectionTest extends UnitTestCase
     {
         $this->assertContainsRule(
             Customer::class,
-            'odm_change_set',
+            'orm_change_set',
             CustomerCacheInvalidationRuleCollection::OPERATION_CREATED,
             $this->customerFamilies(),
             CustomerCachePolicyCollection::REFRESH_SOURCE_REPOSITORY
         );
         $this->assertContainsRule(
             Customer::class,
-            'odm_change_set',
+            'orm_change_set',
             CustomerCacheInvalidationRuleCollection::OPERATION_UPDATED,
             $this->customerFamilies(),
             CustomerCachePolicyCollection::REFRESH_SOURCE_REPOSITORY
         );
         $this->assertContainsRule(
             Customer::class,
-            'odm_change_set',
+            'orm_change_set',
             CustomerCacheInvalidationRuleCollection::OPERATION_DELETED,
             $this->customerFamilies(),
             CustomerCachePolicyCollection::REFRESH_SOURCE_INVALIDATE_ONLY
@@ -113,14 +113,14 @@ final class CustomerCacheInvalidationRuleCollectionTest extends UnitTestCase
     {
         $this->assertContainsRule(
             CustomerStatus::class,
-            'odm_change_set',
+            'orm_change_set',
             CustomerCacheInvalidationRuleCollection::OPERATION_CREATED,
             $this->referenceFamilies(),
             CustomerCachePolicyCollection::REFRESH_SOURCE_INVALIDATE_ONLY
         );
         $this->assertContainsRule(
             CustomerType::class,
-            'odm_change_set',
+            'orm_change_set',
             CustomerCacheInvalidationRuleCollection::OPERATION_DELETED,
             $this->referenceFamilies(),
             CustomerCachePolicyCollection::REFRESH_SOURCE_INVALIDATE_ONLY
@@ -168,15 +168,15 @@ final class CustomerCacheInvalidationRuleCollectionTest extends UnitTestCase
         );
     }
 
-    public function testFindsReferenceDocumentChangeRules(): void
+    public function testFindsReferenceEntityChangeRules(): void
     {
-        $rules = $this->rules->forDocumentChange(
+        $rules = $this->rules->forEntityChange(
             CustomerType::class,
             CustomerCacheInvalidationRuleCollection::OPERATION_UPDATED
         );
 
         self::assertCount(1, $rules);
-        self::assertSame('odm_change_set', $rules[0]['source']);
+        self::assertSame('orm_change_set', $rules[0]['source']);
         self::assertSame(CustomerType::class, $rules[0]['subject']);
         self::assertSame([
             CustomerCachePolicyCollection::FAMILY_COLLECTION,

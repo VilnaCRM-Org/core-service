@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
-use Doctrine\Common\DataFixtures\Purger\MongoDBPurger;
+use Doctrine\Common\DataFixtures\Purger\ORMPurger;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
 /**
@@ -17,8 +17,8 @@ final readonly class PersistencePurger
     {
         $this->clear($container);
 
-        (new MongoDBPurger(
-            $container->get('doctrine_mongodb.odm.document_manager')
+        (new ORMPurger(
+            $container->get('doctrine.orm.entity_manager')
         ))->purge();
     }
 
@@ -27,6 +27,6 @@ final readonly class PersistencePurger
      */
     public function clear(ContainerInterface $container): void
     {
-        $container->get('doctrine_mongodb.odm.document_manager')->clear();
+        $container->get('doctrine.orm.entity_manager')->clear();
     }
 }

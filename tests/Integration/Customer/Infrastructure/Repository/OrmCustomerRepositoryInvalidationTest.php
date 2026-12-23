@@ -12,12 +12,13 @@ use App\Core\Customer\Domain\Entity\CustomerType;
 use App\Core\Customer\Domain\Event\CustomerUpdatedEvent;
 use App\Core\Customer\Domain\Repository\CustomerRepositoryInterface;
 use App\Core\Customer\Domain\ValueObject\CustomerUpdate;
-use App\Core\Customer\Infrastructure\Repository\MongoStatusRepository;
-use App\Core\Customer\Infrastructure\Repository\MongoTypeRepository;
+use App\Core\Customer\Infrastructure\Repository\OrmStatusRepository;
+use App\Core\Customer\Infrastructure\Repository\OrmTypeRepository;
 use App\Shared\Application\Command\CacheRefreshCommand;
 use App\Shared\Application\CommandHandler\CacheRefreshCommandHandler;
 use App\Shared\Domain\Bus\Event\EventBusInterface;
 use App\Shared\Domain\ValueObject\Ulid;
+use App\Tests\Support\TestTenant;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Messenger\Envelope;
@@ -25,11 +26,11 @@ use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 use Symfony\Component\Uid\Ulid as SymfonyUlid;
 use Symfony\Contracts\Cache\ItemInterface;
 
-final class MongoCustomerRepositoryInvalidationTest extends KernelTestCase
+final class OrmCustomerRepositoryInvalidationTest extends KernelTestCase
 {
     private CustomerRepositoryInterface $repository;
-    private MongoTypeRepository $typeRepository;
-    private MongoStatusRepository $statusRepository;
+    private OrmTypeRepository $typeRepository;
+    private OrmStatusRepository $statusRepository;
     private CacheItemPoolInterface $cachePool;
     private InMemoryTransport $cacheRefreshTransport;
     private CacheRefreshCommandHandler $cacheRefreshHandler;
@@ -42,8 +43,8 @@ final class MongoCustomerRepositoryInvalidationTest extends KernelTestCase
         self::bootKernel();
 
         $this->repository = self::getContainer()->get(CustomerRepositoryInterface::class);
-        $this->typeRepository = self::getContainer()->get(MongoTypeRepository::class);
-        $this->statusRepository = self::getContainer()->get(MongoStatusRepository::class);
+        $this->typeRepository = self::getContainer()->get(OrmTypeRepository::class);
+        $this->statusRepository = self::getContainer()->get(OrmStatusRepository::class);
         $this->cachePool = self::getContainer()->get('cache.customer');
         $this->cacheRefreshTransport = self::getContainer()->get(
             'messenger.transport.cache-refresh'
@@ -316,7 +317,8 @@ final class MongoCustomerRepositoryInvalidationTest extends KernelTestCase
             type: $this->defaultType,
             status: $this->defaultStatus,
             confirmed: true,
-            ulid: $ulid ?? $this->generateUlid()
+            ulid: $ulid ?? $this->generateUlid(),
+            tenantId: (new TestTenant())->id()
         );
 
         $this->repository->save($customer);

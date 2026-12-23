@@ -7,36 +7,20 @@ namespace App\Tests\Integration\Internal\HealthCheck\Application\EventSub;
 use App\Internal\HealthCheck\Application\EventSub\DBCheckSubscriber;
 use App\Internal\HealthCheck\Domain\Event\HealthCheckEvent;
 use App\Tests\Integration\BaseApiCase;
-use Doctrine\ODM\MongoDB\DocumentManager;
+use Doctrine\DBAL\Connection;
 use ReflectionClass;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
 final class DBCheckSubscriberTest extends BaseApiCase
 {
-    private DocumentManager $documentManager;
-    private DBCheckSubscriber $subscriber;
-
-    protected function setUp(): void
+    public function testOnHealthCheckReachesTheDatabase(): void
     {
-        parent::setUp();
+        $connection = $this->container->get(Connection::class);
+        $connection->close();
 
-        $this->documentManager = $this->container
-            ->get('doctrine_mongodb.odm.default_document_manager');
-        $this->subscriber = new DBCheckSubscriber($this->documentManager);
-    }
+        (new DBCheckSubscriber($connection))->onHealthCheck(new HealthCheckEvent());
 
-    public function testOnHealthCheck(): void
-    {
-        try {
-            $client = $this->documentManager->getClient();
-            $databases = $client->listDatabases();
-            $this->assertNotEmpty($databases);
-        } catch (\Exception $e) {
-            $this->fail('MongoDB connection failed: ' . $e->getMessage());
-        }
-
-        $event = new HealthCheckEvent();
-        $this->subscriber->onHealthCheck($event);
+        $this->assertTrue($connection->isConnected());
     }
 
     public function testRegistersHealthCheckListenerAttribute(): void

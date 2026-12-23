@@ -17,7 +17,7 @@ services:
       SERVER_NAME: ${SERVER_NAME:-localhost}, php:80
       MERCURE_URL: ${CADDY_MERCURE_URL:-http://localhost/.well-known/mercure}
       MERCURE_PUBLIC_URL: ${CADDY_MERCURE_PUBLIC_URL:-https://${SERVER_NAME:-localhost}:${HTTPS_PORT:-443}/.well-known/mercure}
-      DB_URL: mongodb://${DB_USER}:${DB_PASSWORD}@database:27017
+      DATABASE_URL: postgresql://${DB_USER}:${DB_PASSWORD}@database:5432/${DB_NAME}?serverVersion=${DB_VERSION}&charset=utf8
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
       XDEBUG_MODE: ${XDEBUG_MODE:-off}
     extra_hosts:

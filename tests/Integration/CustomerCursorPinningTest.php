@@ -53,9 +53,9 @@ final class CustomerCursorPinningTest extends BaseGraphQLCase
     }
 
     /**
-     * API Platform derives the links of an empty page by reading the ULID as a
-     * number, so they carry numeric placeholders. Clients must be able to follow
-     * them.
+     * @behaviour-delta CS-6: these links used to hold numbers instead of the
+     * cursor, and the next link led back to the first page. A number is now a
+     * malformed cursor, so the links keep the cursor of the client.
      */
     public function testTheLinksOfAnEmptyPageCanBeFollowed(): void
     {
@@ -66,12 +66,24 @@ final class CustomerCursorPinningTest extends BaseGraphQLCase
         $page = $client->request('GET', $this->link($url, 'lt', $iris[0]))->toArray();
 
         self::assertSame([], $page['member']);
-        self::assertSame($this->link($url, 'lt', '0'), $page['view']['next']);
-        self::assertSame($this->link($url, 'gt', '1'), $page['view']['previous']);
-        foreach (['next', 'previous'] as $relation) {
+        self::assertSame($this->link($url, 'lt', $iris[0]), $page['view']['next']);
+        self::assertSame($this->link($url, 'gt', $iris[0]), $page['view']['previous']);
+        foreach (['next' => [], 'previous' => [$iris[1]]] as $relation => $expected) {
             $followed = $client->request('GET', $page['view'][$relation])->toArray();
-            self::assertSame([$iris[1]], array_column($followed['member'], '@id'));
+            self::assertSame($expected, array_column($followed['member'], '@id'));
         }
+    }
+
+    public function testAnEmptyPageWithTwoCursorsKeepsItsOwnAddress(): void
+    {
+        $iris = $this->givenCustomers(2);
+        $url = $this->link('/api/customers?ulid%5B%s%5D=%s', 'gt', $iris[1])
+            . $this->link('&ulid%5B%s%5D=%s', 'lt', $iris[0]);
+
+        $page = self::createClient()->request('GET', $url)->toArray();
+
+        self::assertSame([], $page['member']);
+        self::assertSame($url, $page['view']['@id']);
     }
 
     public function testDefaultOrderIsOldestFirst(): void

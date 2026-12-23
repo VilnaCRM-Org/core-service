@@ -8,20 +8,20 @@ use App\Shared\Application\DTO\CacheChangeSet;
 use App\Shared\Application\DTO\CacheInvalidationTagSet;
 use App\Shared\Infrastructure\Collection\CacheRefreshCommandCollection;
 
-interface DocumentCacheInvalidationResolverInterface
+interface EntityCacheInvalidationResolverInterface
 {
-    public function supports(object $document, string $operation): bool;
+    public function supports(object $entity, string $operation): bool;
 
-    public function context(object $document, string $operation): string;
+    public function context(object $entity, string $operation): string;
 
     public function resolveTags(
-        object $document,
+        object $entity,
         string $operation,
         CacheChangeSet $changeSet
     ): CacheInvalidationTagSet;
 
     public function resolveRefreshCommands(
-        object $document,
+        object $entity,
         string $operation,
         CacheChangeSet $changeSet
     ): CacheRefreshCommandCollection;

@@ -216,3 +216,29 @@ Feature: GraphQL CustomerType CRUD Operations
     """
     Then the GraphQL response status code should be 200
     And the GraphQL response "data.customerType" should be "null"
+
+  Scenario: Fail to delete a customer type that a customer still uses
+    Given create customer with type value "In use" and status value "In use" and id "01JKX8XGHVDZ46MWYMZT94YER4"
+    When I send the following GraphQL mutation:
+    """
+    mutation {
+      deleteCustomerType(input: {
+        id: "/api/customer_types/01JKX8XGHVDZ46MWYMZT94YER4"
+      }) {
+        customerType {
+          id
+        }
+      }
+    }
+    """
+    Then the GraphQL response should have errors
+    When I send the following GraphQL query:
+    """
+    {
+      customerType(id: "/api/customer_types/01JKX8XGHVDZ46MWYMZT94YER4") {
+        id
+      }
+    }
+    """
+    Then the GraphQL response should not have errors
+    And the GraphQL response should contain "data.customerType.id"

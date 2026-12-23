@@ -5,91 +5,60 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Shared\Infrastructure\Database;
 
 use App\Core\Customer\Domain\Entity\Customer;
-use App\Core\Customer\Domain\Entity\CustomerStatus;
 use App\Core\Customer\Domain\Entity\CustomerType;
 use App\Shared\Infrastructure\Database\DatabaseCleaner;
 use App\Tests\Unit\UnitTestCase;
-use Doctrine\ODM\MongoDB\DocumentManager;
-use MongoDB\Collection;
-use MongoDB\Database;
+use Doctrine\DBAL\Connection;
+use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Mapping\ClassMetadata;
+use PHPUnit\Framework\MockObject\MockObject;
 
 final class DatabaseCleanerTest extends UnitTestCase
 {
-    private DocumentManager $documentManager;
+    private EntityManagerInterface&MockObject $entityManager;
     private DatabaseCleaner $cleaner;
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->documentManager = $this->createMock(DocumentManager::class);
-        $this->cleaner = new DatabaseCleaner($this->documentManager);
+
+        $this->entityManager = $this->createMock(EntityManagerInterface::class);
+        $this->cleaner = new DatabaseCleaner($this->entityManager);
     }
 
-    public function testDropCollectionsSuccessfully(): void
+    public function testTruncatesTheTablesInOneStatementAndForgetsTheEntities(): void
     {
-        $collection = $this->createMock(Collection::class);
-        $database = $this->createMock(Database::class);
+        $connection = $this->createMock(Connection::class);
+        $this->entityManager->method('getConnection')->willReturn($connection);
+        $this->entityManager->method('getClassMetadata')->willReturnMap([
+            [Customer::class, $this->metadata(Customer::class, 'customers')],
+            [CustomerType::class, $this->metadata(CustomerType::class, 'customer_types')],
+        ]);
 
-        $collection->expects($this->exactly(3))->method('getCollectionName')->willReturn('customers');
-        $collection->expects($this->exactly(3))->method('drop');
+        $connection->expects($this->once())
+            ->method('executeStatement')
+            ->with('TRUNCATE TABLE customers, customer_types CASCADE');
+        $this->entityManager->expects($this->once())->method('clear');
 
-        $this->documentManager
-            ->expects($this->exactly(3))
-            ->method('getDocumentCollection')
-            ->willReturn($collection);
-
-        $this->documentManager
-            ->expects($this->exactly(3))
-            ->method('getDocumentDatabase')
-            ->willReturn($database);
-
-        $database
-            ->expects($this->exactly(3))
-            ->method('listCollectionNames')
-            ->with(['filter' => ['name' => 'customers']])
-            ->willReturn(new \ArrayIterator(['customers']));
-
-        $this->documentManager
-            ->expects($this->once())
-            ->method('clear');
-
-        $this->cleaner->dropCollections(Customer::class, CustomerType::class, CustomerStatus::class);
+        $this->cleaner->truncate(Customer::class, CustomerType::class);
     }
 
-    public function testDropCollectionsHandlesExceptions(): void
+    public function testDoesNothingWithoutEntities(): void
     {
-        $collection = $this->createMock(Collection::class);
-        $database = $this->createMock(Database::class);
+        $this->entityManager->expects($this->never())->method('getConnection');
+        $this->entityManager->expects($this->never())->method('clear');
 
-        $this->documentManager
-            ->expects($this->exactly(2))
-            ->method('getDocumentCollection')
-            ->willReturn($collection);
+        $this->cleaner->truncate();
+    }
 
-        $this->documentManager
-            ->expects($this->exactly(2))
-            ->method('getDocumentDatabase')
-            ->willReturn($database);
+    /**
+     * @param class-string $entityClass
+     */
+    private function metadata(string $entityClass, string $table): ClassMetadata
+    {
+        $metadata = new ClassMetadata($entityClass);
+        $metadata->setPrimaryTable(['name' => $table]);
 
-        $collection
-            ->expects($this->exactly(2))
-            ->method('getCollectionName')
-            ->willReturn('missing_collection');
-
-        $collection
-            ->expects($this->never())
-            ->method('drop');
-
-        $database
-            ->expects($this->exactly(2))
-            ->method('listCollectionNames')
-            ->with(['filter' => ['name' => 'missing_collection']])
-            ->willReturn(new \ArrayIterator([]));
-
-        $this->documentManager
-            ->expects($this->once())
-            ->method('clear');
-
-        $this->cleaner->dropCollections('NonExistent1', 'NonExistent2');
+        return $metadata;
     }
 }

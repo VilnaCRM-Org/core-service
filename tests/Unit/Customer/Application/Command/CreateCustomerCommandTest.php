@@ -11,11 +11,9 @@ use App\Core\Customer\Domain\Entity\CustomerType;
 use App\Core\Customer\Domain\Factory\CustomerFactory;
 use App\Core\Customer\Domain\Factory\CustomerFactoryInterface;
 use App\Shared\Infrastructure\Factory\UlidFactory;
-use App\Shared\Infrastructure\Transformer\SymfonyUlidBinaryTransformer;
-use App\Shared\Infrastructure\Transformer\UlidRepresentationTransformer;
 use App\Shared\Infrastructure\Transformer\UlidTransformer;
-use App\Shared\Infrastructure\Transformer\UlidValueTransformer;
 use App\Shared\Infrastructure\Validator\UlidValidator;
+use App\Tests\Support\TestTenant;
 use App\Tests\Unit\UnitTestCase;
 use PHPUnit\Framework\MockObject\MockObject;
 
@@ -31,12 +29,7 @@ final class CreateCustomerCommandTest extends UnitTestCase
         $ulidFactory = new UlidFactory();
         $this->transformer = new UlidTransformer(
             $ulidFactory,
-            new UlidValidator(),
-            new UlidValueTransformer(
-                $ulidFactory,
-                new UlidRepresentationTransformer(),
-                new SymfonyUlidBinaryTransformer()
-            )
+            new UlidValidator()
         );
     }
 
@@ -90,6 +83,7 @@ final class CreateCustomerCommandTest extends UnitTestCase
             $params['status'],
             $params['confirmed'],
             $this->transformer->transformFromSymfonyUlid($ulid),
+            (new TestTenant())->id(),
         );
     }
 }

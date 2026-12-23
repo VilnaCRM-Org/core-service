@@ -348,7 +348,7 @@ if cs_should_configure_workspace_ports; then
     echo "Workspace host ports:"
     echo "  - http: ${HTTP_PORT:-80}"
     echo "  - https/http3: ${HTTPS_PORT:-443}"
-    echo "  - db: ${DB_PORT:-27017}"
+    echo "  - db: ${DB_PORT:-5432}"
     echo "  - redis: ${REDIS_PORT:-6379}"
     echo "  - aws-emulator: ${AWS_EMULATOR_PORT:-4566}"
     echo "  - structurizr: ${STRUCTURIZR_PORT:-8080}"

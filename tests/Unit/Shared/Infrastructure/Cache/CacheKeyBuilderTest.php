@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Shared\Infrastructure\Cache;
 
+use App\Shared\Application\Resolver\TenantIdResolverInterface;
+use App\Shared\Domain\ValueObject\TenantId;
 use App\Shared\Infrastructure\Cache\CacheKeyBuilder;
+use App\Shared\Infrastructure\Resolver\TenantCacheScopeResolver;
+use App\Tests\Support\TestTenant;
 use PHPUnit\Framework\TestCase;
 
 final class CacheKeyBuilderTest extends TestCase
@@ -117,5 +121,60 @@ final class CacheKeyBuilderTest extends TestCase
             'User|Example',
             'repository|refresh',
         ]))), $key);
+    }
+
+    public function testSeparatesTheKeysOfTenants(): void
+    {
+        $builder = $this->builderForTenant(TestTenant::ID);
+
+        self::assertSame(
+            'customer.' . TestTenant::ID . '.42',
+            $builder->buildCustomerKey('42')
+        );
+        self::assertSame(
+            sprintf(
+                'customer.%s.email.%s',
+                TestTenant::ID,
+                hash('sha256', TestTenant::ID . 'john@example.com')
+            ),
+            $builder->buildCustomerEmailKey('John@Example.COM')
+        );
+    }
+
+    public function testSingleTenantModeKeepsTheKeys(): void
+    {
+        $builder = $this->builderForTenant(TestTenant::ID, 'single');
+
+        self::assertSame($this->builder->buildCustomerKey('42'), $builder->buildCustomerKey('42'));
+        self::assertSame(
+            $this->builder->buildCustomerEmailKey('john@example.com'),
+            $builder->buildCustomerEmailKey('john@example.com')
+        );
+    }
+
+    public function testSeparatesTheRefreshDedupeKeysOfTenants(): void
+    {
+        $arguments = ['customer', 'lookup', 'email', 'a@example.com', 'command'];
+
+        $keys = array_map(
+            fn (string $tenant): string => $this->builderForTenant($tenant)
+                ->buildRefreshDedupeKey(...$arguments),
+            ['01JKX8XGHV0000000000000001', '01JKX8XGHV0000000000000002']
+        );
+
+        self::assertNotSame($keys[0], $keys[1]);
+        self::assertSame(
+            $this->builder->buildRefreshDedupeKey(...$arguments),
+            $this->builderForTenant('01JKX8XGHV0000000000000001', 'single')
+                ->buildRefreshDedupeKey(...$arguments)
+        );
+    }
+
+    private function builderForTenant(string $tenantId, string $mode = 'multi'): CacheKeyBuilder
+    {
+        $tenantIdResolver = $this->createMock(TenantIdResolverInterface::class);
+        $tenantIdResolver->method('resolve')->willReturn(new TenantId($tenantId));
+
+        return new CacheKeyBuilder(new TenantCacheScopeResolver($tenantIdResolver, $mode));
     }
 }

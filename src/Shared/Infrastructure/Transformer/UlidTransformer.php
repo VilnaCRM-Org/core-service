@@ -7,47 +7,41 @@ namespace App\Shared\Infrastructure\Transformer;
 use App\Shared\Domain\ValueObject\Ulid;
 use App\Shared\Infrastructure\Factory\UlidFactory;
 use App\Shared\Infrastructure\Validator\UlidValidator;
-use MongoDB\BSON\Binary;
 use Symfony\Component\Uid\Ulid as SymfonyUlid;
 
 final readonly class UlidTransformer
 {
     public function __construct(
         private UlidFactory $ulidFactory,
-        private UlidValidator $validator,
-        private UlidValueTransformer $valueTransformer
+        private UlidValidator $validator
     ) {
     }
 
-    public function toDatabaseValue(null|Ulid|string|SymfonyUlid $value): ?Binary
+    /**
+     * Returns the uuid text of a ULID, or null for a value that is not a ULID.
+     */
+    public function toDatabaseValue(null|Ulid|string|SymfonyUlid $value): ?string
     {
         if (! $this->validator->isValid($value)) {
             return null;
         }
 
-        $ulid = $this->valueTransformer->toUlid($value);
-
-        return new Binary($ulid->toBinary(), Binary::TYPE_GENERIC);
+        return SymfonyUlid::fromString((string) $value)->toRfc4122();
     }
 
-    public function toPhpValue(Binary|string|SymfonyUlid|null $value): ?Ulid
+    public function toPhpValue(null|Ulid|string|SymfonyUlid $value): ?Ulid
     {
-        if ($value === null) {
-            return null;
+        if ($value === null || $value instanceof Ulid) {
+            return $value;
         }
 
-        $symfonyUlid = $this->toSymfonyUlid($value);
-
-        return $this->transformFromSymfonyUlid($symfonyUlid);
+        return $value instanceof SymfonyUlid
+            ? $this->transformFromSymfonyUlid($value)
+            : $this->transformFromSymfonyUlid(SymfonyUlid::fromString($value));
     }
 
     public function transformFromSymfonyUlid(SymfonyUlid $symfonyUlid): Ulid
     {
         return $this->ulidFactory->create((string) $symfonyUlid);
-    }
-
-    private function toSymfonyUlid(Binary|string|SymfonyUlid $value): SymfonyUlid
-    {
-        return $this->valueTransformer->fromBinary($value);
     }
 }

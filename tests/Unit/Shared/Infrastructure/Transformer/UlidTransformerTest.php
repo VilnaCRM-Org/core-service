@@ -6,175 +6,60 @@ namespace App\Tests\Unit\Shared\Infrastructure\Transformer;
 
 use App\Shared\Domain\ValueObject\Ulid;
 use App\Shared\Infrastructure\Factory\UlidFactory;
-use App\Shared\Infrastructure\Transformer\SymfonyUlidBinaryTransformer;
-use App\Shared\Infrastructure\Transformer\UlidRepresentationTransformer;
 use App\Shared\Infrastructure\Transformer\UlidTransformer;
-use App\Shared\Infrastructure\Transformer\UlidValueTransformer;
 use App\Shared\Infrastructure\Validator\UlidValidator;
 use App\Tests\Unit\UnitTestCase;
-use MongoDB\BSON\Binary;
 use Symfony\Component\Uid\Ulid as SymfonyUlid;
 
 final class UlidTransformerTest extends UnitTestCase
 {
-    private UlidFactory $ulidFactory;
-    private UlidTransformer $ulidTransformer;
+    private const string ULID = '01JKX8XGHVDZ46MWYMZT94YER4';
+    private const string UUID = '0194fa8e-c23b-6fc8-6a73-d4fe924f3b04';
+
+    private UlidTransformer $transformer;
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->ulidFactory = $this->createMock(UlidFactory::class);
-        $validator = new UlidValidator();
-        $converter = new UlidValueTransformer(
-            $this->ulidFactory,
-            new UlidRepresentationTransformer(),
-            new SymfonyUlidBinaryTransformer()
+
+        $this->transformer = new UlidTransformer(new UlidFactory(), new UlidValidator());
+    }
+
+    public function testGivesTheDatabaseUuidText(): void
+    {
+        $this->assertSame(self::UUID, $this->transformer->toDatabaseValue(new Ulid(self::ULID)));
+        $this->assertSame(self::UUID, $this->transformer->toDatabaseValue(self::ULID));
+        $this->assertSame(
+            self::UUID,
+            $this->transformer->toDatabaseValue(new SymfonyUlid(self::ULID))
         );
-        $this->ulidTransformer = new UlidTransformer($this->ulidFactory, $validator, $converter);
     }
 
-    public function testToDatabaseValueWithUlidInstance(): void
+    public function testGivesTheDatabaseNothingForAnInvalidUlid(): void
     {
-        $ulidString = (string) $this->faker->ulid();
-        $ulid = new Ulid($ulidString);
-        $expectedBinary = $ulid->toBinary();
-
-        $result = $this->ulidTransformer->toDatabaseValue($ulid);
-
-        $this->assertInstanceOf(Binary::class, $result);
-        $this->assertSame($expectedBinary, $result->getData());
-        $this->assertSame(Binary::TYPE_GENERIC, $result->getType());
+        $this->assertNull($this->transformer->toDatabaseValue(null));
+        $this->assertNull($this->transformer->toDatabaseValue('invalid-ulid-string'));
     }
 
-    public function testToDatabaseValueWithString(): void
+    public function testReadsEveryRepresentation(): void
     {
-        $ulidString = (string) $this->faker->ulid();
-        $ulid = new Ulid($ulidString);
-        $expectedBinary = $ulid->toBinary();
+        $expected = new Ulid(self::ULID);
 
-        $this->ulidFactory
-            ->expects($this->once())
-            ->method('create')
-            ->with($ulidString)
-            ->willReturn($ulid);
-
-        $result = $this->ulidTransformer->toDatabaseValue($ulidString);
-
-        $this->assertInstanceOf(Binary::class, $result);
-        $this->assertSame($expectedBinary, $result->getData());
-        $this->assertSame(Binary::TYPE_GENERIC, $result->getType());
+        $this->assertEquals($expected, $this->transformer->toPhpValue(self::UUID));
+        $this->assertEquals($expected, $this->transformer->toPhpValue(self::ULID));
+        $this->assertEquals(
+            $expected,
+            $this->transformer->toPhpValue(new SymfonyUlid(self::ULID))
+        );
+        $this->assertSame($expected, $this->transformer->toPhpValue($expected));
+        $this->assertNull($this->transformer->toPhpValue(null));
     }
 
-    public function testToPhpValueWithBinaryString(): void
+    public function testTransformsASymfonyUlid(): void
     {
-        $ulid = new SymfonyUlid();
-        $binaryData = $ulid->toBinary();
-
-        $ulidMock = $this->createMock(Ulid::class);
-        $ulidMock->method('__toString')->willReturn((string) $ulid);
-
-        $this->ulidFactory
-            ->expects($this->once())
-            ->method('create')
-            ->with((string) $ulid)
-            ->willReturn($ulidMock);
-
-        $result = $this->ulidTransformer->toPhpValue($binaryData);
-
-        $this->assertInstanceOf(Ulid::class, $result);
-    }
-
-    public function testToPhpValueWithCanonicalUlidString(): void
-    {
-        $symfonyUlid = new SymfonyUlid();
-        $ulidMock = $this->createMock(Ulid::class);
-        $ulidMock->method('__toString')->willReturn((string) $symfonyUlid);
-
-        $this->ulidFactory
-            ->expects($this->once())
-            ->method('create')
-            ->with((string) $symfonyUlid)
-            ->willReturn($ulidMock);
-
-        $result = $this->ulidTransformer->toPhpValue((string) $symfonyUlid);
-
-        $this->assertSame($ulidMock, $result);
-    }
-
-    public function testToPhpValueWithBinaryObject(): void
-    {
-        $symfonyUlid = new SymfonyUlid();
-        $binary = new Binary($symfonyUlid->toBinary(), Binary::TYPE_GENERIC);
-
-        $ulidMock = $this->createMock(Ulid::class);
-        $ulidMock->method('__toString')->willReturn((string) $symfonyUlid);
-
-        $this->ulidFactory
-            ->expects($this->once())
-            ->method('create')
-            ->with((string) $symfonyUlid)
-            ->willReturn($ulidMock);
-
-        $result = $this->ulidTransformer->toPhpValue($binary);
-
-        $this->assertSame($ulidMock, $result);
-    }
-
-    public function testToPhpValueWithSymfonyUlidInstance(): void
-    {
-        $symfonyUlid = $this->createMock(SymfonyUlid::class);
-        $ulid = $this->createMock(Ulid::class);
-
-        $this->ulidFactory
-            ->expects($this->once())
-            ->method('create')
-            ->with((string) $symfonyUlid)
-            ->willReturn($ulid);
-
-        $result = $this->ulidTransformer->toPhpValue($symfonyUlid);
-
-        $this->assertInstanceOf(Ulid::class, $result);
-        $this->assertSame($ulid, $result);
-    }
-
-    public function testTransformFromSymfonyUlid(): void
-    {
-        $symfonyUlid = $this->createMock(SymfonyUlid::class);
-        $ulid = $this->createMock(Ulid::class);
-
-        $this->ulidFactory
-            ->expects($this->once())
-            ->method('create')
-            ->with((string) $symfonyUlid)
-            ->willReturn($ulid);
-
-        $result = $this->ulidTransformer
-            ->transformFromSymfonyUlid($symfonyUlid);
-
-        $this->assertInstanceOf(Ulid::class, $result);
-    }
-
-    public function testToDatabaseValueReturnsNullForNullValue(): void
-    {
-        $this->ulidFactory->expects($this->never())->method('create');
-
-        $result = $this->ulidTransformer->toDatabaseValue(null);
-
-        $this->assertNull($result);
-    }
-
-    public function testToDatabaseValueReturnsNullForInvalidUlidString(): void
-    {
-        $invalidUlid = 'invalid-ulid-string';
-        $this->ulidFactory->expects($this->never())->method('create');
-
-        $result = $this->ulidTransformer->toDatabaseValue($invalidUlid);
-
-        $this->assertNull($result);
-    }
-
-    public function testToPhpValueReturnsNullForNullInput(): void
-    {
-        $this->assertNull($this->ulidTransformer->toPhpValue(null));
+        $this->assertEquals(
+            new Ulid(self::ULID),
+            $this->transformer->transformFromSymfonyUlid(new SymfonyUlid(self::ULID))
+        );
     }
 }

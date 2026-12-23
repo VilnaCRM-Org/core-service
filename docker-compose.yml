@@ -21,7 +21,7 @@ services:
       MERCURE_URL: ${CADDY_MERCURE_URL:-http://localhost/.well-known/mercure}
       MERCURE_PUBLIC_URL: ${CADDY_MERCURE_PUBLIC_URL:-https://${SERVER_NAME:-localhost}:${HTTPS_PORT:-443}/.well-known/mercure}
       MERCURE_JWT_SECRET: ${CADDY_MERCURE_JWT_SECRET:-!ChangeThisMercureHubJWTSecretKey!}
-      DB_URL: mongodb://${DB_USER}:${DB_PASSWORD}@database:27017
+      DATABASE_URL: postgresql://${DB_USER}:${DB_PASSWORD}@database:5432/${DB_NAME}?serverVersion=${DB_VERSION}&charset=utf8
       REDIS_URL: redis://redis:6379/0
       FRANKENPHP_LOOP_MAX: ${FRANKENPHP_LOOP_MAX:-500}
     volumes:
@@ -42,23 +42,22 @@ services:
         protocol: udp
 
   database:
-    image: mongo:6.0
-    ulimits:
-      nofile:
-        soft: 65536
-        hard: 65536
+    image: postgres:19
     environment:
-      MONGO_INITDB_ROOT_USERNAME: ${DB_USER}
-      MONGO_INITDB_ROOT_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME}
     ports:
-      - '${DB_PORT}:27017'
+      - '${DB_PORT}:5432'
     volumes:
-      - db_data:/data/db
+      # The image keeps its data in a version directory below this path.
+      - db_data:/var/lib/postgresql
     healthcheck:
-      test: ['CMD', 'mongosh', '--eval', 'db.runCommand({ ping: 1 }).ok']
-      interval: 10s
+      # Over TCP: the socket already answers while the image still initialises.
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 10
 
   redis:
     image: redis:8.0.0-alpine

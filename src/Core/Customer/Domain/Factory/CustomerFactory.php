@@ -7,6 +7,7 @@ namespace App\Core\Customer\Domain\Factory;
 use App\Core\Customer\Domain\Entity\Customer;
 use App\Core\Customer\Domain\Entity\CustomerStatus;
 use App\Core\Customer\Domain\Entity\CustomerType;
+use App\Shared\Domain\ValueObject\TenantId;
 use App\Shared\Domain\ValueObject\UlidInterface;
 
 final class CustomerFactory implements CustomerFactoryInterface
@@ -19,7 +20,8 @@ final class CustomerFactory implements CustomerFactoryInterface
         CustomerType $type,
         CustomerStatus $status,
         bool $confirmed,
-        UlidInterface $ulid
+        UlidInterface $ulid,
+        TenantId $tenantId
     ): Customer {
         return new Customer(
             $initials,
@@ -29,7 +31,8 @@ final class CustomerFactory implements CustomerFactoryInterface
             $type,
             $status,
             $confirmed,
-            $ulid
+            $ulid,
+            $tenantId
         );
     }
 }

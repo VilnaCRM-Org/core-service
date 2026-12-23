@@ -211,7 +211,7 @@ psalm                        A static analysis tool for finding errors in PHP ap
 psalm-security               Psalm security analysis
 purge                        Purge cache and logs
 sh                           Log to the docker container
-start                        Start docker
+start                        Start docker and migrate the database
 stop                         Stop docker and the Symfony binary server
 up                           Start the docker hub (FrankenPHP, database, redis, support services)
 ```

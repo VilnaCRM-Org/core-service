@@ -115,10 +115,17 @@ define DOCKER_EXEC_WITH_ENV
 $(DOCKER_COMPOSE) exec $(DOCKER_TTY_FLAG) -e $(1) php $(2)
 endef
 
-define RUN_SCHEMA_CREATE_TOLERANT
-output=$$($(1) doctrine:mongodb:schema:create 2>&1); status=$$?; \
-printf '%s\n' "$$output"; \
-if [ $$status -ne 0 ] && ! printf '%s' "$$output" | grep -q 'already exists'; then exit $$status; fi
+# Creates the database if it is missing and applies every migration.
+define RUN_MIGRATIONS
+$(1) doctrine:database:create --if-not-exists --no-interaction && \
+$(1) doctrine:migrations:migrate --no-interaction --allow-no-migration
+endef
+
+# Starts from an empty schema, so the migrations themselves are tested too.
+define RECREATE_DATABASE
+$(1) doctrine:database:create --if-not-exists --no-interaction && \
+$(1) doctrine:schema:drop --full-database --force --no-interaction && \
+$(call RUN_MIGRATIONS,$(1))
 endef
 
 # Conditional execution based on CI environment variable
@@ -267,7 +274,7 @@ ensure-test-services: ## Ensure required Docker services for test suites are run
 		attempt=$$((attempt + 1)); \
 		sleep $$retry_delay; \
 	done; \
-	$(DOCKER_COMPOSE) exec php sh -lc 'mkdir -p var/cache/dev/doctrine/odm/mongodb/Proxies var/cache/test var/log && chmod -R 777 var/cache var/log'
+	$(DOCKER_COMPOSE) exec php sh -lc 'mkdir -p var/cache/dev var/cache/test var/log && chmod -R 777 var/cache var/log'
 
 ensure-coverage-driver: ensure-test-services ## Ensure the PHP container exposes Xdebug for coverage-dependent targets
 	@if $(DOCKER_COMPOSE) exec $(DOCKER_TTY_FLAG) php php --ri xdebug >/dev/null 2>&1; then \
@@ -284,8 +291,16 @@ ensure-coverage-driver: ensure-test-services ## Ensure the PHP container exposes
 
 setup-test-db: ensure-test-services ## Create database for testing purposes
 	$(SYMFONY_TEST_ENV) c:c
-	-$(SYMFONY_TEST_ENV) doctrine:mongodb:schema:drop
-	@$(call RUN_SCHEMA_CREATE_TOLERANT,$(SYMFONY_TEST_ENV))
+	@$(call RECREATE_DATABASE,$(SYMFONY_TEST_ENV))
+
+migrations-migrate: ensure-test-services ## Apply the database migrations that have not run yet
+	@$(call RUN_MIGRATIONS,$(SYMFONY))
+
+migrations-diff-check: setup-test-db ## Fail when the migrations and the entity mapping describe different schemas
+	$(SYMFONY_TEST_ENV) doctrine:schema:validate
+
+forbid-legacy-stack: ## Fail when a removed technology comes back into the dependencies or the code
+	./scripts/forbid-legacy-stack.sh
 
 behat: setup-test-db ## A php framework for autotesting business expectations
 	$(EXEC_ENV) $(BEHAT)
@@ -344,9 +359,9 @@ integration-negative-tests: ## Run integration negative tests
 	$(EXEC_ENV) $(PHPUNIT) --testsuite=Negative
 
 fixtures-load: ## Run fixtures
-	$(SYMFONY_TEST_ENV) doctrine:mongodb:fixtures:load -n || true
+	$(SYMFONY_TEST_ENV) app:seed-schemathesis-data
 
-tests-with-coverage: ensure-coverage-driver ## Run tests with coverage
+tests-with-coverage: ensure-coverage-driver setup-test-db ## Run tests with coverage
 	$(RUN_TESTS_COVERAGE)
 
 negative-tests-with-coverage: ensure-coverage-driver ## Run negative tests with coverage reporting
@@ -442,15 +457,11 @@ analyze-complexity-csv: ## Export complexity analysis as CSV using PHPMetrics
 	@bash scripts/analyze-complexity.sh csv $(if $(N),$(N),20)
 
 reset-db: ensure-test-services ## Recreate the database schema for ephemeral test runs
-	@$(SYMFONY) doctrine:mongodb:cache:clear-metadata
-	-@$(SYMFONY) doctrine:mongodb:schema:drop
-	@$(call RUN_SCHEMA_CREATE_TOLERANT,$(SYMFONY))
+	@$(call RECREATE_DATABASE,$(SYMFONY))
 
 load-fixtures: ## Build the DB, control the schema validity, and load fixtures
-	@$(SYMFONY) doctrine:mongodb:cache:clear-metadata
-	-@$(SYMFONY) doctrine:mongodb:schema:drop
-	@$(call RUN_SCHEMA_CREATE_TOLERANT,$(SYMFONY))
-	@$(EXEC_PHP) php bin/console doctrine:mongodb:fixtures:load --no-interaction || true
+	@$(call RECREATE_DATABASE,$(SYMFONY))
+	@$(SYMFONY) app:seed-schemathesis-data
 
 cache-clear: ## Clears and warms up the application cache for a given environment and debug mode
 	$(SYMFONY) c:c
@@ -491,7 +502,8 @@ new-logs: ## Show live logs
 	@$(DOCKER_COMPOSE) logs --tail=0 --follow
 
 .PHONY: start
-start: ensure-test-services build-k6-docker ## Start docker, wait for required services, and build k6
+start: ensure-test-services build-k6-docker ## Start docker, migrate the database, and build k6
+	@$(call RUN_MIGRATIONS,$(SYMFONY))
 
 start-load-test-stack: ## Start a benchmark-friendly worker-mode stack without dev hot-reload watchers
 	$(LOAD_TEST_STACK_ENV) $(MAKE) start
@@ -508,10 +520,10 @@ stop: ## Stop docker and the Symfony binary server
 commands: ## List all Symfony commands
 	@$(SYMFONY) list
 
-coverage-html: ensure-coverage-driver ## Create the code coverage report with PHPUnit
+coverage-html: ensure-coverage-driver setup-test-db ## Create the code coverage report with PHPUnit
 	$(DOCKER_COMPOSE) exec -e XDEBUG_MODE=coverage php php -d memory_limit=-1 vendor/bin/phpunit --coverage-html=coverage/html
 
-coverage-xml: ensure-coverage-driver ## Create the code coverage report with PHPUnit
+coverage-xml: ensure-coverage-driver setup-test-db ## Create the code coverage report with PHPUnit
 	$(DOCKER_COMPOSE) exec -e XDEBUG_MODE=coverage php php -d memory_limit=-1 vendor/bin/phpunit --coverage-clover coverage/coverage.xml
 
 generate-openapi-spec: ## Generate OpenAPI specification
@@ -612,6 +624,7 @@ ci: ## Run comprehensive CI checks (excludes bats and load tests)
 	if ! make phpinsights; then failed_checks="$$failed_checks\n❌ PHPInsights quality analysis"; fi; \
 	echo "🔟  Validating architecture with Deptrac..."; \
 	if ! make deptrac; then failed_checks="$$failed_checks\n❌ Deptrac architecture validation"; fi; \
+	if ! make forbid-legacy-stack; then failed_checks="$$failed_checks\n❌ legacy stack"; fi; \
 	echo "1️⃣1️⃣ Running complete test suite (unit, integration, memory, e2e)..."; \
 	if ! make unit-tests; then failed_checks="$$failed_checks\n❌ unit tests"; fi; \
 	if ! make integration-tests; then failed_checks="$$failed_checks\n❌ integration tests"; fi; \
