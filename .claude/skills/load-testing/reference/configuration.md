@@ -242,7 +242,7 @@ BASE_URL=https://localhost
 API_KEY=your_api_key_here
 
 # Database (for setup/teardown)
-DB_URL=mongodb://localhost:27017/test
+DATABASE_URL=postgresql://core:secret@localhost:5432/core?serverVersion=19&charset=utf8
 ```
 
 ### Accessing in Tests

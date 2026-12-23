@@ -39,7 +39,8 @@ final readonly class CreateProductCommand implements CommandInterface
         public string $name,
         public int $priceInCents,
         public string $currency
-    ) {}
+    ) {
+    }
 }
 
 /**
@@ -51,7 +52,8 @@ final readonly class UpdateProductPriceCommand implements CommandInterface
         public Ulid $productId,
         public int $newPriceInCents,
         public string $currency
-    ) {}
+    ) {
+    }
 }
 
 /**
@@ -61,7 +63,8 @@ final readonly class PublishProductCommand implements CommandInterface
 {
     public function __construct(
         public Ulid $productId
-    ) {}
+    ) {
+    }
 }
 
 // ============================================================================
@@ -71,15 +74,15 @@ final readonly class PublishProductCommand implements CommandInterface
 namespace App\Catalog\Application\CommandHandler;
 
 use App\Catalog\Application\Command\CreateProductCommand;
-use App\Catalog\Application\Command\UpdateProductPriceCommand;
 use App\Catalog\Application\Command\PublishProductCommand;
+use App\Catalog\Application\Command\UpdateProductPriceCommand;
 use App\Catalog\Domain\Entity\Product;
+use App\Catalog\Domain\Exception\ProductNotFoundException;
 use App\Catalog\Domain\Factory\ProductFactoryInterface;
 use App\Catalog\Domain\Repository\ProductRepositoryInterface;
 use App\Catalog\Domain\ValueObject\Money;
 use App\Catalog\Domain\ValueObject\ProductName;
 use App\Shared\Domain\Bus\Command\CommandHandlerInterface;
-use App\Catalog\Domain\Exception\ProductNotFoundException;
 
 /**
  * CreateProductHandler - Orchestrates product creation
@@ -102,7 +105,8 @@ final readonly class CreateProductHandler implements CommandHandlerInterface
     public function __construct(
         private ProductRepositoryInterface $productRepository,
         private ProductFactoryInterface $productFactory  // ✅ Inject factory
-    ) {}
+    ) {
+    }
 
     public function __invoke(CreateProductCommand $command): void
     {
@@ -135,7 +139,8 @@ final readonly class UpdateProductPriceHandler implements CommandHandlerInterfac
 {
     public function __construct(
         private ProductRepositoryInterface $productRepository
-    ) {}
+    ) {
+    }
 
     public function __invoke(UpdateProductPriceCommand $command): void
     {
@@ -173,7 +178,8 @@ final readonly class PublishProductHandler implements CommandHandlerInterface
 {
     public function __construct(
         private ProductRepositoryInterface $productRepository
-    ) {}
+    ) {
+    }
 
     public function __invoke(PublishProductCommand $command): void
     {
@@ -233,7 +239,8 @@ final readonly class CreateProductProcessor implements ProcessorInterface
 {
     public function __construct(
         private CommandBusInterface $commandBus
-    ) {}
+    ) {
+    }
 
     public function process(
         mixed $data,
@@ -309,49 +316,64 @@ namespace App\Catalog\Infrastructure\Repository;
 use App\Catalog\Domain\Entity\Product;
 use App\Catalog\Domain\Repository\ProductRepositoryInterface;
 use App\Catalog\Domain\ValueObject\ProductName;
+use App\Core\Customer\Infrastructure\Repository\BaseRepository;
+use App\Shared\Application\Resolver\TenantIdResolverInterface;
 use App\Shared\Domain\ValueObject\Ulid;
-use Doctrine\ODM\MongoDB\DocumentManager;
+use App\Shared\Infrastructure\Transformer\UlidTransformer;
+use App\Shared\Infrastructure\Validator\UlidValidator;
+use Doctrine\DBAL\Exception\ConstraintViolationException;
+use Doctrine\Persistence\ManagerRegistry;
+use Throwable;
 
 /**
- * ProductRepository - Adapter (Hexagonal Architecture)
+ * OrmProductRepository - Adapter (Hexagonal Architecture)
  *
- * Location: src/Catalog/Infrastructure/Repository/ProductRepository.php
+ * Location: src/Catalog/Infrastructure/Repository/OrmProductRepository.php
  * Layer: Infrastructure
  *
- * This is the ADAPTER - implements the domain interface using Doctrine
+ * This is the ADAPTER - implements the domain interface using Doctrine.
+ * TenantFilter limits every query to the current tenant.
+ *
+ * @extends BaseRepository<Product>
  */
-final class ProductRepository implements ProductRepositoryInterface
+final class OrmProductRepository extends BaseRepository implements ProductRepositoryInterface
 {
     public function __construct(
-        private DocumentManager $documentManager
-    ) {}
-
-    public function save(Product $product): void
-    {
-        $this->documentManager->persist($product);
-        $this->documentManager->flush();
-
-        // After flush, domain events are dispatched
-        // This is handled by Doctrine event listeners
+        ManagerRegistry $registry,
+        UlidValidator $ulidValidator,
+        UlidTransformer $ulidTransformer,
+        private readonly TenantIdResolverInterface $tenantIdResolver
+    ) {
+        parent::__construct($registry, Product::class, $ulidValidator, $ulidTransformer);
     }
+
+    // BaseRepository gives save() and delete(): persist or remove, then flush.
+    // Domain events are dispatched after the flush.
 
     public function findById(Ulid $id): ?Product
     {
-        return $this->documentManager->find(Product::class, $id);
+        return $this->find($id);
     }
 
     public function findByName(ProductName $name): ?Product
     {
-        return $this->documentManager
-            ->getRepository(Product::class)
-            ->findOneBy(['name' => $name->value()]);
+        return $this->findOneByCriteria(['name' => $name->value()]);
     }
 
     public function findAllPublished(): array
     {
-        return $this->documentManager
-            ->getRepository(Product::class)
-            ->findBy(['status' => 'published']);
+        return $this->findBy(['status' => 'published']);
+    }
+
+    /** @return array<string, object> */
+    protected function identifier(Ulid $ulid): array
+    {
+        return ['tenantId' => $this->tenantIdResolver->resolve(), 'id' => $ulid];
+    }
+
+    protected function constraintException(ConstraintViolationException $exception): Throwable
+    {
+        return $exception;
     }
 }
 

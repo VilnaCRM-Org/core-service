@@ -9,7 +9,7 @@ This directory contains complete working examples for implementing CRUD operatio
 A comprehensive example showing the full implementation of Customer entity CRUD operations, including:
 
 - Domain entity with value object updates
-- Doctrine XML mapping for MongoDB
+- Doctrine ORM XML mapping for PostgreSQL
 - Input DTOs for Create, Put, and Patch operations
 - Validation configuration (YAML-based)
 - API Platform resource configuration

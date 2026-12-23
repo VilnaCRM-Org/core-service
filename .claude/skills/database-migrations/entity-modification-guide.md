@@ -57,42 +57,43 @@ final class Customer
 
 **Key Points**:
 
-- New fields should be nullable (`?type`) to support existing documents
+- New fields should be nullable (`?type`) to support existing rows
 - Add to constructor as optional parameters
 - Provide getters and update methods
 - Update `updatedAt` timestamp in modifiers
 
 ### Step 2: Update XML Mapping
 
-Add field definitions to `config/doctrine/{Entity}.mongodb.xml`:
+Add field definitions to `config/doctrine/{Entity}.orm.xml`:
 
 ```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<doctrine-mongo-mapping>
-    <document name="App\Core\Customer\Domain\Entity\Customer" collection="customers">
-        <!-- Existing fields -->
-        <field name="id" id="true" type="ulid"/>
-        <field name="name" type="string"/>
-        <field name="email" type="string"/>
-
-        <!-- NEW FIELDS -->
-        <field name="company" fieldName="company" type="string" nullable="true"/>
-        <field name="taxId" fieldName="tax_id" type="string" nullable="true"/>
-
-        <!-- Existing indexes -->
+<?xml version="1.0" encoding="UTF-8" ?>
+<doctrine-mapping
+  xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://doctrine-project.org/schemas/orm/doctrine-mapping
+                      https://www.doctrine-project.org/schemas/orm/doctrine-mapping.xsd"
+>
+    <entity name="App\Core\Customer\Domain\Entity\Customer" table="customers">
         <indexes>
-            <index>
-                <key name="email" order="asc"/>
-                <option name="unique" value="true"/>
-            </index>
+            <!-- Existing indexes -->
+            <index name="idx_customers_phone" columns="tenant_id,phone,id" />
 
             <!-- NEW INDEX (optional) -->
-            <index>
-                <key name="company" order="asc"/>
-            </index>
+            <index name="idx_customers_company" columns="tenant_id,company,id" />
         </indexes>
-    </document>
-</doctrine-mongo-mapping>
+
+        <!-- Existing ids and fields -->
+
+        <!-- NEW FIELDS -->
+        <field name="company" type="string" length="255" nullable="true">
+            <options><option name="collation">C</option></options>
+        </field>
+        <field name="taxId" type="string" column="tax_id" length="255" nullable="true">
+            <options><option name="collation">C</option></options>
+        </field>
+    </entity>
+</doctrine-mapping>
 ```
 
 ### Step 3: Update API Platform Configuration
@@ -154,17 +155,30 @@ final readonly class UpdateCustomerDto
 }
 ```
 
-### Step 5: Clear Cache and Update Schema
+### Step 5: Write and Apply the Migration
+
+```php
+public function up(Schema $schema): void
+{
+    $this->addSql(
+        'ALTER TABLE customers ADD company VARCHAR(255) DEFAULT NULL COLLATE "C", ADD tax_id VARCHAR(255) DEFAULT NULL COLLATE "C"'
+    );
+    $this->addSql('CREATE INDEX idx_customers_company ON customers (tenant_id, company, id)');
+}
+```
+
+A nullable column without a default does not rewrite the table, so it is safe on a live table. For an index on a large live table, see [Large Live Tables](postgresql-specifics.md#large-live-tables).
 
 ```bash
 # Clear cache
 make cache-clear
 
-# Validate schema
-docker compose exec php bin/console doctrine:mongodb:schema:validate
+# Apply the migration
+make migrations-migrate
 
-# Update schema (MongoDB will add fields as needed)
-docker compose exec php bin/console doctrine:mongodb:schema:update
+# Compare migrations and mapping, then check the shard-ready rules
+make migrations-diff-check
+make shard-rules
 ```
 
 ## Modifying Existing Fields
@@ -178,7 +192,7 @@ docker compose exec php bin/console doctrine:mongodb:schema:update
 ```php
 // ✅ SAFE: string to nullable string
 private string $phone;       // Before
-private ?string $phone;      // After
+private ?string $phone;      // After - needs ALTER COLUMN phone DROP NOT NULL
 
 // ✅ SAFE: Adding default value
 private string $status;                    // Before
@@ -206,7 +220,7 @@ private string $oldField;
 private int $newField;
 ```
 
-**2. Create data migration script**:
+**2. Add the new column with a migration, then create a data migration script**:
 
 ```bash
 docker compose exec php bin/console app:migrate:customer-field
@@ -217,89 +231,86 @@ docker compose exec php bin/console app:migrate:customer-field
 ```php
 <?php
 
-namespace App\Core\Customer\Command;
+declare(strict_types=1);
 
-use App\Core\Customer\Domain\Repository\CustomerRepositoryInterface;
+namespace App\Core\Customer\Application\Command;
+
+use App\Core\Customer\Domain\Repository\CustomerStreamRepositoryInterface;
+use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
+#[AsCommand('app:migrate:customer-field')]
 final class MigrateCustomerFieldCommand extends Command
 {
-    protected static $defaultName = 'app:migrate:customer-field';
-
     public function __construct(
-        private readonly CustomerRepositoryInterface $repository
+        private readonly CustomerStreamRepositoryInterface $repository
     ) {
         parent::__construct();
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $customers = $this->repository->findAll();
-
-        foreach ($customers as $customer) {
+        // Reads the customers of the current tenant page by page
+        foreach ($this->repository->findAllIterable() as $customer) {
             // Convert old field to new field
             $customer->setNewField((int) $customer->getOldField());
             $this->repository->save($customer);
         }
 
         $output->writeln('Migration complete!');
+
         return Command::SUCCESS;
     }
 }
 ```
 
-**4. Remove old field after verification**
+**4. Remove the old field from the entity and the mapping after verification.** The column must accept rows without it, so drop its `NOT NULL` first.
 
 ### Renaming Fields
 
-**Approach 1: Add new field, migrate, remove old**:
-
-```xml
-<!-- Step 1: Add new field -->
-<field name="email" type="string"/>
-<field name="emailAddress" type="string" nullable="true"/>  <!-- NEW -->
-
-<!-- Step 2: Migrate data using command -->
-
-<!-- Step 3: Make new field required, remove old -->
-<field name="emailAddress" type="string"/>
-```
-
-**Approach 2: Change fieldName in XML** (MongoDB only):
+**Approach 1: Rename only the PHP property**. The column keeps its name, so no migration is needed:
 
 ```xml
 <!-- Before -->
-<field name="email" fieldName="email" type="string"/>
+<field name="email" type="string" length="255" />
 
 <!-- After -->
-<field name="email" fieldName="email_address" type="string"/>
+<field name="emailAddress" type="string" column="email" length="255" />
 ```
 
-Then run manual MongoDB update:
+**Approach 2: Add a new column, copy, stop using the old one**:
 
-```javascript
-db.customers.updateMany({}, { $rename: { email: 'email_address' } });
+```php
+// Migration 1: add the new column
+$this->addSql('ALTER TABLE customers ADD email_address VARCHAR(255) DEFAULT NULL COLLATE "C"');
+
+// Release: write both columns
+
+// Migration 2: copy the old values
+$this->addSql('UPDATE customers SET email_address = email WHERE email_address IS NULL');
+
+// Release: read and write only the new column
 ```
+
+Do not use `RENAME COLUMN`: the old version of the application still runs during a deployment and would fail.
 
 ## Adding Indexes
 
 ### Non-Unique Index
 
-Safe to add anytime:
+Add it to the mapping and to a migration, with the same name and columns:
 
 ```xml
-<indexes>
-    <index>
-        <key name="company" order="asc"/>
-    </index>
-</indexes>
+<index name="idx_customers_company" columns="tenant_id,company,id" />
 ```
 
-```bash
-docker compose exec php bin/console doctrine:mongodb:schema:update
+```php
+$this->addSql('CREATE INDEX idx_customers_company ON customers (tenant_id, company, id)');
 ```
+
+This blocks writes while the index is built. On a large live table use `CREATE INDEX CONCURRENTLY` in a migration of its own. See [Large Live Tables](postgresql-specifics.md#large-live-tables).
 
 ### Unique Index
 
@@ -307,12 +318,11 @@ docker compose exec php bin/console doctrine:mongodb:schema:update
 
 **Step 1: Check for duplicates**:
 
-```javascript
-// MongoDB shell
-db.customers.aggregate([
-  { $group: { _id: '$email', count: { $sum: 1 } } },
-  { $match: { count: { $gt: 1 } } },
-]);
+```sql
+SELECT tenant_id, phone, COUNT(*)
+FROM customers
+GROUP BY tenant_id, phone
+HAVING COUNT(*) > 1;
 ```
 
 **Step 2: Clean up duplicates if needed**
@@ -320,16 +330,19 @@ db.customers.aggregate([
 **Step 3: Add unique index**:
 
 ```xml
-<indexes>
-    <index>
-        <key name="email" order="asc"/>
-        <option name="unique" value="true"/>
-    </index>
-</indexes>
+<unique-constraints>
+    <unique-constraint name="uniq_customers_phone" columns="tenant_id,phone" />
+</unique-constraints>
+```
+
+```php
+$this->addSql('CREATE UNIQUE INDEX uniq_customers_phone ON customers (tenant_id, phone)');
 ```
 
 ```bash
-docker compose exec php bin/console doctrine:mongodb:schema:update
+make migrations-migrate
+make migrations-diff-check
+make shard-rules
 ```
 
 ## Removing Fields
@@ -350,14 +363,20 @@ public function getOldField(): string
 
 **Step 2: Stop writing to field in new code**
 
-**Step 3: After deprecation period, remove from XML mapping**:
+**Step 3: Make the column optional, so rows without the field can be saved**:
+
+```php
+$this->addSql('ALTER TABLE customers ALTER COLUMN old_field DROP NOT NULL');
+```
+
+**Step 4: After deprecation period, remove from XML mapping**:
 
 ```xml
 <!-- Remove field mapping -->
-<!-- <field name="oldField" type="string"/> -->
+<!-- <field name="oldField" type="string" column="old_field" length="255" nullable="true" /> -->
 ```
 
-**Step 4: Remove from entity class in next major version**
+**Step 5: Remove from entity class in next major version**
 
 ### Hard Removal
 
@@ -374,57 +393,65 @@ public function getOldField(): string
 <!-- Remove from XML mapping -->
 ```
 
-**Optional**: Clean up database:
-
-```javascript
-// MongoDB shell
-db.customers.updateMany({}, { $unset: { old_field: '' } });
-```
+**Database**: Migrations only add, because the old version of the application still runs during a deployment. `make migrations-diff-check` reports a column without a mapping, so agree on the clean-up with the reviewers before you remove the mapping.
 
 ## Adding Relationships
 
-### Reference to Another Entity (IRI)
+### Reference to Another Entity
 
 ```php
-final class Customer
+class Customer
 {
     // ... existing fields
 
-    private ?string $assignedTo = null;  // IRI to User entity
+    private ?CustomerType $secondaryType = null;
 
-    public function assignTo(string $userIri): void
+    public function assignSecondaryType(CustomerType $type): void
     {
-        $this->assignedTo = $userIri;
-        $this->updatedAt = new \DateTimeImmutable();
+        $this->secondaryType = $type;
+        $this->updatedAt = new \DateTime();
     }
 
-    public function getAssignedTo(): ?string
+    public function getSecondaryType(): ?CustomerType
     {
-        return $this->assignedTo;
+        return $this->secondaryType;
     }
 }
 ```
 
 ```xml
-<field name="assignedTo" fieldName="assigned_to" type="string" nullable="true"/>
+<many-to-one field="secondaryType" target-entity="App\Core\Customer\Domain\Entity\CustomerType" fetch="EAGER">
+    <join-column name="secondary_type_id" referenced-column-name="id" on-delete="RESTRICT" />
+</many-to-one>
 ```
 
-### Embedded Document
+```php
+$this->addSql('ALTER TABLE customers ADD secondary_type_id UUID DEFAULT NULL');
+$this->addSql(<<<'SQL'
+    ALTER TABLE customers ADD CONSTRAINT fk_customers_secondary_type
+        FOREIGN KEY (secondary_type_id) REFERENCES customer_types (id) ON DELETE RESTRICT
+    SQL);
+$this->addSql('CREATE INDEX idx_customers_secondary_type_id ON customers (secondary_type_id)');
+```
+
+Add the index to the mapping too. A foreign key to another tenant table must contain `tenant_id`. See [Another Tenant Table](postgresql-specifics.md#another-tenant-table).
+
+### Embeddable
 
 ```php
-final class Address
+final readonly class Address
 {
     public function __construct(
-        private string $street,
-        private string $city,
-        private string $country,
-        private string $postalCode
+        private ?string $street,
+        private ?string $city,
+        private ?string $country,
+        private ?string $postalCode
     ) {}
 
     // Getters...
 }
 
-final class Customer
+class Customer
 {
     private ?Address $address = null;
 
@@ -437,10 +464,10 @@ final class Customer
 ```
 
 ```xml
-<embed-one field="address" target-document="App\Core\Customer\Domain\ValueObject\Address">
-    <discriminator-field name="type"/>
-</embed-one>
+<embedded name="address" class="App\Core\Customer\Domain\ValueObject\Address" />
 ```
+
+The migration adds one column for each field, for example `address_street`. See [Embeddables](postgresql-specifics.md#embeddables).
 
 ## Testing Field Changes
 
@@ -477,16 +504,13 @@ public function testExistingCustomerWithoutNewFieldDoesNotBreak(): void
 ```php
 public function testNewFieldPersistedToDatabase(): void
 {
-    $customer = new Customer(
-        id: $this->faker->uuid(),
-        name: $this->faker->name(),
-        email: $this->faker->email(),
-        company: 'Test Company'
-    );
+    $customer = $this->createCustomer(company: 'Test Company');
 
     $this->repository->save($customer);
 
-    $retrieved = $this->repository->findById($customer->getId());
+    // findFresh() goes past the cache; clear() makes Doctrine read the row again
+    (new PersistencePurger())->clear(self::getContainer());
+    $retrieved = $this->repository->findFresh($customer->getUlid());
 
     $this->assertNotNull($retrieved);
     $this->assertSame('Test Company', $retrieved->getCompany());
@@ -501,7 +525,8 @@ When modifying entities:
 - [ ] Constructor parameters for new fields are optional
 - [ ] Old code continues to work without new fields
 - [ ] API remains backward compatible
-- [ ] Database handles missing fields gracefully
+- [ ] Migration only adds: the old version of the application still works with the new schema
+- [ ] `make migrations-diff-check` and `make shard-rules` pass
 - [ ] Tests verify both old and new behavior
 - [ ] Data migration plan exists for breaking changes
 - [ ] Documentation updated
@@ -531,11 +556,8 @@ private int $age = 25;       // After - string data can't be cast to int
 ### ❌ Adding Unique Constraint Without Checking Duplicates
 
 ```xml
-<!-- ❌ WILL FAIL if duplicates exist -->
-<index>
-    <key name="phone" order="asc"/>
-    <option name="unique" value="true"/>
-</index>
+<!-- ❌ The migration WILL FAIL if duplicates exist -->
+<unique-constraint name="uniq_customers_phone" columns="tenant_id,phone" />
 ```
 
 ### ❌ Removing Field Without Deprecation Period

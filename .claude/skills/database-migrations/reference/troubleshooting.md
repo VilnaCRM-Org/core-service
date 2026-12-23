@@ -9,45 +9,52 @@
 **Symptoms**:
 
 ```
-[ERROR] Schema is not valid
+[ERROR] The database schema is not in sync with the current mapping file.
 ```
 
 **Diagnosis**:
 
 ```bash
-docker compose exec php bin/console doctrine:mongodb:schema:validate
+make migrations-diff-check
+
+# Show the SQL that is missing in the migrations
+docker compose exec -e APP_ENV=test php bin/console doctrine:schema:update --dump-sql
 ```
 
 **Common Causes**:
 
-**1. XML Mapping Errors**:
+**1. Change in Only One Place**: a field or an index is in the XML mapping but not in a migration, or the other way round. Names, columns, lengths, collations and `NOT NULL` must match.
 
 ```xml
-<!-- ❌ Missing type attribute -->
-<field name="email" fieldName="email"/>
+<!-- Mapping -->
+<field name="leadSource" type="string" column="lead_source" length="255">
+    <options><option name="collation">C</option></options>
+</field>
+```
 
-<!-- ✅ Correct -->
-<field name="email" fieldName="email" type="string"/>
+```sql
+-- Migration
+lead_source VARCHAR(255) NOT NULL COLLATE "C"
 ```
 
 **2. Namespace Mismatch**:
 
 ```xml
 <!-- ❌ Wrong namespace -->
-<document name="App\Customer\Domain\Entity\Customer">
+<entity name="App\Customer\Domain\Entity\Customer" table="customers">
 
 <!-- ✅ Correct namespace -->
-<document name="App\Core\Customer\Domain\Entity\Customer">
+<entity name="App\Core\Customer\Domain\Entity\Customer" table="customers">
 ```
 
 **3. Missing Field in Entity**:
 
 ```xml
 <!-- XML has field that doesn't exist in entity -->
-<field name="nonExistentField" type="string"/>
+<field name="nonExistentField" type="string" />
 ```
 
-**Solution**: Ensure XML mapping matches entity class exactly.
+**Solution**: Ensure the XML mapping matches the entity class and the migrations exactly. Fix it with a new migration, not with `doctrine:schema:update --force`.
 
 #### Issue: Mapping File Not Found
 
@@ -59,17 +66,18 @@ No mapping file found for class 'App\Core\Customer\Domain\Entity\Customer'
 
 **Diagnosis**:
 
-Check `config/packages/doctrine_mongodb.yaml`:
+Check `config/packages/doctrine.yaml`:
 
 ```yaml
-doctrine_mongodb:
-  document_managers:
-    default:
-      mappings:
-        App:
-          type: xml
-          dir: '%kernel.project_dir%/config/doctrine'
-          prefix: 'App\'
+doctrine:
+  orm:
+    mappings:
+      App:
+        is_bundle: false
+        type: xml
+        dir: '%kernel.project_dir%/config/doctrine'
+        prefix: 'App\Core\Customer\Domain\Entity'
+        alias: App
 ```
 
 **Solutions**:
@@ -77,15 +85,44 @@ doctrine_mongodb:
 1. **Verify file location**:
 
    ```bash
-   ls -la config/doctrine/Customer.mongodb.xml
+   ls -la config/doctrine/Customer.orm.xml
    ```
 
-2. **Check file naming**: Must be `{Entity}.mongodb.xml`
+2. **Check file naming**: Must be `{Entity}.orm.xml`, and the class must be in the namespace of `prefix`. Another namespace needs its own mapping entry
 
 3. **Clear cache**:
    ```bash
    make cache-clear
    ```
+
+### Shard Rule Issues
+
+#### Issue: `make shard-rules` Fails
+
+**Symptoms**:
+
+```
+config/doctrine/Order.orm.xml: orders: the unique key (number) needs tenant_id
+```
+
+**Common Causes**:
+
+| Message                                     | Fix                                                                    |
+| ------------------------------------------- | ---------------------------------------------------------------------- |
+| `is not in tests/Citus/tables.json`         | List the table as `distributed` or `reference`                         |
+| `the unique key (...) needs tenant_id`      | Put `tenant_id` first in the key, in the mapping and in the migration  |
+| `write CREATE TABLE as SQL`                 | Replace `createTable()` with literal SQL                               |
+| `uses a sequence id; use a ULID`            | Use a `UUID` column and the `ulid` type with generator strategy `NONE` |
+| `uses the database connection directly`     | Use a repository method with a query builder                           |
+| `joins a tenant entity without a condition` | Add a condition on `tenantId` to the join                              |
+
+#### Issue: Query Fails Without a Tenant
+
+**Symptoms**: Doctrine throws because the parameter `tenant_id` of the filter `tenant` is not set.
+
+**Cause**: The code ran outside a tenant. This is on purpose: a query must never read the rows of every tenant.
+
+**Solution**: Let `TenantIdResolverInterface` resolve the tenant. With `CORE_TENANCY_MODE=single` it is `CORE_DEFAULT_TENANT_ID`. Do not disable the filter.
 
 ### Connection Issues
 
@@ -94,20 +131,20 @@ doctrine_mongodb:
 **Symptoms**:
 
 ```
-MongoDB\Driver\Exception\ConnectionTimeoutException: No suitable servers found
+SQLSTATE[08006] [7] connection to server at "database", port 5432 failed: Connection refused
 ```
 
 **Diagnosis**:
 
 ```bash
-# Check MongoDB container
-docker compose ps mongodb
+# Check PostgreSQL container
+docker compose ps database
 
-# Check MongoDB logs
-docker compose logs mongodb
+# Check PostgreSQL logs
+docker compose logs database
 
 # Check connection string
-echo $DB_URL
+docker compose exec php printenv DATABASE_URL
 ```
 
 **Solutions**:
@@ -115,7 +152,7 @@ echo $DB_URL
 **1. Container Not Running**:
 
 ```bash
-docker compose up -d mongodb
+docker compose up -d --wait database
 ```
 
 **2. Wrong Connection String**:
@@ -123,16 +160,16 @@ docker compose up -d mongodb
 Check `.env`:
 
 ```
-DB_URL=mongodb://mongodb:27017
+DATABASE_URL=postgresql://${DB_USER}:${DB_PASSWORD}@database:5432/${DB_NAME}?serverVersion=${DB_VERSION}&charset=utf8
 ```
 
 **3. Port Conflict**:
 
 ```bash
-# Check if port 27017 is in use
-lsof -i :27017
+# Check if port 5432 is in use on the host
+lsof -i :5432
 
-# If conflict, change port in docker-compose.yml
+# If conflict, change DB_PORT in .env
 ```
 
 **4. Network Issues**:
@@ -148,26 +185,32 @@ make start
 **Symptoms**:
 
 ```
-Authentication failed
+FATAL: password authentication failed for user "core"
 ```
 
 **Solutions**:
 
 **1. Check Credentials**:
 
-In `.env`:
+`DB_USER`, `DB_PASSWORD` and `DB_NAME` in `.env` are used by the application and by the container.
 
-```
-DB_URL=mongodb://username:password@mongodb:27017/database?authSource=admin
-```
+**2. Reset PostgreSQL** (local only, deletes all data):
 
-**2. Reset MongoDB**:
+The image sets the password only when it creates the data directory. After a changed password, remove the volume:
 
 ```bash
-# Remove MongoDB volume
 docker compose down -v
-docker compose up -d mongodb
+docker compose up -d --wait database
+make reset-db
 ```
+
+#### Issue: Works Locally, Fails Behind PgBouncer
+
+**Symptoms**: A setting, a temporary table or an advisory lock is gone in the next query.
+
+**Cause**: Production uses PgBouncer in transaction mode. Two transactions can use two server connections.
+
+**Solution**: Do not use session state, advisory locks or `LISTEN`. Test with `make integration-tests-pooler`.
 
 ### Index Issues
 
@@ -176,50 +219,43 @@ docker compose up -d mongodb
 **Symptoms**:
 
 ```
-E11000 duplicate key error collection: core_service.customers index: email_1 dup key: { email: "test@example.com" }
+SQLSTATE[23505]: Unique violation: duplicate key value violates unique constraint "uniq_customers_email"
 ```
 
 **Cause**: Unique index violated
 
 **Solutions**:
 
-**1. Find Duplicate**:
+**1. Find Duplicates** (before you add a unique index):
 
-```javascript
-// MongoDB shell
-db.customers.aggregate([
-  { $group: { _id: '$email', count: { $sum: 1 } } },
-  { $match: { count: { $gt: 1 } } },
-]);
+```sql
+SELECT tenant_id, phone, COUNT(*)
+FROM customers
+GROUP BY tenant_id, phone
+HAVING COUNT(*) > 1;
 ```
 
 **2. Remove Duplicates**:
 
-```javascript
-// Keep first, remove rest
-db.customers
-  .aggregate([
-    { $group: { _id: '$email', docs: { $push: '$_id' } } },
-    { $match: { 'docs.1': { $exists: true } } },
-  ])
-  .forEach(doc => {
-    doc.docs.shift(); // Keep first
-    db.customers.deleteMany({ _id: { $in: doc.docs } });
-  });
+```sql
+-- Keep the oldest row, remove the rest
+DELETE FROM customers newer
+USING customers older
+WHERE newer.tenant_id = older.tenant_id
+  AND newer.phone = older.phone
+  AND newer.id > older.id;
 ```
 
 **3. Update Application Code**:
 
-Ensure unique validation before save:
+A validator such as `UniqueEmail` gives a good message, but two requests at the same time can both pass it. So also translate the database error in the repository:
 
 ```php
-public function handle(CreateCustomerCommand $command): void
+protected function constraintException(ConstraintViolationException $exception): Throwable
 {
-    if ($this->repository->existsByEmail($command->email)) {
-        throw new CustomerAlreadyExistsException();
-    }
-
-    // Create customer...
+    return $exception instanceof UniqueConstraintViolationException
+        ? new CustomerEmailAlreadyUsedException()
+        : $exception;
 }
 ```
 
@@ -228,31 +264,28 @@ public function handle(CreateCustomerCommand $command): void
 **Symptoms**:
 
 ```
-Index creation failed: ...
+CREATE INDEX CONCURRENTLY cannot run inside a transaction block
 ```
 
 **Solutions**:
 
-**1. Drop Conflicting Index**:
+**1. Run the Migration Without a Transaction**:
 
-```javascript
-// MongoDB shell
-db.customers.dropIndex('email_1');
+Put the index in a migration of its own and return `false` from `isTransactional()`. See [Large Live Tables](../postgresql-specifics.md#large-live-tables).
+
+**2. Drop an Invalid Index**:
+
+A failed `CONCURRENTLY` build leaves an invalid index behind:
+
+```sql
+SELECT indexrelid::regclass FROM pg_index WHERE NOT indisvalid;
+DROP INDEX CONCURRENTLY idx_customers_status_created;
 ```
 
-**2. Recreate Index via Doctrine**:
+**3. Run the Migration Again**:
 
 ```bash
-docker compose exec php bin/console doctrine:mongodb:schema:update --force
-```
-
-**3. Check Index Limits**:
-
-MongoDB has index limits (64 indexes per collection max).
-
-```javascript
-// MongoDB shell
-db.customers.getIndexes().length;
+make migrations-migrate
 ```
 
 ### Migration Issues
@@ -276,14 +309,15 @@ docker compose exec php bin/console doctrine:migrations:status
 **2. Skip Migration**:
 
 ```bash
-docker compose exec php bin/console doctrine:migrations:version --add VERSION
+docker compose exec php bin/console doctrine:migrations:version 'DoctrineMigrations\VERSION' --add
 ```
 
-**3. Rollback and Retry**:
+**3. Rebuild the Local Database**:
+
+Migrations have no `down()`, so there is no rollback. Locally, start again from an empty schema:
 
 ```bash
-docker compose exec php bin/console doctrine:migrations:migrate prev
-docker compose exec php bin/console doctrine:migrations:migrate
+make reset-db
 ```
 
 #### Issue: Migration Failed Midway
@@ -298,27 +332,25 @@ Migration VERSION failed
 
 **1. Check Migration Table**:
 
-```javascript
-// MongoDB shell
-db.migration_versions.find();
+```sql
+SELECT version, executed_at FROM doctrine_migration_versions ORDER BY version;
 ```
 
-**2. Manual Rollback**:
+**2. Fix and Run Again**:
+
+Each migration runs in its own transaction, so a failed one leaves no trace. Fix the SQL and run it again:
 
 ```bash
-# Mark as not executed
-docker compose exec php bin/console doctrine:migrations:version --delete VERSION
-
-# Fix migration script
-# Re-run migration
-docker compose exec php bin/console doctrine:migrations:migrate
+make migrations-migrate
 ```
+
+A migration with `isTransactional()` returning `false` can stop halfway. Check what it did before you run it again.
 
 **3. Database Backup and Restore**:
 
 ```bash
 # Restore from backup if available
-mongorestore --host localhost:27017 --db core_service /path/to/backup
+pg_restore --clean --if-exists --dbname="$BACKUP_TARGET_URL" /path/to/backup.dump
 ```
 
 ### Entity Hydration Issues
@@ -359,7 +391,7 @@ src/Core/Customer/Domain/Entity/Customer.php
 **Symptoms**:
 
 ```
-Property "name" in class "Customer" is not accessible
+Property "email" in class "Customer" is not accessible
 ```
 
 **Causes**:
@@ -368,12 +400,12 @@ Property "name" in class "Customer" is not accessible
 
 ```php
 // ❌ No getter method
-private string $name;
+private string $email;
 
 // ✅ Add getter
-public function getName(): string
+public function getEmail(): string
 {
-    return $this->name;
+    return $this->email;
 }
 ```
 
@@ -381,10 +413,10 @@ public function getName(): string
 
 ```xml
 <!-- ❌ Wrong property name -->
-<field name="fullName" fieldName="name" type="string"/>
+<field name="customerEmail" type="string" column="email" length="255" />
 
 <!-- ✅ Match entity property -->
-<field name="name" fieldName="name" type="string"/>
+<field name="email" type="string" length="255" />
 ```
 
 ### Performance Issues
@@ -398,30 +430,29 @@ public function getName(): string
 
 **Diagnosis**:
 
-Enable MongoDB profiling:
+Log slow statements (new connections only, so restart the `php` container after it):
 
-```javascript
-// MongoDB shell
-db.setProfilingLevel(2); // Profile all operations
-db.system.profile.find().sort({ ts: -1 }).limit(10); // View slow queries
+```bash
+docker compose exec database psql --username=core --dbname=core \
+  --command="ALTER DATABASE core SET log_min_duration_statement = 100"
+docker compose restart php
+docker compose logs --follow database
 ```
 
 **Solutions**:
 
 **1. Add Indexes**:
 
-Find missing indexes from slow query log:
+Run the slow statement with `EXPLAIN`:
 
-```javascript
-db.system.profile.find({ millis: { $gt: 100 } }).forEach(doc => {
-  printjson({
-    query: doc.command,
-    time: doc.millis + 'ms',
-  });
-});
+```sql
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT * FROM customers
+WHERE tenant_id = '0194fa8e-c23b-0000-0000-000000000000' AND phone = '+380501234567'
+ORDER BY id DESC LIMIT 30;
 ```
 
-Add indexes for frequently queried fields.
+A `Seq Scan` on a large table with many `Rows Removed by Filter` needs an index. It starts with `tenant_id` and ends with `id`. See [query-performance-analysis](../../query-performance-analysis/SKILL.md).
 
 **2. Optimize Queries**:
 
@@ -429,33 +460,35 @@ Add indexes for frequently queried fields.
 // ❌ BAD: Load all, filter in PHP
 $customers = $this->repository->findAll();
 foreach ($customers as $customer) {
-    if ($customer->getStatus() === 'active') {
+    if ($customer->isConfirmed()) {
         // ...
     }
 }
 
 // ✅ GOOD: Filter in database
-$customers = $this->repository->findBy(['status' => 'active']);
+$customers = $this->repository->findBy(['confirmed' => true]);
 ```
 
 **3. Use Pagination**:
 
 ```php
-// ❌ BAD: Load all documents
-public function findAll(): array
-{
-    return $this->repository->findAll();
-}
+// ❌ BAD: Load all rows
+$customers = $this->repository->findAll();
 
-// ✅ GOOD: Paginate
-public function findPaginated(int $page, int $limit): array
+// ✅ GOOD: Load one page, starting after the last ULID
+public function findAfter(?string $lastUlid, int $limit): array
 {
-    return $this->repository->createQueryBuilder()
-        ->limit($limit)
-        ->skip(($page - 1) * $limit)
-        ->getQuery()
-        ->execute()
-        ->toArray();
+    $queryBuilder = $this->createQueryBuilder('customer')
+        ->orderBy('customer.ulid', 'ASC')
+        ->setMaxResults($limit);
+
+    if ($lastUlid !== null) {
+        $queryBuilder
+            ->andWhere('customer.ulid > :lastUlid')
+            ->setParameter('lastUlid', $lastUlid, UlidDbalType::NAME);
+    }
+
+    return $queryBuilder->getQuery()->getResult();
 }
 ```
 
@@ -478,38 +511,31 @@ foreach ($customers as $customer) {
     // Process...
 }
 
-// ✅ GOOD: Batch process
-$batchSize = 100;
-$offset = 0;
+// ✅ GOOD: Batch process; findAfter() is shown above
+$lastUlid = null;
 
-while (true) {
-    $customers = $this->repository->createQueryBuilder()
-        ->limit($batchSize)
-        ->skip($offset)
-        ->getQuery()
-        ->execute();
-
-    if (count($customers) === 0) {
-        break;
-    }
+do {
+    $customers = $this->findAfter($lastUlid, 100);
 
     foreach ($customers as $customer) {
         // Process...
+        $lastUlid = $customer->getUlid();
     }
 
-    $this->documentManager->clear();  // Free memory
-    $offset += $batchSize;
-}
+    $this->getEntityManager()->clear();  // Free memory
+} while ($customers !== []);
 ```
 
-**2. Use Iterators**:
+**2. Use the Stream Repository**:
 
 ```php
-foreach ($this->repository->createQueryBuilder()->getQuery()->getIterator() as $customer) {
+// CustomerStreamRepositoryInterface reads page by page and detaches each page
+foreach ($this->customerStreamRepository->findAllIterable() as $customer) {
     // Process one at a time
-    $this->documentManager->detach($customer);  // Free memory
 }
 ```
+
+Do not use `toIterable()` for this: the PostgreSQL driver loads the whole result into memory first.
 
 ### Test Database Issues
 
@@ -528,35 +554,18 @@ foreach ($this->repository->createQueryBuilder()->getQuery()->getIterator() as $
 make setup-test-db
 ```
 
-**2. Add setUp/tearDown in Tests**:
+**2. Empty the Tables in setUp**:
 
 ```php
 protected function setUp(): void
 {
     parent::setUp();
-    $this->clearDatabase();
-}
 
-protected function tearDown(): void
-{
-    $this->clearDatabase();
-    parent::tearDown();
-}
-
-private function clearDatabase(): void
-{
-    $dm = $this->getContainer()->get(DocumentManager::class);
-
-    // Drop collections
-    $db = $dm->getClient()->selectDatabase('test_db');
-    $db->drop();
-
-    // Recreate schema
-    $schemaManager = $dm->getSchemaManager();
-    $schemaManager->createCollections();
-    $schemaManager->ensureIndexes();
+    (new PersistencePurger())->purge(self::getContainer());
 }
 ```
+
+`tests/Integration/PersistencePurger.php` uses the Doctrine `ORMPurger`. `BaseApiCase` and `PinningTestCase` already call it.
 
 #### Issue: APP_ENV Not Set to 'test'
 
@@ -582,7 +591,7 @@ Check `.env.test`:
 
 ```
 APP_ENV=test
-DB_URL=mongodb://mongodb:27017/test_db
+DATABASE_URL=postgresql://${DB_USER}:${DB_PASSWORD}@database:5432/${DB_NAME}?serverVersion=${DB_VERSION}&charset=utf8
 ```
 
 ### Docker Issues
@@ -592,13 +601,13 @@ DB_URL=mongodb://mongodb:27017/test_db
 **Symptoms**:
 
 ```
-mongodb exited with code 1
+database exited with code 1
 ```
 
 **Diagnosis**:
 
 ```bash
-docker compose logs mongodb
+docker compose logs database
 ```
 
 **Solutions**:
@@ -607,9 +616,9 @@ docker compose logs mongodb
 
 ```bash
 # Find process using port
-lsof -i :27017
+lsof -i :5432
 
-# Kill process or change port in docker-compose.yml
+# Stop that process or change DB_PORT in .env
 ```
 
 **2. Volume Permission Issues**:
@@ -619,7 +628,8 @@ lsof -i :27017
 docker compose down -v
 
 # Recreate
-docker compose up -d mongodb
+docker compose up -d --wait database
+make reset-db
 ```
 
 **3. Insufficient Resources**:
@@ -630,29 +640,32 @@ Check Docker resources (CPU, memory) and increase if needed.
 
 ### Enable Query Logging
 
-In `config/packages/doctrine_mongodb.yaml`:
+Let PostgreSQL log every statement of new connections:
 
-```yaml
-doctrine_mongodb:
-  document_managers:
-    default:
-      logging: true # Enable query logging
+```bash
+docker compose exec database psql --username=core --dbname=core \
+  --command="ALTER DATABASE core SET log_min_duration_statement = 0"
+docker compose restart php
+docker compose logs --follow database
+
+# Afterwards
+docker compose exec database psql --username=core --dbname=core \
+  --command="ALTER DATABASE core RESET log_min_duration_statement"
 ```
 
-### Use MongoDB Compass
+### Use a Database GUI
 
-GUI tool for MongoDB:
+Any PostgreSQL client works, for example pgAdmin or DBeaver:
 
-1. Download: https://www.mongodb.com/products/compass
-2. Connect: `mongodb://localhost:27017`
-3. View collections, documents, indexes
-4. Run queries visually
+1. Connect: `localhost:5432` (`DB_PORT`), database `core`, user `core`, password from `.env`
+2. View tables, rows and indexes
+3. Run queries with `EXPLAIN`
 
 ### Check Doctrine Cache
 
 ```bash
 # Clear metadata cache
-docker compose exec php bin/console cache:pool:clear doctrine.odm.mongodb.metadata_cache
+docker compose exec php bin/console doctrine:cache:clear-metadata
 ```
 
 ### Use Profiler in Development
@@ -669,23 +682,22 @@ Visit `https://localhost/api/customers` then check profiler toolbar for database
 ### Manual Database Inspection
 
 ```bash
-# Access MongoDB shell
-docker compose exec mongodb mongosh
+# Open the PostgreSQL shell
+docker compose exec database psql --username=core --dbname=core
+```
 
-# Use database
-use core_service
+```sql
+-- List tables
+\dt
 
-# List collections
-show collections
+-- Show columns, indexes and foreign keys
+\d customers
 
-# View documents
-db.customers.find().pretty()
+-- View rows
+SELECT * FROM customers ORDER BY id DESC LIMIT 10;
 
-# Count documents
-db.customers.countDocuments()
-
-# Check indexes
-db.customers.getIndexes()
+-- Count rows
+SELECT COUNT(*) FROM customers;
 ```
 
 ## Preventive Measures
@@ -694,49 +706,48 @@ db.customers.getIndexes()
 
 ```php
 // ✅ GOOD
-$customer = new Customer(
-    id: $this->faker->uuid(),
+$customer = $this->createCustomer(
+    ulid: (string) $this->faker->ulid(),
     email: $this->faker->unique()->email()  // unique()
 );
 ```
 
-### 2. Add Validation Before Persistence
+### 2. Let the Database Guard the Rules
+
+Use `NOT NULL`, unique keys and foreign keys in the migration. Translate the violation into a domain exception in `constraintException()`.
+
+### 3. Use Transactions for Several Flushes
 
 ```php
-if ($this->repository->existsByEmail($email)) {
-    throw new CustomerAlreadyExistsException();
-}
-```
-
-### 3. Use Transactions for Multi-Document Operations
-
-```php
-$this->documentManager->transactional(function ($dm) use ($customer, $order) {
-    $dm->persist($customer);
-    $dm->persist($order);
+$this->entityManager->wrapInTransaction(function (EntityManagerInterface $entityManager) use ($customer, $type): void {
+    $entityManager->persist($type);
+    $entityManager->persist($customer);
 });
 ```
 
 ### 4. Monitor Index Usage
 
-```javascript
-// MongoDB shell - find unused indexes
-db.customers.aggregate([{ $indexStats: {} }]);
+```sql
+-- Find unused indexes
+SELECT relname, indexrelname, idx_scan
+FROM pg_stat_user_indexes
+WHERE idx_scan = 0
+ORDER BY relname;
 ```
 
 ### 5. Regular Backups
 
 ```bash
 # Backup production database
-mongodump --host production-host --db core_service --out /backups/$(date +%Y%m%d)
+pg_dump --format=custom --file="/backups/core-$(date +%Y%m%d).dump" "$PRODUCTION_DATABASE_URL"
 ```
 
 ## Getting Help
 
 If issues persist:
 
-1. Check Doctrine ODM documentation: https://www.doctrine-project.org/projects/mongodb-odm.html
-2. Check MongoDB documentation: https://www.mongodb.com/docs/
+1. Check Doctrine ORM documentation: https://www.doctrine-project.org/projects/doctrine-orm/en/current/index.html
+2. Check PostgreSQL documentation: https://www.postgresql.org/docs/current/
 3. Review [`AGENTS.md`](../../../../AGENTS.md) for project-specific patterns and workflows
 4. Check project GitHub issues
-5. Review API Platform MongoDB documentation
+5. Review API Platform Doctrine documentation: https://api-platform.com/docs/core/doctrine-filters/

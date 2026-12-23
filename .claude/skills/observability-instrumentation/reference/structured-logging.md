@@ -89,8 +89,8 @@ $this->logger->info('Processing event', [
 
 ```php
 $this->logger->info('Database operation', [
-    'operation' => 'mongodb.save',     // Operation type
-    'collection' => 'customers',       // Target resource
+    'operation' => 'postgresql.save',  // Operation type
+    'table' => 'customers',            // Target resource
 ]);
 ```
 

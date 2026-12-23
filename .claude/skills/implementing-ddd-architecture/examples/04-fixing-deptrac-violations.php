@@ -30,6 +30,7 @@ declare(strict_types=1);
  */
 
 // ❌ WRONG - Domain depending on Symfony framework
+
 namespace App\Customer\Domain\Entity;
 
 use Symfony\Component\Validator\Constraints as Assert; // Framework in Domain!
@@ -50,6 +51,7 @@ class CustomerWrong
  *
  * Location: src/Core/Customer/Domain/Entity/Customer.php
  */
+
 namespace App\Core\Customer\Domain\Entity;
 
 use App\Shared\Domain\ValueObject\UlidInterface;
@@ -111,6 +113,7 @@ App\Core\Customer\Application\DTO\CustomerCreate:
  *
  * Location: src/Core/Customer/Application/DTO/CustomerCreate.php
  */
+
 namespace App\Core\Customer\Application\DTO;
 
 final class CustomerCreate
@@ -132,33 +135,38 @@ final class CustomerCreate
  * VIOLATION MESSAGE:
  * Domain must not depend on Doctrine
  * src/Product/Domain/Entity/Product.php:10
- *   uses Doctrine\ODM\MongoDB\Mapping\Annotations as ODM
+ *   uses Doctrine\ORM\Mapping as ORM
  */
 
 // ❌ WRONG - Doctrine annotations in Domain entity
+
 namespace App\Product\Domain\Entity;
 
-use Doctrine\ODM\MongoDB\Mapping\Annotations as ODM; // Doctrine in Domain!
+use Doctrine\ORM\Mapping as ORM; // Doctrine in Domain!
 
-#[ODM\Document(collection: 'products')] // Persistence concern in domain
+#[ORM\Entity]
+#[ORM\Table(name: 'products')] // Persistence concern in domain
 class ProductWrong
 {
-    #[ODM\Id(type: 'ulid', strategy: 'NONE')]
+    #[ORM\Id]
+    #[ORM\Column(type: 'ulid')]
     private Ulid $id;
 
-    #[ODM\Field(type: 'string')]
+    #[ORM\Column(type: 'string')]
     private string $name;
 
-    #[ODM\Field(type: 'int')]
+    #[ORM\Column(type: 'integer')]
     private int $priceInCents;
 }
 
 // ✅ CORRECT - Pure domain entity with XML mappings
+
 namespace App\Product\Domain\Entity;
 
 // NO Doctrine imports - pure PHP!
 class Product extends AggregateRoot
 {
+    private TenantId $tenantId;
     private Ulid $id;
     private string $name;
     private int $priceInCents;
@@ -175,19 +183,27 @@ class Product extends AggregateRoot
 }
 
 /*
- * Doctrine mapping in config/doctrine/Product.mongodb.xml:
+ * Doctrine mapping in config/doctrine/Product.orm.xml:
  *
- * <?xml version="1.0" encoding="UTF-8"?>
- * <doctrine-mongo-mapping xmlns="http://doctrine-project.org/schemas/odm/doctrine-mongo-mapping"
- *                          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
- *                          xsi:schemaLocation="http://doctrine-project.org/schemas/odm/doctrine-mongo-mapping
- *                          http://doctrine-project.org/schemas/odm/doctrine-mongo-mapping.xsd">
- *     <document name="App\Product\Domain\Entity\Product" collection="products">
- *         <field name="id" type="ulid" id="true" strategy="NONE"/>
- *         <field name="name" type="string"/>
- *         <field name="priceInCents" type="int"/>
- *     </document>
- * </doctrine-mongo-mapping>
+ * <?xml version="1.0" encoding="UTF-8" ?>
+ * <doctrine-mapping
+ *   xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping"
+ *   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+ *   xsi:schemaLocation="http://doctrine-project.org/schemas/orm/doctrine-mapping
+ *                       https://www.doctrine-project.org/schemas/orm/doctrine-mapping.xsd"
+ * >
+ *     <entity name="App\Product\Domain\Entity\Product" table="products">
+ *         <id name="tenantId" type="tenant_id" column="tenant_id">
+ *             <generator strategy="NONE" />
+ *         </id>
+ *         <id name="id" type="ulid" column="id">
+ *             <generator strategy="NONE" />
+ *         </id>
+ *
+ *         <field name="name" type="string" length="255" />
+ *         <field name="priceInCents" type="integer" column="price_in_cents" />
+ *     </entity>
+ * </doctrine-mapping>
  */
 
 // ============================================================================
@@ -202,6 +218,7 @@ class Product extends AggregateRoot
  */
 
 // ❌ WRONG - API Platform in Domain entity
+
 namespace App\Customer\Domain\Entity;
 
 use ApiPlatform\Metadata\ApiResource; // API concern in Domain!
@@ -223,6 +240,7 @@ class CustomerWrongApi
 // ✅ CORRECT - Configure API Platform in YAML (ACTUAL PATTERN)
 
 // Pure domain entity - NO API Platform imports
+
 namespace App\Customer\Domain\Entity;
 
 class Customer extends AggregateRoot
@@ -288,18 +306,20 @@ resources:
  */
 
 // ❌ WRONG - Infrastructure calling handler directly
+
 namespace App\Customer\Infrastructure\EventListener;
 
 use App\Customer\Application\CommandHandler\SendWelcomeEmailHandler; // Wrong!
-use Doctrine\ODM\MongoDB\Event\LifecycleEventArgs;
+use Doctrine\ORM\Event\PostPersistEventArgs;
 
 class CustomerListenerWrong
 {
     public function __construct(
         private SendWelcomeEmailHandler $handler // Direct dependency on handler
-    ) {}
+    ) {
+    }
 
-    public function postPersist(LifecycleEventArgs $args): void
+    public function postPersist(PostPersistEventArgs $args): void
     {
         $customer = $args->getObject();
         if ($customer instanceof Customer) {
@@ -312,18 +332,20 @@ class CustomerListenerWrong
 // ✅ CORRECT - Use Command Bus or Domain Events
 
 // Option 1: Use Command Bus
+
 namespace App\Customer\Infrastructure\EventListener;
 
 use App\Shared\Domain\Bus\Command\CommandBusInterface; // Use bus
-use Doctrine\ODM\MongoDB\Event\LifecycleEventArgs;
+use Doctrine\ORM\Event\PostPersistEventArgs;
 
 class CustomerListener
 {
     public function __construct(
         private CommandBusInterface $commandBus // Depend on bus, not handler
-    ) {}
+    ) {
+    }
 
-    public function postPersist(LifecycleEventArgs $args): void
+    public function postPersist(PostPersistEventArgs $args): void
     {
         $customer = $args->getObject();
         if ($customer instanceof Customer) {
@@ -336,6 +358,7 @@ class CustomerListener
 }
 
 // ✅ BETTER - Use Domain Events (RECOMMENDED PATTERN)
+
 namespace App\Customer\Domain\Entity;
 
 class Customer extends AggregateRoot
@@ -356,6 +379,7 @@ class Customer extends AggregateRoot
 }
 
 // Event subscriber in Application layer handles it
+
 namespace App\Customer\Application\EventSubscriber;
 
 use App\Shared\Domain\Bus\Event\DomainEventSubscriberInterface;
@@ -364,7 +388,8 @@ class SendWelcomeEmailOnCustomerCreated implements DomainEventSubscriberInterfac
 {
     public function __construct(
         private EmailServiceInterface $emailService
-    ) {}
+    ) {
+    }
 
     public static function subscribedTo(): array
     {
@@ -386,13 +411,15 @@ class SendWelcomeEmailOnCustomerCreated implements DomainEventSubscriberInterfac
 // ============================================================================
 
 // ❌ WRONG - Direct instantiation with 'new' in handler
+
 namespace App\Customer\Application\CommandHandler;
 
 class CreateCustomerHandlerWrong implements CommandHandlerInterface
 {
     public function __construct(
         private CustomerRepositoryInterface $repository
-    ) {}
+    ) {
+    }
 
     public function __invoke(CreateCustomerCommand $command): void
     {
@@ -409,6 +436,7 @@ class CreateCustomerHandlerWrong implements CommandHandlerInterface
 }
 
 // ✅ CORRECT - Use Factory Pattern (ACTUAL CODEBASE PATTERN)
+
 namespace App\Customer\Application\CommandHandler;
 
 use App\Customer\Domain\Factory\CustomerFactoryInterface;
@@ -418,7 +446,8 @@ class CreateCustomerHandler implements CommandHandlerInterface
     public function __construct(
         private CustomerRepositoryInterface $repository,
         private CustomerFactoryInterface $customerFactory  // ✅ Inject factory
-    ) {}
+    ) {
+    }
 
     public function __invoke(CreateCustomerCommand $command): void
     {
@@ -435,6 +464,7 @@ class CreateCustomerHandler implements CommandHandlerInterface
 }
 
 // Factory implementation
+
 namespace App\Customer\Domain\Factory;
 
 use App\Customer\Domain\Entity\Customer;
@@ -485,6 +515,7 @@ final readonly class CustomerFactory implements CustomerFactoryInterface
 // ============================================================================
 
 // ❌ WRONG - Business logic in Application layer
+
 namespace App\Customer\Application\CommandHandler;
 
 class UpdateCustomerStatusHandlerWrong implements CommandHandlerInterface
@@ -509,6 +540,7 @@ class UpdateCustomerStatusHandlerWrong implements CommandHandlerInterface
 }
 
 // ✅ CORRECT - Business logic in Domain entity
+
 namespace App\Customer\Domain\Entity;
 
 class Customer extends AggregateRoot
@@ -546,6 +578,7 @@ class Customer extends AggregateRoot
 }
 
 // Handler only orchestrates - delegates to domain
+
 namespace App\Customer\Application\CommandHandler;
 
 class UpdateCustomerStatusHandler implements CommandHandlerInterface

@@ -75,8 +75,8 @@ Verify class is in the correct directory for its type:
 |                    | DTO                | `{Entity}{Type}.php`                 | `CustomerInput.php`               |
 |                    | Processor          | `{Action}{Entity}Processor.php`      | `CreateCustomerProcessor.php`     |
 |                    | Transformer        | `{From}To{To}Transformer.php`        | `CustomerToArrayTransformer.php`  |
-| **Infrastructure** | Repository         | `{Technology}{Entity}Repository.php` | `MongoDBCustomerRepository.php`   |
-|                    | Doctrine Type      | `{ConceptName}Type.php`              | `UlidType.php`                    |
+| **Infrastructure** | Repository         | `{Technology}{Entity}Repository.php` | `OrmCustomerRepository.php`       |
+|                    | Doctrine Type      | `{ConceptName}DbalType.php`          | `UlidDbalType.php`                |
 |                    | Bus Implementation | `{Framework}{Type}Bus.php`           | `SymfonyCommandBus.php`           |
 
 **Directory Location Compliance**:

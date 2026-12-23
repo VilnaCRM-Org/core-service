@@ -15,9 +15,9 @@ tests/
     └── Customer/
         └── Infrastructure/
             └── Repository/
-                ├── MongoCustomerRepositoryCacheTest.php
-                ├── MongoCustomerRepositoryInvalidationTest.php
-                └── MongoCustomerRepositorySwrTest.php
+                ├── OrmCustomerRepositoryCacheTest.php
+                ├── OrmCustomerRepositoryInvalidationTest.php
+                └── OrmCustomerRepositorySwrTest.php
 ```
 
 ---
@@ -38,7 +38,7 @@ use App\Core\Customer\Domain\Repository\CustomerRepositoryInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Contracts\Cache\TagAwareCacheInterface;
 
-final class MongoCustomerRepositoryInvalidationTest extends KernelTestCase
+final class OrmCustomerRepositoryInvalidationTest extends KernelTestCase
 {
     private CustomerRepositoryInterface $repository;
     private TagAwareCacheInterface $cache;
@@ -167,11 +167,11 @@ namespace Tests\Integration\Customer\Infrastructure\Repository;
 
 use App\Core\Customer\Domain\Entity\Customer;
 use App\Core\Customer\Infrastructure\Cache\CustomerCacheWarmer;
-use App\Core\Customer\Infrastructure\Repository\MongoCustomerRepository;
+use App\Core\Customer\Infrastructure\Repository\OrmCustomerRepository;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Contracts\Cache\TagAwareCacheInterface;
 
-final class MongoCustomerRepositoryCacheTest extends KernelTestCase
+final class OrmCustomerRepositoryCacheTest extends KernelTestCase
 {
     private CustomerRepository $repository;
     private CustomerCacheWarmer $cacheWarmer;
@@ -275,8 +275,10 @@ declare(strict_types=1);
 namespace Tests\Integration\Customer\Infrastructure\Repository;
 
 use App\Core\Customer\Domain\Entity\Customer;
-use App\Core\Customer\Infrastructure\Repository\MongoCustomerRepository;
+use App\Core\Customer\Infrastructure\Repository\OrmCustomerRepository;
+use App\Shared\Infrastructure\DoctrineType\UlidDbalType;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Uid\Ulid;
 use Symfony\Contracts\Cache\TagAwareCacheInterface;
 
 final class CustomerRepositoryTtlTest extends KernelTestCase
@@ -361,35 +363,34 @@ final class CustomerRepositoryTtlTest extends KernelTestCase
     }
 
     /**
-     * Update customer directly in MongoDB (bypass cache invalidation)
+     * Update the row with plain SQL, so the ORM listener does not invalidate the cache
      */
     private function updateCustomerNameDirectly(string $customerId, string $newName): void
     {
-        $dm = self::getContainer()->get('doctrine_mongodb.odm.document_manager');
+        self::getContainer()->get('doctrine.dbal.default_connection')->update(
+            'customers',
+            ['initials' => $newName],
+            ['id' => $customerId],
+            ['id' => UlidDbalType::NAME]
+        );
 
-        $customer = $dm->find(Customer::class, $customerId);
-        $customer->updateName($newName);
-
-        $dm->flush();
-
-        // Note: We intentionally do NOT call repository->save() to skip cache invalidation
+        // Note: We intentionally do NOT use the entity manager: a flush invalidates the cache
     }
 
     /**
-     * Create customer directly (bypass repository to skip cache invalidation)
+     * Copy a customer with plain SQL, so the ORM listener does not invalidate the cache
      */
     private function createCustomerDirectly(string $name, string $email): void
     {
-        $dm = self::getContainer()->get('doctrine_mongodb.odm.document_manager');
-
-        $customer = Customer::create(
-            id: bin2hex(random_bytes(16)),
-            name: $name,
-            email: $email
+        self::getContainer()->get('doctrine.dbal.default_connection')->executeStatement(
+            'INSERT INTO customers (tenant_id, id, initials, email, phone, lead_source,
+                confirmed, status_id, type_id, created_at, updated_at)
+            SELECT tenant_id, CAST(:id AS uuid), :name, :email, phone, lead_source,
+                confirmed, status_id, type_id, now(), now()
+            FROM customers LIMIT 1',
+            ['id' => (string) new Ulid(), 'name' => $name, 'email' => $email],
+            ['id' => UlidDbalType::NAME]
         );
-
-        $dm->persist($customer);
-        $dm->flush();
     }
 }
 ```
@@ -408,8 +409,10 @@ declare(strict_types=1);
 namespace Tests\Integration\Customer\Infrastructure\Repository;
 
 use App\Core\Customer\Domain\Entity\Customer;
-use App\Core\Customer\Infrastructure\Repository\MongoCustomerRepository;
+use App\Core\Customer\Infrastructure\Repository\OrmCustomerRepository;
+use App\Shared\Infrastructure\DoctrineType\UlidDbalType;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Uid\Ulid;
 use Symfony\Contracts\Cache\TagAwareCacheInterface;
 
 final class CustomerRepositoryTagInvalidationTest extends KernelTestCase
@@ -525,26 +528,25 @@ final class CustomerRepositoryTagInvalidationTest extends KernelTestCase
 
     private function updateCustomerNameDirectly(string $customerId, string $newName): void
     {
-        $dm = self::getContainer()->get('doctrine_mongodb.odm.document_manager');
-
-        $customer = $dm->find(Customer::class, $customerId);
-        $customer->updateName($newName);
-
-        $dm->flush();
+        self::getContainer()->get('doctrine.dbal.default_connection')->update(
+            'customers',
+            ['initials' => $newName],
+            ['id' => $customerId],
+            ['id' => UlidDbalType::NAME]
+        );
     }
 
     private function createCustomerDirectly(string $name, string $email): void
     {
-        $dm = self::getContainer()->get('doctrine_mongodb.odm.document_manager');
-
-        $customer = Customer::create(
-            id: bin2hex(random_bytes(16)),
-            name: $name,
-            email: $email
+        self::getContainer()->get('doctrine.dbal.default_connection')->executeStatement(
+            'INSERT INTO customers (tenant_id, id, initials, email, phone, lead_source,
+                confirmed, status_id, type_id, created_at, updated_at)
+            SELECT tenant_id, CAST(:id AS uuid), :name, :email, phone, lead_source,
+                confirmed, status_id, type_id, now(), now()
+            FROM customers LIMIT 1',
+            ['id' => (string) new Ulid(), 'name' => $name, 'email' => $email],
+            ['id' => UlidDbalType::NAME]
         );
-
-        $dm->persist($customer);
-        $dm->flush();
     }
 }
 ```
@@ -563,11 +565,11 @@ declare(strict_types=1);
 namespace Tests\Integration\Customer\Infrastructure\Repository;
 
 use App\Core\Customer\Domain\Entity\Customer;
-use App\Core\Customer\Infrastructure\Repository\MongoCustomerRepository;
+use App\Core\Customer\Infrastructure\Repository\OrmCustomerRepository;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Contracts\Cache\TagAwareCacheInterface;
 
-final class MongoCustomerRepositorySwrTest extends KernelTestCase
+final class OrmCustomerRepositorySwrTest extends KernelTestCase
 {
     private CustomerRepository $repository;
     private TagAwareCacheInterface $cache;

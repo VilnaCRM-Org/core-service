@@ -136,10 +136,10 @@ Preferred Codex trigger for this skill:
 
 ### 💾 Database & Documentation Skills
 
-| Skill                   | File                           | When to Use                                      |
-| ----------------------- | ------------------------------ | ------------------------------------------------ |
-| **Database Migrations** | `database-migrations/SKILL.md` | Create/modify MongoDB entities with Doctrine ODM |
-| **Documentation Sync**  | `documentation-sync/SKILL.md`  | Keep docs synchronized with code changes         |
+| Skill                   | File                           | When to Use                                       |
+| ----------------------- | ------------------------------ | ------------------------------------------------- |
+| **Database Migrations** | `database-migrations/SKILL.md` | Create/modify PostgreSQL tables with Doctrine ORM |
+| **Documentation Sync**  | `documentation-sync/SKILL.md`  | Keep docs synchronized with code changes          |
 
 ### 🚀 API & Performance Skills
 

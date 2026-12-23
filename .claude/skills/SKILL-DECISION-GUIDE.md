@@ -161,7 +161,7 @@ This skill guides updating workspace.dsl for Structurizr C4 diagrams.
 
 **Use**: [database-migrations](database-migrations/SKILL.md)
 
-This skill guides entity modification with Doctrine ODM.
+This skill guides entity modification with Doctrine ORM and an expand-only PostgreSQL migration.
 
 **ALSO**: Check [implementing-ddd-architecture](implementing-ddd-architecture/SKILL.md) for proper DDD patterns.
 

@@ -57,6 +57,8 @@ The `make ci` command runs these checks in sequence:
 10. End-to-end tests (Behat)
 11. Mutation testing (Infection)
 
+It also runs `make shard-rules` (tenant and shard-ready rules) and `make forbid-legacy-stack` (no MongoDB code or packages).
+
 ### 3. Handle Failures
 
 **If CI fails** (output shows "❌ CI checks failed:"):

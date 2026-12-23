@@ -103,7 +103,7 @@ This skill provides comprehensive guidance for managing database migrations...
 
 ## Overview
 
-Doctrine ODM for MongoDB is used in this project...
+Doctrine ORM on PostgreSQL is used in this project...
 
 ## When to Use
 
@@ -127,7 +127,7 @@ You should activate this skill when you need to...
 ## Context (Input)
 
 - Entity needs database persistence
-- MongoDB schema requires updates
+- PostgreSQL schema requires updates
 
 ## Task (Function)
 
