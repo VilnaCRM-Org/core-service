@@ -139,7 +139,7 @@ App\Core\Context\Domain\Entity\Entity:
   paginationMaximumItemsPerPage: 100
 ```
 
-**Usage**: `GET /api/entities?page=2&itemsPerPage=50`
+**Usage**: `GET /api/entities?page=2&itemsPerPage=30`
 
 ### Partial Pagination
 

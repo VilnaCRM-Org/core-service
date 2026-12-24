@@ -144,8 +144,8 @@ load 'bats-assert/load'
   run cat tests/Load/utils/utils.js
   assert_success
   assert_output --partial "Accept: 'application/ld+json'"
-  assert_output --partial 'customer_types?itemsPerPage=100'
-  assert_output --partial 'customer_statuses?itemsPerPage=100'
+  assert_output --partial 'customer_types?itemsPerPage=30'
+  assert_output --partial 'customer_statuses?itemsPerPage=30'
   assert_output --partial "config.apiScheme || 'http'"
 }
 
