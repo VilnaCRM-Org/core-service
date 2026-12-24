@@ -33,6 +33,9 @@ jobs:
 
       - name: Run Schemathesis Validation
         if: ${{ !startsWith(github.actor, 'dependabot') }}
+        env:
+          # With 5 inputs, an operation can miss every valid id by chance, which is a warning.
+          SCHEMATHESIS_MAX_EXAMPLES: 10
         run: make schemathesis-validate
 
       - name: Upload Schemathesis Report

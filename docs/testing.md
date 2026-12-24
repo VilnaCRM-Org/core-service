@@ -132,10 +132,10 @@ Use the following commands for local validation:
 
 ```bash
 make start
-make schemathesis-validate
+make schemathesis-validate SCHEMATHESIS_MAX_EXAMPLES=10
 ```
 
-In GitHub Actions, the dedicated Schemathesis workflow follows the same Docker-first path by starting the application with `make start` before invoking the validation target.
+In GitHub Actions, the dedicated Schemathesis workflow follows the same Docker-first path by starting the application with `make start` before invoking the validation target. It also uses 10 generated inputs per operation: with the default of 5, an operation can miss every existing id by chance, and Schemathesis then reports a warning that fails the run.
 
 ## Mutation Testing
 
