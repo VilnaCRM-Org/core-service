@@ -3,6 +3,9 @@ name: code quality
 on:
   pull_request:
 
+permissions:
+  contents: read
+
 concurrency:
   group: phpinsights-${{ github.ref }}
   cancel-in-progress: true
@@ -22,28 +25,14 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: shivammathur/setup-php@7c071dfe9dc99bdf297fa79cb49ea005b9fcadbc
-        if: ${{ !startsWith(github.actor, 'dependabot') }}
-        with:
-          php-version: ${{ vars.PHP_VERSION }}
-
       - name: Start application services
         if: ${{ !startsWith(github.actor, 'dependabot') }}
         run: make start
 
-      - name: Cache Composer packages
-        if: ${{ !startsWith(github.actor, 'dependabot') }}
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
-        with:
-          path: vendor
-          key: ${{ runner.os }}-php-${{ hashFiles('**/composer.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-php-
-
-      - name: Install Dependencies
-        if: ${{ !startsWith(github.actor, 'dependabot') }}
-        run: composer install -q --no-ansi --no-interaction --no-scripts --no-progress --prefer-dist
-
       - name: Run PHP Insights checks
         if: ${{ !startsWith(github.actor, 'dependabot') }}
-        run: CI=1 make phpinsights
+        run: make phpinsights
+
+      - name: Stop application
+        if: ${{ !startsWith(github.actor, 'dependabot') && always() }}
+        run: make down

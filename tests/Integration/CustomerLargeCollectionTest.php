@@ -117,6 +117,7 @@ final class CustomerLargeCollectionTest extends BaseApiCase
     {
         yield 'initials' => ['initials=Initials 5', 'idx_customers_initials'];
         yield 'email' => ['email=customer5@example.com', 'uniq_customers_email'];
+        yield 'order by email' => ['order[email]=asc', 'uniq_customers_email'];
         yield 'phone' => ['phone=phone 5', 'idx_customers_phone'];
         yield 'lead source' => ['leadSource=source 5', 'idx_customers_lead_source'];
         yield 'type' => ['type.value=type 15', 'idx_customers_type'];

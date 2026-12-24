@@ -54,7 +54,7 @@ load 'bats-assert/load'
   assert_output --partial 'run: make down'
   refute_output --partial 'setup-php'
   refute_output --partial 'composer install'
-  assert_output --partial 'uses: kamilkisiela/graphql-inspector@91cefc9d934ccac1b4be9f26f44b6f533c300247'
+  assert_output --partial 'uses: graphql-hive/graphql-inspector@444b152cfd8fe4484e4543907fa02d6cf97f6319'
   assert_output --partial "schema: '\${{ github.base_ref }}:.github/graphql-spec/spec'"
   refute_output --partial 'temporary fallback'
   refute_output --partial 'npx -y @graphql-inspector/cli'

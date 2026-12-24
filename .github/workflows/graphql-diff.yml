@@ -31,11 +31,6 @@ jobs:
           app-id: ${{ secrets.VILNACRM_APP_ID }}
           private-key: ${{ secrets.VILNACRM_APP_PRIVATE_KEY }}
 
-      - uses: shivammathur/setup-php@7c071dfe9dc99bdf297fa79cb49ea005b9fcadbc
-        if: ${{ !startsWith(github.actor, 'dependabot') }}
-        with:
-          php-version: ${{ vars.PHP_VERSION }}
-
       - name: Checkout Repository
         if: ${{ !startsWith(github.actor, 'dependabot') }}
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
@@ -43,10 +38,6 @@ jobs:
           token: ${{ !startsWith(github.actor, 'dependabot') && steps.generate_token.outputs.token || github.token }}
           ref: ${{ github.event.pull_request.head.ref }}
           fetch-depth: 0
-
-      - name: Install Dependencies
-        if: ${{ !startsWith(github.actor, 'dependabot') }}
-        run: composer install -q --no-ansi --no-interaction --no-scripts --no-progress --prefer-dist
 
       - name: Start application
         if: ${{ !startsWith(github.actor, 'dependabot') }}
@@ -60,6 +51,10 @@ jobs:
         if: ${{ !startsWith(github.actor, 'dependabot') }}
         run: docker cp core-service-php-1:/srv/app/.github/graphql-spec/spec .github/graphql-spec/spec
 
+      - name: Stop application
+        if: ${{ !startsWith(github.actor, 'dependabot') && always() }}
+        run: make down
+
       - name: Commit changes
         if: ${{ !startsWith(github.actor, 'dependabot') }}
         uses: EndBug/add-and-commit@a94899bca583c204427a224a7af87c02f9b325d5
@@ -69,7 +64,7 @@ jobs:
 
       - name: GraphQL Inspector
         if: ${{ !startsWith(github.actor, 'dependabot') }}
-        uses: kamilkisiela/graphql-inspector@91cefc9d934ccac1b4be9f26f44b6f533c300247
+        uses: graphql-hive/graphql-inspector@444b152cfd8fe4484e4543907fa02d6cf97f6319
         with:
           schema: '${{ github.base_ref }}:.github/graphql-spec/spec'
         env:
