@@ -27,7 +27,7 @@ RUN <<-EOF
 		intl \
 		opcache \
 		pdo_pgsql \
-		redis \
+		redis-6.4.0 \
 		xsl \
 		zip
 	rm -rf /var/lib/apt/lists/*
