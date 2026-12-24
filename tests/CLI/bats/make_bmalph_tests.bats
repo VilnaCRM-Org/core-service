@@ -126,8 +126,9 @@ teardown() {
     if [ -s "$patch_file" ]; then
       git -C "$tmpdir" apply --whitespace=nowarn "$patch_file"
     fi
-    git -C "$tmpdir" config user.name "BMALPH Validation"
-    git -C "$tmpdir" config user.email "bmalph-validation@example.com"
+    # Not "git config": a worktree shares the configuration of the real checkout.
+    export GIT_AUTHOR_NAME="BMALPH Validation" GIT_AUTHOR_EMAIL="bmalph-validation@example.com"
+    export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
     if [ -n "$(git -C "$tmpdir" status --short --untracked-files=all)" ]; then
       git -C "$tmpdir" add -A
       git -C "$tmpdir" commit -m "Temporary validation snapshot" >/dev/null

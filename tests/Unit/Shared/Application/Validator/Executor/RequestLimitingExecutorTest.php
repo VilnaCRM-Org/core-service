@@ -6,7 +6,7 @@ namespace App\Tests\Unit\Shared\Application\Validator\Executor;
 
 use ApiPlatform\GraphQl\ExecutorInterface;
 use App\Shared\Application\Validator\Executor\RequestLimitingExecutor;
-use App\Shared\Application\Validator\MutationFieldLimitRule;
+use App\Shared\Application\Validator\OperationFieldLimitRule;
 use App\Shared\Application\Validator\PaginationLastLimitRule;
 use App\Tests\Unit\UnitTestCase;
 use GraphQL\Executor\ExecutionResult;
@@ -32,12 +32,13 @@ final class RequestLimitingExecutorTest extends UnitTestCase
             $resolver,
             [
                 ...DocumentValidator::allRules(),
-                new MutationFieldLimitRule(5),
+                new OperationFieldLimitRule('mutation', 'mutations', 5),
+                new OperationFieldLimitRule('query', 'queries', 10),
                 new PaginationLastLimitRule(30, ['v' => 1]),
             ]
         )->willReturn($result);
 
-        self::assertSame($result, (new RequestLimitingExecutor($inner, 5, 30))->executeQuery(
+        self::assertSame($result, (new RequestLimitingExecutor($inner, 5, 10, 30))->executeQuery(
             $schema,
             '{ a }',
             'root',
@@ -60,10 +61,15 @@ final class RequestLimitingExecutorTest extends UnitTestCase
             null,
             null,
             null,
-            [$rule, new MutationFieldLimitRule(5), new PaginationLastLimitRule(30, [])]
+            [
+                $rule,
+                new OperationFieldLimitRule('mutation', 'mutations', 5),
+                new OperationFieldLimitRule('query', 'queries', 10),
+                new PaginationLastLimitRule(30, []),
+            ]
         )->willReturn(new ExecutionResult());
 
-        (new RequestLimitingExecutor($inner, 5, 30))->executeQuery(
+        (new RequestLimitingExecutor($inner, 5, 10, 30))->executeQuery(
             new Schema([]),
             '{ a }',
             validationRules: [$rule]

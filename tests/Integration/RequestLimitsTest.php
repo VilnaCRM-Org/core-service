@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 /**
- * Regression tests of the security issues #335 (page size) and #344 (mutations per request).
+ * Regression tests of the security issues #335 (page size), #344 (mutations per request)
+ * and #343 (queries per request).
  */
 final class RequestLimitsTest extends BaseGraphQLCase
 {
@@ -59,6 +60,27 @@ final class RequestLimitsTest extends BaseGraphQLCase
 
         $this->assertGraphQLSuccess($response);
         self::assertSame(5, $this->countTypes());
+    }
+
+    public function testARequestWithTooManyQueriesIsRefused(): void
+    {
+        $client = $this->createSameKernelClient();
+
+        $refused = $this->graphqlRequestWithClient($client, $this->countCustomers(11));
+        $accepted = $this->graphqlRequestWithClient($client, $this->countCustomers(10));
+
+        $this->assertGraphQLError($refused, 'A request can run at most 10 queries but has 11.');
+        $this->assertGraphQLSuccess($accepted);
+    }
+
+    private function countCustomers(int $count): string
+    {
+        $fields = '';
+        for ($i = 0; $i < $count; ++$i) {
+            $fields .= sprintf(' q%d: customers { totalCount }', $i);
+        }
+
+        return '{' . $fields . ' }';
     }
 
     private function createTypes(int $count): string

@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Shared\Application\Validator;
 
-use App\Shared\Application\Validator\MutationFieldLimitRule;
+use App\Shared\Application\Validator\OperationFieldLimitRule;
 use App\Tests\Unit\UnitTestCase;
 use GraphQL\Error\Error;
 use GraphQL\Language\Parser;
 use GraphQL\Utils\BuildSchema;
 use GraphQL\Validator\DocumentValidator;
 
-final class MutationFieldLimitRuleTest extends UnitTestCase
+final class OperationFieldLimitRuleTest extends UnitTestCase
 {
     public function testCountsTheMutationsThatWouldRun(): void
     {
@@ -23,7 +23,7 @@ final class MutationFieldLimitRuleTest extends UnitTestCase
             $errors = DocumentValidator::validate(
                 $schema,
                 Parser::parse($document),
-                [new MutationFieldLimitRule(2)]
+                [new OperationFieldLimitRule('mutation', 'mutations', 2)]
             );
 
             self::assertSame($expected, array_map(
@@ -38,10 +38,27 @@ final class MutationFieldLimitRuleTest extends UnitTestCase
         $errors = DocumentValidator::validate(
             BuildSchema::build('type Query { a: Int } type Mutation { a: Int }'),
             Parser::parse("query Q { a }\nmutation M { x: a y: a z: a }"),
-            [new MutationFieldLimitRule(2)]
+            [new OperationFieldLimitRule('mutation', 'mutations', 2)]
         );
 
         self::assertSame(2, $errors[0]->getLocations()[0]->line);
+    }
+
+    public function testCountsQueriesBesideMutations(): void
+    {
+        $messages = array_map(
+            static fn (Error $error): string => $error->getMessage(),
+            DocumentValidator::validate(
+                BuildSchema::build('type Query { a: Int } type Mutation { a: Int }'),
+                Parser::parse('query Q { x: a y: a } mutation M { x: a y: a }'),
+                [
+                    new OperationFieldLimitRule('query', 'queries', 1),
+                    new OperationFieldLimitRule('mutation', 'mutations', 2),
+                ]
+            )
+        );
+
+        self::assertSame(['A request can run at most 1 queries but has 2.'], $messages);
     }
 
     /**

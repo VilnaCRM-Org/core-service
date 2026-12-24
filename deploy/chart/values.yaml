@@ -101,7 +101,7 @@ vilna-service:
     CACHE_REFRESH_TRANSPORT_DSN: sync://
     FAILED_CACHE_REFRESH_TRANSPORT_DSN: sync://
     MESSENGER_RETRY_DELAY_MS: '60000'
-    # Every row belongs to the default tenant until the gateway proves a tenant (docs/security.md).
+    # Every row belongs to the default tenant until the gateway proves a tenant (docs/shard-ready-rules.md).
     CORE_TENANCY_MODE: single
     CORE_DEFAULT_TENANT_ID: 01JKX8XGHV0000000000000000
     CUSTOMER_CACHE_DETAIL_TTL: '600'

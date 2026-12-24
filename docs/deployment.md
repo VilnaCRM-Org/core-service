@@ -34,10 +34,10 @@ Required production values include:
 - `DEAD_DOMAIN_EVENTS_TRANSPORT_DSN`
 - `CACHE_REFRESH_TRANSPORT_DSN`
 - `FAILED_CACHE_REFRESH_TRANSPORT_DSN`
-- `AWS_SQS_REGION`
-- `AWS_SQS_KEY`
-- `AWS_SQS_SECRET`
-- `EMAIL_QUEUE_NAME`
+- `MESSENGER_RETRY_DELAY_MS`
+- `CUSTOMER_CACHE_DETAIL_TTL`, `CUSTOMER_CACHE_LOOKUP_TTL`, `CUSTOMER_CACHE_COLLECTION_TTL`, `CUSTOMER_CACHE_REFERENCE_TTL` and `CUSTOMER_CACHE_NEGATIVE_LOOKUP_TTL`
+
+The service has no default for any of them: a missing one fails the first request that needs it. The chart sets all of them (`deploy/chart/values.yaml`). The `AWS_SQS_*` and `*_QUEUE_NAME` variables are only parts of the `sqs://` addresses in `.env`; a transport without SQS does not need them.
 
 The production image holds none of these values. It runs as an unprivileged user with a read-only file system and writes only to `/tmp`. `make image-check IMAGE=<reference>` proves both.
 

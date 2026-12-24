@@ -18,6 +18,17 @@ What the k3s platform of `VilnaCRM-Org/bootstrap-infrastructure` accepts, how `d
 | S15.8 Exposure in steps           | Not started. It needs a deployed service and closed blockers                                                                                                                                                                                                              |
 | S15.9 Gate and runbooks           | Gate, alerts and [runbooks](operational.md#runbooks) are done and tested without a cluster. Missing: a dashboard, which the platform cannot load, and `deployed-verify.yml` with the status `deploy/verify` (S37.3), which does not exist in bootstrap-infrastructure yet |
 
+## Stories of epics E32 and E34
+
+| Story                                        | State                                                                                                                                                                                                                                     |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| S32.1 to S32.4 PostgreSQL instead of MongoDB | Done. The `value` of types and statuses is not unique, because the API accepts duplicates today                                                                                                                                           |
+| S32.5, S32.6 Import of live data             | Not needed, see S15.7 and the [decisions of the owner](security-blockers.md#decisions-of-the-owner)                                                                                                                                       |
+| S34.1 Shard-ready rules                      | Done, `make shard-rules`                                                                                                                                                                                                                  |
+| S34.2 Tenant context and filter              | Done with one default tenant. Open: which header of the gateway names the tenant (OQ-1). Until then `CORE_TENANCY_MODE=multi` answers `401`                                                                                               |
+| S34.3 Citus guard                            | Done on PostgreSQL 18, because Citus does not support 19 yet                                                                                                                                                                              |
+| S34.4 Scale-out path                         | The [document](performance.md#scale-out-path) is done. Open: task T34.4.2, the trigger metrics as informational alerts. They are metrics of the database cluster, which the platform does not have yet, so nothing could test the queries |
+
 ## What the platform accepts and what the chart does
 
 | Subject             | Platform                                                                            | Chart                                                                                                             |
@@ -51,15 +62,15 @@ Nothing of this section exists today.
 | Sealed Secrets  | `core-service-test` and `core-service` in `additionalNamespaces` of the add-on, and their Role and RoleBinding           |
 | Offline checker | `SealedSecret` as an admitted kind (`AD005`)                                                                             |
 | Observability   | The namespace in `watch`, `watchNamespaces`, `targets` and `platform/rbac/observability.yaml`, and a receiver for alerts |
-| Releases        | `release-pr.yml`, `promote.yml` and the release baselines know only `website`                                            |
+| Releases        | `release-pr.yml`, `promote.yml` and the release baselines do not know `core-service`                                     |
 | Routes          | The gateway must read `deploy/routes/core-service.json`, after blockers 330 and 332 are closed                           |
 
 ### Data services
 
-| Item       | Value                                                                                                                                                                                                                                                    |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| PostgreSQL | An empty database and a login for this service on PostgreSQL 19, reachable through the pooler (transaction mode, `max_prepared_statements` above 0) and, for the migration Job, on the primary. The login owns the schema, because it creates the tables |
-| Valkey     | An add-on that does not exist yet, with an ACL user limited to the keys `cs:*`, reached over TLS in production                                                                                                                                           |
+| Item       | Value                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PostgreSQL | An empty database on PostgreSQL 19 and two logins. **`core-db-migrate`** owns the schema and connects to the primary; only the migration Job uses it. **`core-service`** may only `SELECT`, `INSERT`, `UPDATE` and `DELETE`, also on tables that a later migration creates (`ALTER DEFAULT PRIVILEGES`). It connects through the pooler (transaction mode, `max_prepared_statements` above 0) and has a `statement_timeout`, for example 5 s. A break-in into the service can then not change the schema |
+| Valkey     | An add-on that does not exist yet, with an ACL user limited to the keys `cs:*`, reached over TLS in production                                                                                                                                                                                                                                                                                                                                                                                           |
 
 ### Credentials
 
@@ -68,7 +79,7 @@ Nothing of this section exists today.
 | `core-service`    | `APP_SECRET`, `DATABASE_URL`, `REDIS_URL` | The service       | `sealedSecret.encryptedData`, one entry per key |
 | `core-db-migrate` | `DATABASE_URL`                            | The migration Job | `migration.encryptedDatabaseUrl`                |
 
-Both URLs of the database end in `?serverVersion=19&charset=utf8`. The one of the service names the pooler, the one of the migration Job names the primary (the `-rw` service of CloudNativePG).
+Both URLs of the database end in `?serverVersion=19&charset=utf8`. The one of the service has the login `core-service` and names the pooler, the one of the migration Job has the login `core-db-migrate` and names the primary (the `-rw` service of CloudNativePG).
 
 The owner seals each value for one cluster, one namespace and one Secret name, and puts only the sealed text into `values-test.yaml` or `values-prod.yaml`. For `core-db-migrate`, change `--name`:
 

@@ -94,9 +94,11 @@ A type or status that customers still use cannot be deleted; the API answers `40
 - `updateCustomerStatus(input: UpdateCustomerStatusInput!)` - Update an existing customer status
 - `deleteCustomerStatus(input: DeleteCustomerStatusInput!)` - Delete a customer status
 
+One request may hold at most 5 mutations or 10 queries, aliases included. The service refuses a request with more.
+
 ## Pagination
 
-- `itemsPerPage` (REST) and `first` (GraphQL) set the page size. The default and the maximum are both 30; a larger value returns 30 items.
+- `itemsPerPage` (REST) and `first` (GraphQL) set the page size. The default and the maximum are both 30; a larger value returns 30 items. A GraphQL `last` above 30 is refused.
 - `page` selects a page by number.
 - `ulid[lt]`, `ulid[lte]`, `ulid[gt]`, `ulid[gte]` and `ulid[between]` page by id. This stays fast on large collections and skips no customer when new ones are added. Take the `ulid` of the last item as the next cursor:
 

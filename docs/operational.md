@@ -80,7 +80,7 @@ kubectl -n core-service logs -l app.kubernetes.io/name=core-service --tail=100 -
 
 ### Promote
 
-The workflow `promote.yml` of bootstrap-infrastructure promotes a release and watches it; its rules are in `docs/service-release.md` there. It knows only the website today ([platform.md](platform.md#tenant)).
+The workflow `promote.yml` of bootstrap-infrastructure promotes a release and watches it; its rules are in `docs/service-release.md` there. It does not know core-service yet ([platform.md](platform.md#tenant)).
 
 1. Run `make security-blockers-guard` and `make chart-readiness CHART_ENV=prod`. Both must pass. The promotion does not run them by itself: keep a `hold-prod` issue open until they do.
 2. Check that the gate in test is green for the same digest.
@@ -141,7 +141,7 @@ More than 1 percent of the requests end in a 5xx.
 
 1. Find the error in the logs. Lines of a request that came with a `traceparent` header share its `trace_id`. The access log and requests without that header have none.
 2. After a new release: do a [rollback](#rollback).
-3. `/api/health` answers 500: the database is not reachable. Check the pooler and the cluster in the namespace of the databases. The pods are not restarted by this, and recover without help.
+3. `/api/health` answers 500: the database is not reachable. Check the pooler and the cluster in the namespace of the databases. The pods are not restarted by this, and recover without help: a connection attempt fails after 3 seconds, and a worker drops a dead connection after one failed request.
 
 ### CoreServiceLatencyHigh
 

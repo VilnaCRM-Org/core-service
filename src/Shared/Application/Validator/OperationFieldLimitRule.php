@@ -15,16 +15,23 @@ use GraphQL\Validator\QueryValidationContext;
 use GraphQL\Validator\Rules\ValidationRule;
 
 /**
- * Limits how many mutations one GraphQL operation runs.
+ * Limits how many top-level fields one GraphQL operation runs.
  *
- * The depth and complexity limits do not see the number of aliased top-level fields, so a single
- * request could write hundreds of rows (#344). The server runs one mutation per distinct
- * response name, also when it comes from a fragment, so that is what is counted.
+ * The depth and complexity limits hardly see the number of aliased top-level fields, so a single
+ * request could write hundreds of rows (#344) or count all customers hundreds of times (#343).
+ * The server runs one field per distinct response name, also when it comes from a fragment, so
+ * that is what is counted.
  */
-final class MutationFieldLimitRule extends ValidationRule
+final class OperationFieldLimitRule extends ValidationRule
 {
-    public function __construct(private readonly int $maxFields)
-    {
+    /**
+     * @param 'mutation'|'query' $operation
+     */
+    public function __construct(
+        private readonly string $operation,
+        private readonly string $plural,
+        private readonly int $maxFields
+    ) {
     }
 
     /**
@@ -36,7 +43,7 @@ final class MutationFieldLimitRule extends ValidationRule
             NodeKind::OPERATION_DEFINITION => function (
                 OperationDefinitionNode $operation
             ) use ($context): void {
-                if ($operation->operation !== 'mutation') {
+                if ($operation->operation !== $this->operation) {
                     return;
                 }
 
@@ -46,8 +53,9 @@ final class MutationFieldLimitRule extends ValidationRule
                 $count = count(array_unique($names));
                 if ($count > $this->maxFields) {
                     $context->reportError(new Error(sprintf(
-                        'A request can run at most %d mutations but has %d.',
+                        'A request can run at most %d %s but has %d.',
                         $this->maxFields,
+                        $this->plural,
                         $count
                     ), [$operation]));
                 }

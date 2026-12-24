@@ -1,6 +1,9 @@
 doctrine:
   dbal:
     url: '%env(DATABASE_URL)%'
+    options:
+      # Seconds to connect. The default of 30 would let a silent database hold every PHP thread.
+      !php/const PDO::ATTR_TIMEOUT: 3
     # The idempotency table is owned by its own store, not by an entity.
     schema_filter: '~^(?!processed_messages$)~'
     types:

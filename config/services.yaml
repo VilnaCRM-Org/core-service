@@ -13,6 +13,8 @@ parameters:
   env(LOG_LEVEL): 'warning'
   # One GraphQL request runs at most this many mutations, aliases and fragments included (#344).
   app.graphql.max_mutation_fields: 5
+  # The same for queries: each collection counts all its rows (#343).
+  app.graphql.max_query_fields: 10
   # The largest page a client can ask for, in REST and in GraphQL (#335).
   app.max_page_items: 30
   app.tenancy.mode: '%env(CORE_TENANCY_MODE)%'
@@ -151,6 +153,7 @@ services:
     arguments:
       $inner: '@.inner'
       $maxMutationFields: '%app.graphql.max_mutation_fields%'
+      $maxQueryFields: '%app.graphql.max_query_fields%'
       $maxPageItems: '%app.max_page_items%'
 
   App\Shared\Infrastructure\RetryStrategy\InfiniteRetryStrategy:

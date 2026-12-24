@@ -26,6 +26,11 @@ The Core Service utilizes environment variables for configuration to ensure that
 - `AWS_SQS_KEY`: The AWS access key.
 - `AWS_SQS_SECRET`: The AWS secret key.
 - `MESSENGER_RETRY_DELAY_MS`: The default retry delay, in milliseconds, used by Messenger retry-aware scripts and local configuration.
+- `CUSTOMER_CACHE_DETAIL_TTL`: The lifetime of one cached customer, in seconds (`600` in `.env`).
+- `CUSTOMER_CACHE_LOOKUP_TTL`: The lifetime of a cached lookup by e-mail, in seconds (`300`).
+- `CUSTOMER_CACHE_COLLECTION_TTL`: The lifetime of a cached collection, in seconds (`300`).
+- `CUSTOMER_CACHE_REFERENCE_TTL`: The lifetime of cached types and statuses, in seconds (`1800`).
+- `CUSTOMER_CACHE_NEGATIVE_LOOKUP_TTL`: The lifetime of a cached "no such customer", in seconds (`60`).
 - `DOMAIN_EVENTS_QUEUE_NAME`: The SQS queue name for asynchronous domain events.
 - `FAILED_DOMAIN_EVENTS_QUEUE_NAME`: The SQS queue name for failed domain-event messages.
 - `CACHE_REFRESH_QUEUE_NAME`: The SQS queue name for asynchronous cache refresh work.

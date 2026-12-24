@@ -15,7 +15,6 @@
     "ext-simplexml": "*",
     "ext-xml": "*",
     "api-platform/core": "4.3.*",
-    "aws/aws-sdk-php": "^3.317.1",
     "cfpinto/graphql": "^2.0",
     "doctrine/dbal": "^4.4",
     "doctrine/doctrine-bundle": "^3.0",
