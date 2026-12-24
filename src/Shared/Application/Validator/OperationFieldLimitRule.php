@@ -20,7 +20,8 @@ use GraphQL\Validator\Rules\ValidationRule;
  * The depth and complexity limits hardly see the number of aliased top-level fields, so a single
  * request could write hundreds of rows (#344) or count all customers hundreds of times (#343).
  * The server runs one field per distinct response name, also when it comes from a fragment, so
- * that is what is counted.
+ * that is what is counted. Each walk through a fragment spends the work budget of the validation,
+ * so a document with many operations and fragments cannot keep a worker busy.
  */
 final class OperationFieldLimitRule extends ValidationRule
 {
@@ -57,7 +58,7 @@ final class OperationFieldLimitRule extends ValidationRule
         $names = [];
         $fragments = [];
         $this->collect($operation->selectionSet, $context, $names, $fragments);
-        $count = count(array_unique($names));
+        $count = count($names);
         if ($count > $this->maxFields) {
             $context->reportError(new Error(sprintf(
                 'A request can run at most %d %s but has %d.',
@@ -69,8 +70,8 @@ final class OperationFieldLimitRule extends ValidationRule
     }
 
     /**
-     * @param list<string> $names
-     * @param list<string> $fragments
+     * @param array<string, true> $names
+     * @param array<string, true> $fragments
      */
     private function collect(
         SelectionSetNode $selectionSet,
@@ -80,7 +81,7 @@ final class OperationFieldLimitRule extends ValidationRule
     ): void {
         foreach ($selectionSet->selections as $selection) {
             if ($selection instanceof FieldNode) {
-                $names[] = ($selection->alias ?? $selection->name)->value;
+                $names[($selection->alias ?? $selection->name)->value] = true;
             }
 
             if ($selection instanceof InlineFragmentNode) {
@@ -94,8 +95,8 @@ final class OperationFieldLimitRule extends ValidationRule
     }
 
     /**
-     * @param list<string> $names
-     * @param list<string> $fragments
+     * @param array<string, true> $names
+     * @param array<string, true> $fragments
      */
     private function collectFragment(
         string $name,
@@ -104,11 +105,12 @@ final class OperationFieldLimitRule extends ValidationRule
         array &$fragments
     ): void {
         $fragment = $context->getFragment($name);
-        if ($fragment === null || in_array($name, $fragments, true)) {
+        if ($fragment === null || isset($fragments[$name])) {
             return;
         }
 
-        $fragments[] = $name;
+        $context->spendFragmentWork(count($fragment->selectionSet->selections));
+        $fragments[$name] = true;
         $this->collect($fragment->selectionSet, $context, $names, $fragments);
     }
 }

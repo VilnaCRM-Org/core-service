@@ -61,6 +61,34 @@ final class OperationFieldLimitRuleTest extends UnitTestCase
         self::assertSame(['A request can run at most 1 queries but has 2.'], $messages);
     }
 
+    public function testManyFragmentsInManyOperationsEndTheValidation(): void
+    {
+        $document = <<<'GRAPHQL'
+            fragment A on Query { ...B a }
+            fragment B on Query { a b a }
+            query P { a ...A }
+            query Q { ...A b }
+            query R { ...A b }
+            GRAPHQL;
+
+        $aborted = ['Fragment work limit reached. Validation aborted.'];
+
+        foreach ([15 => [], 14 => $aborted] as $budget => $expected) {
+            $errors = DocumentValidator::validate(
+                BuildSchema::build('type Query { a: Int b: Int }'),
+                Parser::parse($document),
+                [new OperationFieldLimitRule('query', 'queries', 2)],
+                null,
+                ['maxFragmentWork' => $budget]
+            );
+
+            self::assertSame($expected, array_map(
+                static fn (Error $error): string => $error->getMessage(),
+                $errors
+            ));
+        }
+    }
+
     /**
      * @return iterable<string, array{string, list<string>}>
      */

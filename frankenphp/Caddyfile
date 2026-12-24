@@ -12,6 +12,8 @@
 		format filter {
 			request>uri regexp \?.* ?REDACTED
 			request>headers>Referer delete
+			request>headers>X-Forwarded-Uri delete
+			request>headers>X-Original-Uri delete
 		}
 	}
 
@@ -40,6 +42,8 @@
 			# A query can hold the e-mail or phone filter of a customer.
 			request>uri regexp \?.* ?REDACTED
 			request>headers>Referer delete
+			request>headers>X-Forwarded-Uri delete
+			request>headers>X-Original-Uri delete
 			# The redirect of a trailing slash repeats the query.
 			resp_headers>Location regexp \?.* ?REDACTED
 		}
