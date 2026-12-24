@@ -8,6 +8,7 @@ use App\Core\Customer\Domain\Entity\Customer;
 use App\Core\Customer\Domain\Entity\CustomerStatus;
 use App\Core\Customer\Domain\Entity\CustomerType;
 use App\Core\Customer\Domain\Factory\CustomerFactoryInterface;
+use App\Shared\Application\Resolver\TenantIdResolverInterface;
 use App\Shared\Infrastructure\Transformer\UlidTransformer;
 use Symfony\Component\Uid\Factory\UlidFactory;
 
@@ -18,6 +19,7 @@ final readonly class CustomerTransformer implements
         private CustomerFactoryInterface $customerFactory,
         private UlidTransformer $transformer,
         private UlidFactory $ulidFactory,
+        private TenantIdResolverInterface $tenantIdResolver,
     ) {
     }
 
@@ -40,7 +42,8 @@ final readonly class CustomerTransformer implements
             $confirmed,
             $this->transformer->transformFromSymfonyUlid(
                 $this->ulidFactory->create()
-            )
+            ),
+            $this->tenantIdResolver->resolve()
         );
     }
 }

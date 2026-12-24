@@ -18,3 +18,5 @@ $entrypoint = basename($_SERVER['argv'][0] ?? '');
 if ($entrypoint !== 'behat') {
     BypassFinals::enable();
 }
+
+require __DIR__.'/access_token.php';

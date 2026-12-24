@@ -236,13 +236,13 @@ Create `tests/Load/.env` from the template (if `.env.dist` exists, copy it: `cp 
 
 ```bash
 # API Base URL
-BASE_URL=https://localhost
+BASE_URL=http://localhost
 
 # Authentication (if needed)
 API_KEY=your_api_key_here
 
 # Database (for setup/teardown)
-DB_URL=mongodb://localhost:27017/test
+DATABASE_URL=postgresql://core:secret@localhost:5432/core?serverVersion=19&charset=utf8
 ```
 
 ### Accessing in Tests
@@ -250,7 +250,7 @@ DB_URL=mongodb://localhost:27017/test
 ```javascript
 import { BASE_URL } from '../config.js';
 
-const baseUrl = __ENV.BASE_URL || BASE_URL || 'https://localhost';
+const baseUrl = __ENV.BASE_URL || BASE_URL || 'http://localhost';
 ```
 
 ## Custom Metrics

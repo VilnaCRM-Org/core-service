@@ -42,7 +42,7 @@ Create pure PHP entity in `src/Core/{Context}/Domain/Entity/{Entity}.php`
 
 ### Step 2: Create Doctrine XML Mapping
 
-Create `config/doctrine/{Entity}.mongodb.xml` with field mappings and indexes.
+Create `config/doctrine/{Entity}.orm.xml` with field mappings and indexes, and a migration in `migrations/` with the same schema.
 
 **See**: [database-migrations](../database-migrations/SKILL.md) skill for XML mapping patterns.
 
@@ -147,7 +147,7 @@ REST Request → API Platform
             ↓
         Entity (Domain) ← Repository (Infrastructure)
             ↓
-        MongoDB
+        PostgreSQL
 ```
 
 **See**: [reference/configuration-patterns.md](reference/configuration-patterns.md) for detailed architecture.
@@ -231,7 +231,7 @@ After implementation:
 
 - [implementing-ddd-architecture](../implementing-ddd-architecture/SKILL.md) - DDD patterns and CQRS
 - [deptrac-fixer](../deptrac-fixer/SKILL.md) - Fix architectural violations
-- [database-migrations](../database-migrations/SKILL.md) - MongoDB entity management
+- [database-migrations](../database-migrations/SKILL.md) - PostgreSQL entities and migrations
 - [developing-openapi-specs](../developing-openapi-specs/SKILL.md) - OpenAPI documentation
 - [testing-workflow](../testing-workflow/SKILL.md) - Write E2E tests for endpoints
 

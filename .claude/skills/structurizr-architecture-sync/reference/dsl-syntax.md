@@ -75,7 +75,7 @@ variableName = component "DisplayName" "Description" "Technology/Type" {
 - `variableName`: Identifier used in relationships (camelCase)
 - `DisplayName`: Name shown in diagrams (PascalCase, usually class name)
 - `Description`: Brief explanation of purpose
-- `Technology/Type`: Component type (e.g., "CommandHandler", "Entity", "MongoDB")
+- `Technology/Type`: Component type (e.g., "CommandHandler", "Entity", "PostgreSQL")
 - `tags`: Visual styling tags
 
 **Example**:
@@ -268,7 +268,7 @@ component "Name" "Description" "Type" {
 **Example**:
 
 ```dsl
-database = component "Database" "MongoDB instance" "MongoDB" {
+database = component "Database" "PostgreSQL instance" "PostgreSQL 19" {
     tags "Database"
 }
 
@@ -334,7 +334,7 @@ workspace {
                 }
 
                 group "Infrastructure" {
-                    customerRepository = component "CustomerRepository" "Persists customers to MongoDB" "Repository" {
+                    customerRepository = component "CustomerRepository" "Persists customers to PostgreSQL" "Repository" {
                         tags "Item"
                     }
                     emailSubscriber = component "SendWelcomeEmailSubscriber" "Sends welcome email" "EventSubscriber" {
@@ -342,7 +342,7 @@ workspace {
                     }
                 }
 
-                database = component "Database" "MongoDB instance" "MongoDB" {
+                database = component "Database" "PostgreSQL instance" "PostgreSQL 19" {
                     tags "Database"
                 }
                 messageBroker = component "Message Broker" "AWS SQS" "AWS SQS" {
@@ -425,7 +425,7 @@ group "Domain" {
 }
 
 group "Infrastructure" {
-    repository = component "CustomerRepository" "MongoDB implementation" "Repository" {
+    repository = component "CustomerRepository" "PostgreSQL implementation" "Repository" {
         tags "Item"
     }
 }

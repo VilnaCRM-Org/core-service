@@ -40,12 +40,41 @@ Our CI pipeline incorporates security checks to ensure the ongoing security of t
 
 - **Symfony Security Check:** The Symfony security check is part of our CI pipeline, ensuring that our Symfony application does not have known vulnerabilities. This check is performed by the Symfony CLI tool, which scans the project's dependencies against the Symfony security advisories database. You can check the last execution result [here](https://github.com/VilnaCRM-Org/core-service/actions/workflows/symfony.yml?query=branch%3Amain).
 
+## Kubernetes Baseline
+
+- **Container:** user 33 without capabilities, read-only file system, image by digest and signed.
+- **Secrets:** none in the image or in Git. The cluster opens a `SealedSecret` for one namespace.
+- **Network:** plain HTTP inside the cluster, TLS at the edge. Metrics are on a port of their own. Only listed proxies may name the address of a client.
+- **Logs:** query strings, referrers and e-mail addresses are taken out of the access log and the application log. A phone number in an error message is not recognised.
+- **Limits:** 30 items per page, 5 mutations and 10 queries per GraphQL request.
+
+## Authentication and Authorization
+
+The API gateway checks the caller, and the service checks the same access token again. So a request that goes around the gateway gets nothing. The rules are in `config/packages/security.yaml`.
+
+| Subject   | Rule                                                                                                                  |
+| --------- | --------------------------------------------------------------------------------------------------------------------- |
+| Token     | A JWT that user-service signed with RS256, in the header `Authorization: Bearer` or in the cookie `__Host-auth_token` |
+| Checked   | Signature, issuer, audience, `exp`, `nbf` and `iat`, without a tolerance: the clocks of the nodes must agree          |
+| Roles     | A token without a list of roles is refused                                                                            |
+| No token  | Only `/api/health`, `/api/docs` and the page of the GraphQL IDE, which is off in production                           |
+| Customers | Any user (`ROLE_USER`). The token of another service (`ROLE_SERVICE`) gets 403                                        |
+| Reference | Everybody with `ROLE_USER` reads customer types and statuses. Only `ROLE_ADMIN` creates, changes or deletes them      |
+| Answers   | 401 without a valid token, always with the same text; 403 without the role                                            |
+
+Limits of this design:
+
+- The service cannot see that a session was revoked. The gateway does; the service accepts the token until it expires. user-service and the gateway set the limit of 15 minutes; this service does not check it.
+- The service relies on the gateway for the protection against cross-site requests with the cookie.
+- user-service issues no `ROLE_ADMIN` yet. Until it does, nobody changes types and statuses through the API.
+- A new signing key must be in `JWT_PUBLIC_KEYSET` before user-service uses it. The set can hold the old and the new key at the same time.
+
 ## Reporting Security Vulnerabilities
 
 - Please disclose any security issues or vulnerabilities found to the maintainers privately through the [GitHub security system](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing/privately-reporting-a-security-vulnerability) and do not disclose them publicly until they have been addressed.
 
 ## Known Vulnerabilities
 
-TBD
+See [security-blockers.md](security-blockers.md) and the open issues with the title `[SECURITY]`.
 
 Learn more about [Performance and Optimization](performance.md).

@@ -88,7 +88,7 @@ workspace {
                 }
 
                 // External Dependencies (OUTSIDE groups)
-                database = component "Database" "Stores application data" "MongoDB" {
+                database = component "Database" "Stores application data" "PostgreSQL 19" {
                     tags "Database"
                 }
                 cache = component "Cache" "Caches application data" "Redis" {
@@ -203,7 +203,7 @@ group "Infrastructure" { ... }
 Place **OUTSIDE any group**, after all groups:
 
 ```dsl
-database = component "Database" "..." "MongoDB" {
+database = component "Database" "..." "PostgreSQL 19" {
     tags "Database"
 }
 cache = component "Cache" "..." "Redis" {

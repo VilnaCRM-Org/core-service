@@ -123,17 +123,16 @@ final class CustomerReferenceEventTest extends UnitTestCase
         }
     }
 
-    public function testCreatedReferenceEventsGeneratePrefixedRandomHexIds(): void
+    public function testCreatedReferenceEventsGenerateUuidVersion7Ids(): void
     {
-        foreach ($this->createdEventCases() as [$eventClass, , , , , , $prefix]) {
+        foreach ($this->createdEventCases() as [$eventClass]) {
             $eventId = (new $eventClass(
                 (string) $this->faker->ulid(),
                 $this->faker->word()
             ))->eventId();
 
-            self::assertStringStartsWith($prefix, $eventId);
             self::assertMatchesRegularExpression(
-                '/^' . preg_quote($prefix, '/') . '[0-9a-f]{32}$/',
+                '/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/',
                 $eventId
             );
 
@@ -149,17 +148,16 @@ final class CustomerReferenceEventTest extends UnitTestCase
         }
     }
 
-    public function testUpdatedReferenceEventsGeneratePrefixedRandomHexIds(): void
+    public function testUpdatedReferenceEventsGenerateUuidVersion7Ids(): void
     {
-        foreach ($this->updatedEventCases() as [$eventClass, , , , $prefix]) {
+        foreach ($this->updatedEventCases() as [$eventClass]) {
             $eventId = (new $eventClass(
                 (string) $this->faker->ulid(),
                 'active'
             ))->eventId();
 
-            self::assertStringStartsWith($prefix, $eventId);
             self::assertMatchesRegularExpression(
-                '/^' . preg_quote($prefix, '/') . '[0-9a-f]{32}$/',
+                '/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/',
                 $eventId
             );
 
@@ -176,7 +174,7 @@ final class CustomerReferenceEventTest extends UnitTestCase
     }
 
     /**
-     * @return iterable<string, array{0: class-string, 1: string, 2: string, 3: string, 4: string, 5: string, 6: string}>
+     * @return iterable<string, array{0: class-string, 1: string, 2: string, 3: string, 4: string, 5: string}>
      */
     private function createdEventCases(): iterable
     {
@@ -187,7 +185,6 @@ final class CustomerReferenceEventTest extends UnitTestCase
             'customer_status_value',
             'customerStatusId',
             'customerStatusValue',
-            'customer_status_created_',
         ];
 
         yield 'type created' => [
@@ -197,12 +194,11 @@ final class CustomerReferenceEventTest extends UnitTestCase
             'customer_type_value',
             'customerTypeId',
             'customerTypeValue',
-            'customer_type_created_',
         ];
     }
 
     /**
-     * @return iterable<string, array{0: class-string, 1: string, 2: string, 3: string, 4: string}>
+     * @return iterable<string, array{0: class-string, 1: string, 2: string, 3: string}>
      */
     private function updatedEventCases(): iterable
     {
@@ -211,7 +207,6 @@ final class CustomerReferenceEventTest extends UnitTestCase
             'customer_status.updated',
             'customer_status_id',
             'customerStatusId',
-            'customer_status_updated_',
         ];
 
         yield 'type updated' => [
@@ -219,7 +214,6 @@ final class CustomerReferenceEventTest extends UnitTestCase
             'customer_type.updated',
             'customer_type_id',
             'customerTypeId',
-            'customer_type_updated_',
         ];
     }
 }

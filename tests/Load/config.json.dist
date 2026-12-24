@@ -1,7 +1,7 @@
 {
     "apiHost": "localhost",
-    "apiPort": "443",
-    "apiScheme": "https",
+    "apiPort": "80",
+    "apiScheme": "http",
     "delayBetweenScenarios": 60,
     "batchSize": 50,
     "resultsDirectory": "results",

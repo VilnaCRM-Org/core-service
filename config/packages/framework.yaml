@@ -3,6 +3,10 @@ framework:
   secret: '%env(APP_SECRET)%'
   #csrf_protection: true
   http_method_override: false
+  # The gateway is the only peer that may speak for a client. X-Forwarded-Host is left
+  # out on purpose: nothing here needs it, and it would let a caller choose the host.
+  trusted_proxies: '%env(TRUSTED_PROXIES)%'
+  trusted_headers: ['x-forwarded-for', 'x-forwarded-proto', 'x-forwarded-port']
   serializer:
     mapping:
       paths: ['%kernel.project_dir%/config/serialization']

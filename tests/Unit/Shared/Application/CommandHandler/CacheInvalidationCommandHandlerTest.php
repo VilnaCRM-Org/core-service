@@ -149,9 +149,9 @@ final class CacheInvalidationCommandHandlerTest extends UnitTestCase
             ->expects($this->once())
             ->method('dispatch')
             ->with($refreshCommand)
-            ->willThrowException(new \RuntimeException('sqs unavailable'));
+            ->willThrowException(new \RuntimeException('broker unavailable'));
 
-        $this->expectScheduleWarning($refreshCommand, 'sqs unavailable');
+        $this->expectScheduleWarning($refreshCommand, 'broker unavailable');
 
         ($this->handler)($command);
     }

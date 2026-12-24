@@ -22,6 +22,12 @@ watch_enabled() {
 	esac
 }
 
+# One setting for both readers: Symfony separates CIDRs with commas, Caddy with spaces. An empty
+# value means nobody, which Caddy can only say with an address that no peer has.
+CADDY_TRUSTED_PROXIES="$(printf '%s' "${TRUSTED_PROXIES-private_ranges}" | tr ',' ' ')"
+: "${CADDY_TRUSTED_PROXIES:=255.255.255.255/32}"
+export CADDY_TRUSTED_PROXIES
+
 if [ "$1" = 'frankenphp' ] && [ "${2:-}" = 'run' ] && watch_enabled; then
 	if ! has_argument "$@"; then
 		set -- "$@" '--watch'

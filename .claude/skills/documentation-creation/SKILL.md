@@ -86,7 +86,7 @@ grep -i "php:" Dockerfile
 grep -i "symfony" composer.json
 
 # Database
-grep -i "mongo\|postgres" docker-compose.yml
+grep -i "image:" docker-compose.yml
 
 # Available make commands
 grep -E "^[a-zA-Z][a-zA-Z0-9_-]*:" Makefile | head -30
@@ -99,7 +99,7 @@ Create a technology summary table:
 | Language   | PHP        | X.Y     |
 | Runtime    | PHP-FPM    | -       |
 | Framework  | Symfony    | X.Y     |
-| Database   | MongoDB    | X.Y     |
+| Database   | PostgreSQL | X.Y     |
 | Web Server | Caddy      | -       |
 
 ### Step 3: Create Documentation Files
@@ -157,7 +157,7 @@ Run comprehensive verification:
    grep -i "symfony" composer.json
 
    # Verify database
-   grep -i "mongo\|postgres" docker-compose.yml
+   grep -i "image:" docker-compose.yml
    ```
 
 2. **Directory Structure Verification**:
@@ -203,7 +203,7 @@ Welcome to the **{Project Name}** documentation...
 | --------- | ---------- | ------- |
 | Language  | PHP        | X.Y     |
 | Framework | Symfony    | X.Y     |
-| Database  | MongoDB    | X.Y     |
+| Database  | PostgreSQL | X.Y     |
 ```
 
 ### Getting Started (getting-started.md)
@@ -422,7 +422,7 @@ grep -E "^[a-zA-Z][a-zA-Z0-9_-]*:" Makefile
 grep -i "fpm" Dockerfile
 
 # Check database
-grep -i "mongo\|postgres" docker-compose.yml
+grep -i "image:" docker-compose.yml
 
 # Verify technology stack
 grep -i "php:" Dockerfile

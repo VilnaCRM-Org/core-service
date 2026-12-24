@@ -120,6 +120,7 @@ final class ApiEndpointBusinessMetricsSubscriberTest extends UnitTestCase
         );
 
         $request = Request::create('/api/graphql', 'POST');
+        $request->attributes->set('_route', 'api_graphql_entrypoint');
 
         $event = new ResponseEvent(
             $this->createMock(HttpKernelInterface::class),
@@ -134,12 +135,12 @@ final class ApiEndpointBusinessMetricsSubscriberTest extends UnitTestCase
 
         foreach ($spy->emitted() as $metric) {
             self::assertSame(1, $metric->value());
-            self::assertSame('/api/graphql', $metric->dimensions()->values()->get('Endpoint'));
-            self::assertSame('post', $metric->dimensions()->values()->get('Operation'));
+            self::assertSame('api_graphql_entrypoint', $metric->dimensions()->values()->get('Endpoint'));
+            self::assertSame('api_graphql_entrypoint', $metric->dimensions()->values()->get('Operation'));
         }
     }
 
-    public function testEmitsMetricWithoutOperationNameUsesMethod(): void
+    public function testEmitsMetricWithoutOperationNameAsUnmatched(): void
     {
         $spy = new BusinessMetricsEmitterSpy();
         $subscriber = new ApiEndpointBusinessMetricsSubscriber(
@@ -165,7 +166,7 @@ final class ApiEndpointBusinessMetricsSubscriberTest extends UnitTestCase
         foreach ($spy->emitted() as $metric) {
             self::assertSame(1, $metric->value());
             self::assertSame('Customer', $metric->dimensions()->values()->get('Endpoint'));
-            self::assertSame('patch', $metric->dimensions()->values()->get('Operation'));
+            self::assertSame('unmatched', $metric->dimensions()->values()->get('Operation'));
         }
     }
 

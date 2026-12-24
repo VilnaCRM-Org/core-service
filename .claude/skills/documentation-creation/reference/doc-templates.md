@@ -88,7 +88,7 @@ make up
 
 ```bash
 # Check service health
-curl https://localhost/api/health
+curl http://localhost/api/health
 
 # Run tests
 make unit-tests
@@ -246,7 +246,7 @@ make infection          # Mutation testing
 
 ```bash
 # Create {entity}
-curl -X POST https://localhost/api/{entities} \
+curl -X POST http://localhost/api/{entities} \
   -H "Content-Type: application/json" \
   -d '{"name": "Example", "description": "Test"}'
 ```

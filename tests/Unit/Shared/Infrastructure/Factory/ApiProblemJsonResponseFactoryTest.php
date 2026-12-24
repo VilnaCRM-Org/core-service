@@ -27,4 +27,22 @@ final class ApiProblemJsonResponseFactoryTest extends UnitTestCase
             json_decode((string) $response->getContent(), true, 512, JSON_THROW_ON_ERROR)
         );
     }
+
+    public function testCreateUnauthorizedResponseNamesTheScheme(): void
+    {
+        $response = (new ApiProblemJsonResponseFactory())->createUnauthorizedResponse();
+
+        self::assertSame(401, $response->getStatusCode());
+        self::assertSame('Bearer', $response->headers->get('WWW-Authenticate'));
+        self::assertSame('application/problem+json; charset=utf-8', $response->headers->get('Content-Type'));
+        self::assertSame(
+            [
+                'title' => 'Unauthorized',
+                'detail' => 'Authentication credentials are missing or invalid.',
+                'status' => 401,
+                'type' => '/errors/401',
+            ],
+            json_decode((string) $response->getContent(), true, 512, JSON_THROW_ON_ERROR)
+        );
+    }
 }

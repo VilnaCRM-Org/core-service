@@ -1,15 +1,15 @@
 # Deployment
 
-This guide covers the deployment concerns that are specific to Core Service. It assumes the target platform already provides container orchestration, TLS termination, secret management, and observability.
+The Kubernetes clusters of VilnaCRM have their own page: [platform.md](platform.md). This guide covers the deployment concerns that are specific to Core Service. It assumes the target platform already provides container orchestration, TLS termination, secret management, and observability.
 
 ## Runtime Components
 
 Core Service runs as a PHP/Symfony application with these required dependencies:
 
 - PHP application container
-- Caddy or another HTTP edge for local and deployed HTTP routing
-- MongoDB for customer, customer type, and customer status documents
-- Redis for cache storage
+- An HTTP edge that ends TLS: the container serves plain HTTP on port 8080
+- PostgreSQL 19 for customers, customer types, and customer statuses, behind a transaction-mode connection pooler
+- Valkey (or Redis) for cache storage
 - Amazon SQS-compatible queue transport for asynchronous work
 - Structurizr workspace service for architecture diagrams when enabled
 
@@ -23,16 +23,24 @@ Required production values include:
 
 - `APP_ENV=prod`
 - `APP_SECRET`
-- `DB_URL`
+- `DATABASE_URL`
+- `CORE_TENANCY_MODE`
+- `CORE_DEFAULT_TENANT_ID`
+- `REDIS_URL`
+- `TRUSTED_PROXIES`, the networks whose `X-Forwarded-*` headers count
+- `JWT_ISSUER`, `JWT_AUDIENCE` and `JWT_PUBLIC_KEYSET`, the tokens that the service accepts
+- `MESSAGE_BROKER_ADDRESS`, empty without a broker
 - `DOMAIN_EVENTS_TRANSPORT_DSN`
 - `FAILED_DOMAIN_EVENTS_TRANSPORT_DSN`
+- `DEAD_DOMAIN_EVENTS_TRANSPORT_DSN`
 - `CACHE_REFRESH_TRANSPORT_DSN`
 - `FAILED_CACHE_REFRESH_TRANSPORT_DSN`
-- `AWS_SQS_REGION`
-- `AWS_SQS_KEY`
-- `AWS_SQS_SECRET`
-- `EMAIL_QUEUE_NAME`
-- `SERVER_NAME`
+- `MESSENGER_RETRY_DELAY_MS`
+- `CUSTOMER_CACHE_DETAIL_TTL`, `CUSTOMER_CACHE_LOOKUP_TTL`, `CUSTOMER_CACHE_COLLECTION_TTL`, `CUSTOMER_CACHE_REFERENCE_TTL` and `CUSTOMER_CACHE_NEGATIVE_LOOKUP_TTL`
+
+The service has no default for any of them: a missing one fails the first request that needs it. For the chart, the image sets `APP_ENV`, a Secret holds `APP_SECRET`, `DATABASE_URL` and `REDIS_URL`, and `deploy/chart/values.yaml` sets the others. The `AWS_SQS_*` and `*_QUEUE_NAME` variables are only parts of the `sqs://` addresses in `.env`; a transport without SQS does not need them.
+
+The production image holds none of these values. It runs as an unprivileged user with a read-only file system and writes only to `/tmp`. `make image-check IMAGE=<reference>` proves both.
 
 See [advanced-configuration.md](advanced-configuration.md) for the complete environment-variable catalogue.
 
@@ -49,36 +57,41 @@ See [advanced-configuration.md](advanced-configuration.md) for the complete envi
    - `make behat`
 4. Publish the immutable image to the registry used by the deployment platform.
 5. Roll out the image with the approved production environment variables.
-6. Run smoke checks against `/api/health`, `/api/docs`, and one read-only collection endpoint.
+6. Run smoke checks against `/api/health`, `/api/docs`, and check that `/api/customers` answers 401 without a token and 200 with one.
 
 ## Database and Queue Preparation
 
-Core Service uses MongoDB ODM mappings under `config/doctrine/`. The deployment platform must provide the database before the app starts.
+Core Service needs a PostgreSQL 19 database. The deployment platform must provide it before the app starts.
 
 For new environments:
 
 ```bash
-make up
-make setup-test-db
+make start
 ```
 
-Production schema creation should be handled by the deployment runbook for the target platform. Do not run destructive schema-drop commands against production databases.
+In production, run the migrations once per release, before the new version starts:
+
+```bash
+DATABASE_URL="$DIRECT_DATABASE_URL" php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration
+```
+
+`DIRECT_DATABASE_URL` stands for the URL of the primary, which the migration Job of the chart gets from a Secret of its own ([platform.md](platform.md#database-migrations)). The `DATABASE_URL` of the application points at the pooler, which migrations must not use; see [database.md](database.md#connection-pooling). Do not run destructive schema-drop commands against production databases.
 
 Queue configuration is handled by Symfony Messenger. Ensure the configured queue exists and the worker runtime has permission to consume and acknowledge messages.
 
 ## Health and Smoke Checks
 
-Use the health endpoint for readiness checks:
+Use `/ping` for liveness and the health endpoint for readiness ([operational.md](operational.md#health-monitoring)):
 
 ```bash
-curl -k https://localhost/api/health
+curl --include http://localhost/api/health
 ```
 
-A healthy response confirms that the application can execute its configured health subscribers. For deeper release validation, also confirm that API documentation loads and an authenticated API flow can create, read, update, and delete a test customer in a non-production environment.
+The answer 204 confirms that the application reaches its database. For deeper release validation, also confirm that API documentation loads and an API flow can create, read, update, and delete a test customer in a non-production environment.
 
 ## Rollback
 
-Rollback should deploy the previously known-good image and preserve database data. Because MongoDB schema changes are owned by Doctrine ODM mappings, any future migration that changes document shape must include a dedicated rollback note in the same PR.
+Rollback should deploy the previously known-good image and preserve database data. Migrations only add, so the previous image also works with the new schema. There are no `down` migrations. A migration that breaks this rule must include a dedicated rollback note in the same PR.
 
 ## Related Documents
 

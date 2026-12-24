@@ -1,0 +1,5 @@
+# Answers 404 except on the management port, see MetricsController.
+metrics_app:
+  path: /metrics/app
+  controller: App\Shared\Infrastructure\Observability\Controller\MetricsController
+  methods: [GET]

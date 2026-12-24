@@ -25,9 +25,9 @@ RUN <<-EOF
 		@composer \
 		apcu \
 		intl \
-		mongodb-2.3.0 \
 		opcache \
-		redis \
+		pdo_pgsql \
+		redis-6.4.0 \
 		xsl \
 		zip
 	rm -rf /var/lib/apt/lists/*
@@ -70,6 +70,11 @@ CMD ["frankenphp", "run", "--config", "/etc/frankenphp/Caddyfile"]
 FROM frankenphp_base AS frankenphp_prod_builder
 
 ENV APP_ENV=prod
+# The compiled container holds these paths, so they are the ones of the final stage.
+ENV APP_BUILD_DIR=/srv/app/var/cache
+ENV APP_CACHE_DIR=/tmp/app/cache
+ENV APP_SHARE_DIR=/tmp/app/share
+ENV APP_LOG_DIR=/tmp/app/log
 
 RUN mv "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
 
@@ -83,8 +88,12 @@ COPY --link --exclude=frankenphp/ . ./
 RUN <<-EOF
 	mkdir -p var/cache var/log var/share
 	composer dump-autoload --classmap-authoritative --no-dev
-	composer dump-env prod
-	composer run-script --no-dev post-install-cmd
+	# --empty: the image holds no value of an .env file, only APP_ENV. Every setting comes
+	# from the environment of the container.
+	composer dump-env prod --empty
+	# The cache warm-up reads these four but opens no connection; they are not kept.
+	TRUSTED_PROXIES=private_ranges DATABASE_URL="postgresql://build.invalid/core?serverVersion=19" \
+		CORE_TENANCY_MODE=single CORE_DEFAULT_TENANT_ID=01JKX8XGHV0000000000000000 composer run-script --no-dev post-install-cmd
 	chmod +x bin/console
 	sync
 EOF
@@ -104,6 +113,10 @@ RUN <<-'EOF'
 		echo "ERROR: libtree did not capture any runtime libraries." >&2
 		exit 1
 	fi
+	# A copy loses the file capability CAP_NET_BIND_SERVICE. With it the kernel refuses to start
+	# the binary in a container that drops all capabilities, and the ports are above 1024.
+	cp /usr/local/bin/frankenphp /tmp/frankenphp
+	mv /tmp/frankenphp /usr/local/bin/frankenphp
 	sed -i 's/opcache.preload_user = root/opcache.preload_user = www-data/' "$PHP_INI_DIR/app.conf.d/20-app.prod.ini"
 	rm -rf /var/lib/apt/lists/*
 EOF
@@ -114,8 +127,8 @@ SHELL ["/bin/bash", "-euxo", "pipefail", "-c"]
 
 ENV APP_ENV=prod
 ENV PHP_INI_SCAN_DIR=":/usr/local/etc/php/app.conf.d"
-ENV XDG_CONFIG_HOME=/config
-ENV XDG_DATA_HOME=/data
+ENV XDG_CONFIG_HOME=/tmp/caddy/config
+ENV XDG_DATA_HOME=/tmp/caddy/data
 
 COPY --from=frankenphp_prod_builder /usr/local/bin/frankenphp /usr/local/bin/frankenphp
 COPY --from=frankenphp_prod_builder /usr/local/bin/php /usr/local/bin/php
@@ -131,20 +144,26 @@ COPY --from=frankenphp_prod_builder /usr/bin/file /usr/bin/file
 COPY --from=frankenphp_prod_builder /usr/lib/file/magic.mgc /usr/lib/file/magic.mgc
 
 RUN <<-EOF
-	mkdir -p /data/caddy /config/caddy
-	chown -R www-data:www-data /data /config
 	find / -perm /6000 -type f -exec chmod a-s {} + 2>/dev/null || true
 EOF
 
 COPY --link --exclude=var --from=frankenphp_prod_builder /srv/app /srv/app
-COPY --link --chown=www-data:www-data --from=frankenphp_prod_builder /srv/app/var /srv/app/var
+COPY --link --chown=33:33 --from=frankenphp_prod_builder /srv/app/var /srv/app/var
 COPY --link --chmod=755 frankenphp/docker-entrypoint.sh /usr/local/bin/docker-entrypoint
 COPY --link --chmod=755 frankenphp/healthcheck.php /usr/local/bin/frankenphp-healthcheck
 
-VOLUME /srv/app/var/
+# The container runs with a read-only root file system: the warmed cache stays in the image
+# (APP_BUILD_DIR), everything written at run time goes to /tmp. The numeric user (www-data)
+# lets Kubernetes check runAsNonRoot.
+ENV APP_BUILD_DIR=/srv/app/var/cache
+ENV APP_CACHE_DIR=/tmp/app/cache
+ENV APP_SHARE_DIR=/tmp/app/share
+ENV APP_LOG_DIR=/tmp/app/log
 
-USER www-data
+USER 33:33
 WORKDIR /srv/app
+
+EXPOSE 8080 9090
 
 ENTRYPOINT ["docker-entrypoint"]
 HEALTHCHECK --start-period=60s CMD ["/usr/local/bin/frankenphp-healthcheck"]

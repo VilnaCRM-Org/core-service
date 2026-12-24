@@ -122,7 +122,7 @@ docker info >/dev/null 2>&1 || {
 
 ensure_outer_workspace_repo_alias
 
-ensure_apt_packages make bats
+ensure_apt_packages make bats python3 openssl
 
 export GH_TOKEN_VAR="${GH_TOKEN_VAR:-GH_AUTOMATION_TOKEN}"
 export WORKSPACE_GITHUB_ORG="${WORKSPACE_GITHUB_ORG:-VilnaCRM-Org}"
@@ -155,6 +155,7 @@ run_workspace_make() {
 
     case "${target}" in
         start)
+            scripts/dev_token.py --key-only
             docker compose up --detach
             docker build -t k6 -f ./tests/Load/Dockerfile .
             ;;

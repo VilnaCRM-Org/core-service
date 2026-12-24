@@ -2,7 +2,7 @@
 
 ## Complete Workflow
 
-This guide walks through the complete process of creating a new entity in the VilnaCRM Core Service using Hexagonal Architecture and MongoDB.
+This guide walks through the complete process of creating a new entity in the VilnaCRM Core Service using Hexagonal Architecture and PostgreSQL.
 
 ## Step 1: Define Entity in Domain Layer
 
@@ -21,30 +21,40 @@ declare(strict_types=1);
 
 namespace App\Core\Customer\Domain\Entity;
 
+use App\Shared\Domain\ValueObject\TenantId;
+use App\Shared\Domain\ValueObject\UlidInterface;
+use DateTime;
 use DateTimeImmutable;
 
-final class Customer
+class Customer implements CustomerInterface
 {
+    private DateTimeImmutable $createdAt;
+    private DateTime $updatedAt;
+
     public function __construct(
-        private string $id,
-        private string $name,
+        private string $initials,
         private string $email,
         private string $phone,
-        private string $type,
-        private string $status,
+        private string $leadSource,
+        private CustomerType $type,
+        private CustomerStatus $status,
         private bool $confirmed,
-        private DateTimeImmutable $createdAt,
-        private DateTimeImmutable $updatedAt
-    ) {}
-
-    public function getId(): string
-    {
-        return $this->id;
+        private UlidInterface $ulid,
+        private TenantId $tenantId,
+        ?DateTimeImmutable $createdAt = null
+    ) {
+        $this->createdAt = $createdAt ?? new DateTimeImmutable();
+        $this->updatedAt = new DateTime();
     }
 
-    public function getName(): string
+    public function getUlid(): string
     {
-        return $this->name;
+        return (string) $this->ulid;
+    }
+
+    public function getTenantId(): TenantId
+    {
+        return $this->tenantId;
     }
 
     public function getEmail(): string
@@ -52,19 +62,9 @@ final class Customer
         return $this->email;
     }
 
-    public function getPhone(): string
-    {
-        return $this->phone;
-    }
-
-    public function getType(): string
+    public function getType(): CustomerType
     {
         return $this->type;
-    }
-
-    public function getStatus(): string
-    {
-        return $this->status;
     }
 
     public function isConfirmed(): bool
@@ -77,27 +77,23 @@ final class Customer
         return $this->createdAt;
     }
 
-    public function getUpdatedAt(): DateTimeImmutable
+    public function getUpdatedAt(): DateTime
     {
         return $this->updatedAt;
     }
 
-    public function updateName(string $name): void
-    {
-        $this->name = $name;
-        $this->updatedAt = new DateTimeImmutable();
-    }
+    // Other getters...
 
-    public function updateEmail(string $email): void
+    public function update(CustomerUpdate $updateData): void
     {
-        $this->email = $email;
-        $this->updatedAt = new DateTimeImmutable();
-    }
-
-    public function confirm(): void
-    {
-        $this->confirmed = true;
-        $this->updatedAt = new DateTimeImmutable();
+        $this->initials = $updateData->newInitials;
+        $this->email = strtolower($updateData->newEmail);
+        $this->phone = $updateData->newPhone;
+        $this->leadSource = $updateData->newLeadSource;
+        $this->type = $updateData->newType;
+        $this->status = $updateData->newStatus;
+        $this->confirmed = $updateData->newConfirmed;
+        $this->updatedAt = new DateTime();
     }
 }
 ```
@@ -125,103 +121,111 @@ final class Customer
 - Encapsulate state changes in methods
 - Validate business rules in entity methods
 
+#### 5. Tenant and ULID
+
+- An entity of a tenant table has a `tenantId` property; the factory gets it from `TenantIdResolverInterface`
+- The application creates the ULID before the entity is saved
+- A reference entity, such as `CustomerType`, has no `tenantId`
+
 ## Step 2: Create XML Mapping
 
 ### Location
 
-`config/doctrine/{Entity}.mongodb.xml`
+`config/doctrine/{Entity}.orm.xml`
 
-Example: `config/doctrine/Customer.mongodb.xml`
+Example: `config/doctrine/Customer.orm.xml`
+
+The mapping entry in `config/packages/doctrine.yaml` covers the namespace `App\Core\Customer\Domain\Entity`. An entity in another namespace needs its own entry with its own `dir` and `prefix`. `scripts/check_shard_rules.py` reads only `config/doctrine/*.orm.xml`, so extend it when you add a directory.
 
 ### Complete XML Mapping
 
 ```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<doctrine-mongo-mapping
-    xmlns="http://doctrine-project.org/schemas/odm/doctrine-mongo-mapping"
-    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-    xsi:schemaLocation="http://doctrine-project.org/schemas/odm/doctrine-mongo-mapping
-                        https://doctrine-project.org/schemas/odm/doctrine-mongo-mapping.xsd">
+<?xml version="1.0" encoding="UTF-8" ?>
+<doctrine-mapping
+  xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://doctrine-project.org/schemas/orm/doctrine-mapping
+                      https://www.doctrine-project.org/schemas/orm/doctrine-mapping.xsd"
+>
+    <entity name="App\Core\Customer\Domain\Entity\Customer" table="customers">
+        <!-- Filter indexes: tenant_id first, id last -->
+        <indexes>
+            <index name="idx_customers_created_at" columns="tenant_id,created_at,id" />
+            <index name="idx_customers_status" columns="tenant_id,status_id,id" />
+            <!-- For the foreign key: deleting a status looks for its customers -->
+            <index name="idx_customers_status_id" columns="status_id" />
+        </indexes>
 
-    <document
-        name="App\Core\Customer\Domain\Entity\Customer"
-        collection="customers"
-        repository-class="App\Core\Customer\Infrastructure\Repository\CustomerRepository">
+        <!-- Unique key: contains tenant_id -->
+        <unique-constraints>
+            <unique-constraint name="uniq_customers_email" columns="tenant_id,email" />
+        </unique-constraints>
 
-        <!-- Primary Key -->
-        <field name="id" fieldName="id" id="true" strategy="NONE" type="ulid"/>
+        <!-- Primary key -->
+        <id name="tenantId" type="tenant_id" column="tenant_id">
+            <generator strategy="NONE" />
+        </id>
+        <id name="ulid" type="ulid" column="id">
+            <generator strategy="NONE" />
+        </id>
 
-        <!-- Basic Fields -->
-        <field name="name" fieldName="name" type="string"/>
-        <field name="email" fieldName="email" type="string"/>
-        <field name="phone" fieldName="phone" type="string"/>
+        <!-- Text fields -->
+        <field name="email" type="string" length="255">
+            <options><option name="collation">C</option></options>
+        </field>
+        <field name="leadSource" type="string" column="lead_source" length="255">
+            <options><option name="collation">C</option></options>
+        </field>
 
-        <!-- References (IRI format) -->
-        <field name="type" fieldName="type" type="string"/>
-        <field name="status" fieldName="status" type="string"/>
-
-        <!-- Boolean Fields -->
-        <field name="confirmed" fieldName="confirmed" type="boolean"/>
+        <!-- Boolean fields -->
+        <field name="confirmed" type="boolean" />
 
         <!-- Timestamps -->
-        <field name="createdAt" fieldName="created_at" type="date_immutable"/>
-        <field name="updatedAt" fieldName="updated_at" type="date_immutable"/>
+        <field name="createdAt" type="datetimetz_immutable" column="created_at" />
+        <field name="updatedAt" type="datetimetz" column="updated_at" />
 
-        <!-- Indexes -->
-        <indexes>
-            <!-- Unique Constraint -->
-            <index>
-                <key name="email" order="asc"/>
-                <option name="unique" value="true"/>
-            </index>
-
-            <!-- Performance Index -->
-            <index>
-                <key name="createdAt" order="desc"/>
-            </index>
-
-            <!-- Compound Index for Queries -->
-            <index>
-                <key name="status" order="asc"/>
-                <key name="type" order="asc"/>
-            </index>
-        </indexes>
-    </document>
-</doctrine-mongo-mapping>
+        <!-- Reference tables -->
+        <many-to-one field="status" target-entity="App\Core\Customer\Domain\Entity\CustomerStatus" fetch="EAGER">
+            <join-column name="status_id" referenced-column-name="id" nullable="false" on-delete="RESTRICT" />
+        </many-to-one>
+    </entity>
+</doctrine-mapping>
 ```
+
+The real file also maps `initials`, `phone` and `type` in the same way.
 
 ### Field Mapping Reference
 
-| PHP Type            | Doctrine Type    | fieldName Convention        |
-| ------------------- | ---------------- | --------------------------- |
-| `string`            | `string`         | `snake_case`                |
-| `int`               | `int`            | `snake_case`                |
-| `float`             | `float`          | `snake_case`                |
-| `bool`              | `boolean`        | `snake_case`                |
-| `DateTimeImmutable` | `date_immutable` | `{field}_at` for timestamps |
-| `DateTime`          | `date`           | `{field}_at` for timestamps |
-| `array`             | `collection`     | `snake_case`                |
+| PHP Type            | Doctrine Type          | Column Convention           |
+| ------------------- | ---------------------- | --------------------------- |
+| `string`            | `string`               | `snake_case`                |
+| `int`               | `integer`              | `snake_case`                |
+| `float`             | `float`                | `snake_case`                |
+| `bool`              | `boolean`              | `snake_case`                |
+| `DateTimeImmutable` | `datetimetz_immutable` | `{field}_at` for timestamps |
+| `DateTime`          | `datetimetz`           | `{field}_at` for timestamps |
+| `array`             | `jsonb`                | `snake_case`                |
+| `UlidInterface`     | `ulid`                 | `id`                        |
+| `TenantId`          | `tenant_id`            | `tenant_id`                 |
 
 ### ID Strategy Options
 
-**`strategy="NONE"`** (Recommended):
+**`strategy="NONE"`** (Required):
 
-- Generate ID in application code
-- Use ULID type for time-ordered IDs
+- Generate the ULID in application code
+- Use the `ulid` type for time-ordered ids in a native `uuid` column
 - Full control over ID generation
 
 ```xml
-<field name="id" id="true" strategy="NONE" type="ulid"/>
+<id name="ulid" type="ulid" column="id">
+    <generator strategy="NONE" />
+</id>
 ```
 
-**`strategy="UUID"`**:
+**`AUTO`, `SEQUENCE` and `IDENTITY`** (Forbidden):
 
-- MongoDB generates UUID
-- Less control, auto-generated
-
-**`strategy="AUTO"`**:
-
-- MongoDB ObjectId (not recommended for our pattern)
+- The database generates the id, so it is not unique across shards
+- `make shard-rules` rejects them
 
 ## Step 3: Configure API Platform Resource
 
@@ -250,7 +254,7 @@ App\Core\Customer\Domain\Entity\Customer:
       uriTemplate: '/customers'
       paginationEnabled: true
       paginationItemsPerPage: 30
-      filters: ['customer.order_filter', 'customer.search_filter', 'customer.boolean_filter']
+      filters: ['customer.orm.order', 'customer.orm.search', 'customer.orm.boolean']
 
     get:
       class: 'ApiPlatform\Metadata\Get'
@@ -314,28 +318,30 @@ In `config/services.yaml`:
 
 ```yaml
 services:
-  customer.order_filter:
-    parent: 'api_platform.doctrine_mongodb.odm.order_filter'
-    arguments:
-      $properties:
-        createdAt: ~
-        name: ~
-    tags: ['api_platform.filter']
+  app.customer.orm.order_filter:
+    parent: 'api_platform.doctrine.orm.order_filter'
+    arguments: [{ 'ulid': 'desc', 'createdAt': 'desc', 'email': 'asc' }]
+    tags:
+      - { name: 'api_platform.filter', id: 'customer.orm.order' }
 
-  customer.search_filter:
-    parent: 'api_platform.doctrine_mongodb.odm.search_filter'
-    arguments:
-      $properties:
-        email: 'partial'
-        name: 'partial'
-    tags: ['api_platform.filter']
+  app.customer.orm.search_filter.inner:
+    parent: 'api_platform.doctrine.orm.search_filter'
+    arguments: [{ email: 'exact', initials: 'exact' }]
 
-  customer.boolean_filter:
-    parent: 'api_platform.doctrine_mongodb.odm.boolean_filter'
+  # Refuses text that PostgreSQL cannot store and escapes LIKE wildcards
+  app.customer.orm.search_filter:
+    class: App\Shared\Infrastructure\Filter\TextSearchFilter
     arguments:
-      $properties:
-        confirmed: ~
-    tags: ['api_platform.filter']
+      $inner: '@app.customer.orm.search_filter.inner'
+      $escapeWildcards: false
+    tags:
+      - { name: 'api_platform.filter', id: 'customer.orm.search' }
+
+  app.customer.orm.boolean_filter:
+    parent: 'api_platform.doctrine.orm.boolean_filter'
+    arguments: [{ 'confirmed': ~ }]
+    tags:
+      - { name: 'api_platform.filter', id: 'customer.orm.boolean' }
 ```
 
 ## Step 4: Register Resource Directory
@@ -367,39 +373,75 @@ api_platform:
     html: ['text/html']
 ```
 
-## Step 5: Generate and Apply Schema Changes
+## Step 5: Write and Apply the Migration
 
-### Clear Cache
+### Write the Migration
+
+Create `migrations/Version{YYYYMMDDHHMMSS}.php` (or run `docker compose exec php bin/console doctrine:migrations:generate`):
+
+```php
+<?php
+
+declare(strict_types=1);
+
+namespace DoctrineMigrations;
+
+use Doctrine\DBAL\Schema\Schema;
+use Doctrine\Migrations\AbstractMigration;
+
+final class Version20270110000000 extends AbstractMigration
+{
+    public function getDescription(): string
+    {
+        return 'Create the orders table.';
+    }
+
+    public function up(Schema $schema): void
+    {
+        $this->addSql(<<<'SQL'
+            CREATE TABLE orders (
+                tenant_id UUID NOT NULL,
+                id UUID NOT NULL,
+                customer_id UUID NOT NULL,
+                number VARCHAR(255) NOT NULL COLLATE "C",
+                created_at TIMESTAMP(3) WITH TIME ZONE NOT NULL,
+                PRIMARY KEY (tenant_id, id),
+                CONSTRAINT fk_orders_customer
+                    FOREIGN KEY (tenant_id, customer_id) REFERENCES customers (tenant_id, id)
+            )
+            SQL);
+        $this->addSql('CREATE UNIQUE INDEX uniq_orders_number ON orders (tenant_id, number)');
+        $this->addSql('CREATE INDEX idx_orders_customer ON orders (tenant_id, customer_id, id)');
+    }
+
+    public function down(Schema $schema): void
+    {
+        $this->throwIrreversibleMigrationException('Migrations only add. Write a new migration instead.');
+    }
+}
+```
+
+Write literal SQL. `scripts/check_shard_rules.py` reads it, so do not use `createTable()` or a variable table name.
+
+### List the Table
+
+Add the table to `tests/Citus/tables.json`: `distributed` for a tenant table, `reference` for a table without a tenant.
+
+### Apply and Check
 
 ```bash
 make cache-clear
-```
-
-### Validate Schema
-
-```bash
-docker compose exec php bin/console doctrine:mongodb:schema:validate
-```
-
-### Update Schema
-
-```bash
-docker compose exec php bin/console doctrine:mongodb:schema:update
-```
-
-### Or Generate Migration (Optional)
-
-```bash
-make doctrine-migrations-generate
-# Edit migration file
-make doctrine-migrations-migrate
+make migrations-migrate
+make migrations-diff-check
+make shard-rules
+make citus-guard
 ```
 
 ## Step 6: Verify Entity Creation
 
 ### Check API Documentation
 
-Visit: `https://localhost/api/docs`
+Visit: `http://localhost/api/docs`
 
 Verify:
 
@@ -411,7 +453,8 @@ Verify:
 
 ```bash
 # Create customer
-curl -X POST https://localhost/api/customers \
+curl -X POST http://localhost/api/customers \
+  -H "Authorization: Bearer $(make --silent dev-token)" \
   -H "Content-Type: application/ld+json" \
   -d '{
     "name": "Test Customer",
@@ -423,15 +466,15 @@ curl -X POST https://localhost/api/customers \
   }'
 
 # Get collection
-curl https://localhost/api/customers
+curl -H "Authorization: Bearer $(make --silent dev-token)" http://localhost/api/customers
 
 # Get single customer
-curl https://localhost/api/customers/{id}
+curl -H "Authorization: Bearer $(make --silent dev-token)" http://localhost/api/customers/{id}
 ```
 
 ### Test GraphQL API
 
-Visit: `https://localhost/api/graphql`
+Visit: `http://localhost/api/graphql`
 
 ```graphql
 mutation CreateCustomer {
@@ -464,8 +507,10 @@ Before committing:
 - [ ] Resource directory registered in `api_platform.yaml`
 - [ ] Filters defined if needed
 - [ ] Cache cleared
-- [ ] Schema validated
-- [ ] Schema updated/migration applied
+- [ ] Migration written with literal SQL and applied: `make migrations-migrate`
+- [ ] Table listed in `tests/Citus/tables.json`
+- [ ] Mapping and migrations agree: `make migrations-diff-check`
+- [ ] Shard-ready rules hold: `make shard-rules` and `make citus-guard`
 - [ ] API documentation verified
 - [ ] REST endpoints tested
 - [ ] GraphQL operations tested (if applicable)
@@ -478,7 +523,8 @@ Before committing:
 
 ```php
 // ❌ DON'T DO THIS
-#[ODM\Document(collection: 'customers')]
+#[ORM\Entity]
+#[ORM\Table(name: 'customers')]
 final class Customer { }
 ```
 
@@ -499,18 +545,27 @@ Use private properties with getters.
 
 ```xml
 <!-- ❌ Missing unique constraint on email -->
-<document name="App\Core\Customer\Domain\Entity\Customer" collection="customers">
-    <field name="email" type="string"/>
-</document>
+<entity name="App\Core\Customer\Domain\Entity\Customer" table="customers">
+    <field name="email" type="string" length="255" />
+</entity>
 ```
 
-Always add appropriate indexes.
+Always add appropriate indexes, to the mapping and to the migration.
+
+### ❌ Key Without a Tenant
+
+```xml
+<!-- ❌ Unique across all tenants: make shard-rules fails -->
+<unique-constraint name="uniq_customers_email" columns="email" />
+```
+
+Put `tenant_id` first in every key of a tenant table.
 
 ### ❌ Wrong Namespace in XML
 
 ```xml
 <!-- ❌ Wrong namespace -->
-<document name="App\Customer\Domain\Entity\Customer">
+<entity name="App\Customer\Domain\Entity\Customer" table="customers">
 ```
 
 Ensure namespace matches PHP class.

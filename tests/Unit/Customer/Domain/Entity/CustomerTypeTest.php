@@ -8,10 +8,7 @@ use App\Core\Customer\Domain\Entity\CustomerType;
 use App\Core\Customer\Domain\ValueObject\CustomerTypeUpdate;
 use App\Shared\Domain\ValueObject\Ulid;
 use App\Shared\Infrastructure\Factory\UlidFactory;
-use App\Shared\Infrastructure\Transformer\SymfonyUlidBinaryTransformer;
-use App\Shared\Infrastructure\Transformer\UlidRepresentationTransformer;
 use App\Shared\Infrastructure\Transformer\UlidTransformer;
-use App\Shared\Infrastructure\Transformer\UlidValueTransformer;
 use App\Shared\Infrastructure\Validator\UlidValidator;
 use App\Tests\Unit\UnitTestCase;
 
@@ -25,12 +22,7 @@ final class CustomerTypeTest extends UnitTestCase
         $ulidFactory = new UlidFactory();
         $ulidTransformer = new UlidTransformer(
             $ulidFactory,
-            new UlidValidator(),
-            new UlidValueTransformer(
-                $ulidFactory,
-                new UlidRepresentationTransformer(),
-                new SymfonyUlidBinaryTransformer()
-            )
+            new UlidValidator()
         );
         $ulid = $ulidTransformer->transformFromSymfonyUlid($expectedUlid);
 
@@ -48,12 +40,7 @@ final class CustomerTypeTest extends UnitTestCase
         $ulidFactory = new UlidFactory();
         $ulidTransformer = new UlidTransformer(
             $ulidFactory,
-            new UlidValidator(),
-            new UlidValueTransformer(
-                $ulidFactory,
-                new UlidRepresentationTransformer(),
-                new SymfonyUlidBinaryTransformer()
-            )
+            new UlidValidator()
         );
         $ulid = $ulidTransformer->transformFromSymfonyUlid($initialUlid);
 

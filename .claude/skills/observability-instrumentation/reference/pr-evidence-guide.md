@@ -6,7 +6,7 @@ How to collect and present observability evidence in pull requests to demonstrat
 
 Evidence in PRs:
 
-- **Proves metrics work** - Shows EMF output is correct
+- **Proves metrics work** - Shows the exposed series are correct
 - **Validates dimensions** - Confirms low cardinality
 - **Demonstrates testing** - Shows unit tests pass
 - **Provides baseline** - Documents expected behavior
@@ -25,13 +25,12 @@ make test -- --filter=Observability
 make test
 ```
 
-### Step 2: Check EMF Output
+### Step 2: Check the Series
 
-For integration testing, you can verify EMF output format:
+For integration testing, you can read the exposed series:
 
 ```bash
-# View EMF-formatted output
-docker-compose logs app | grep "_aws"
+docker compose exec php curl -s http://localhost:9090/metrics/app
 ```
 
 ### Step 3: Capture Unit Test Results
@@ -60,24 +59,11 @@ Added business metrics for [feature description].
 | `OrdersPlaced`     | Endpoint, PaymentMethod | Track order volume           |
 | `OrderValue`       | Endpoint, PaymentMethod | Track order amounts          |
 
-## EMF Output Example
+## Series Example
 
-```json
-{
-  "_aws": {
-    "Timestamp": 1702425600000,
-    "CloudWatchMetrics": [
-      {
-        "Namespace": "CCore/BusinessMetrics",
-        "Dimensions": [["Endpoint", "Operation"]],
-        "Metrics": [{ "Name": "CustomersCreated", "Unit": "Count" }]
-      }
-    ]
-  },
-  "Endpoint": "Customer",
-  "Operation": "create",
-  "CustomersCreated": 1
-}
+```text
+# TYPE customers_created_total counter
+customers_created_total{endpoint="Customer",operation="create"} 1
 ```
 ````
 
@@ -85,7 +71,7 @@ Added business metrics for [feature description].
 
 - [x] Unit tests verify metric emission
 - [x] Unit tests verify correct dimensions
-- [x] Integration test confirms EMF format
+- [x] Integration test confirms the series
 - [x] All observability tests pass
 
 ## Checklist
@@ -93,7 +79,7 @@ Added business metrics for [feature description].
 - [x] Metric names use PascalCase
 - [x] Dimensions are low cardinality (no IDs, timestamps)
 - [x] BusinessMetricsEmitterSpy used in tests
-- [x] No infrastructure metrics added (AWS AppRunner provides those)
+- [x] No infrastructure metrics added (Caddy already provides those)
 
 ````
 
@@ -115,10 +101,8 @@ make test -- --filter=CreateCustomerCommandHandlerTest
 OK (2 tests, 4 assertions)
 ````
 
-### EMF Format Verified
+### Series Verified
 
-- Namespace: `CCore/BusinessMetrics`
-- Unit: `Count`
 - Dimensions: Low cardinality confirmed
 
 ````
@@ -196,7 +180,7 @@ Reviewers should verify the PR does NOT add:
 - Request timing
 - HTTP status metrics
 
-These are provided by AWS AppRunner automatically.
+These are provided by Caddy.
 
 ---
 
@@ -212,7 +196,7 @@ Add this to your PR checklist:
 - [ ] Unit tests use BusinessMetricsEmitterSpy
 - [ ] Unit tests verify metric name and dimensions
 - [ ] No infrastructure metrics added (latency, errors, RPS)
-- [ ] EMF format documented in PR description
+- [ ] Series documented in PR description
 ```
 
 ---
@@ -319,7 +303,7 @@ final readonly class CustomersCreatedMetricDimensions implements MetricDimension
 
 **Problem**: Adding latency or error tracking
 
-**Fix**: Remove infrastructure metrics - AWS AppRunner provides them:
+**Fix**: Remove infrastructure metrics - Caddy already provides them:
 
 ```php
 // Before: Infrastructure metric (remove this)
@@ -337,7 +321,7 @@ PR evidence is complete when:
 
 - ✅ Metric names documented with PascalCase format
 - ✅ Dimensions listed with cardinality noted
-- ✅ EMF output example provided
+- ✅ Series example provided
 - ✅ Unit tests pass and are documented
 - ✅ No infrastructure metrics included
 - ✅ Reviewers can verify business metrics are correct

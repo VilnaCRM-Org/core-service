@@ -1,0 +1,14 @@
+# The service in a local cluster of the platform, which has the Rollout CRDs, PostgreSQL and Valkey.
+# The platform Tiltfile includes this file; `tilt up -f deploy/Tiltfile` starts it alone.
+IMAGE = 'ghcr.io/vilnacrm-org/core-service'
+
+docker_build(IMAGE, '..', dockerfile='../Dockerfile', target='frankenphp_prod')
+
+# The library chart, pinned by digest.
+local(['../scripts/chart/library.sh'], quiet=True)
+
+k8s_kind('Rollout', api_version='argoproj.io/v1alpha1',
+         image_json_path='{.spec.template.spec.containers[*].image}')
+k8s_yaml(helm('chart', name='core-service', namespace='core-service',
+              values=['chart/values-local.yaml']))
+k8s_resource('core-service', port_forwards=['8080:8080', '9090:9090'], labels=['core-service'])

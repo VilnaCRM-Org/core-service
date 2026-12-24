@@ -1,6 +1,6 @@
 ---
 name: database-migrations
-description: Create, manage, and apply database migrations using Doctrine ODM for MongoDB. Use when modifying entities, adding fields, managing database schema changes, creating repositories, or troubleshooting database issues.
+description: Create, manage, and apply database migrations using Doctrine ORM for PostgreSQL. Use when modifying entities, adding fields, managing database schema changes, creating repositories, or troubleshooting database issues.
 ---
 
 # Database Migrations Skill
@@ -9,15 +9,15 @@ description: Create, manage, and apply database migrations using Doctrine ODM fo
 
 - New entity needs database persistence
 - Existing entity requires schema changes (add/modify/remove fields)
-- MongoDB repository needs implementation
+- PostgreSQL repository needs implementation
 - Database schema validation fails
 - Need to set up indexes for performance
 
 ## Task (Function)
 
-Create entities with XML mapping and repositories following hexagonal architecture and MongoDB best practices.
+Create entities with XML mapping and repositories following hexagonal architecture, PostgreSQL best practices and the shard-ready rules.
 
-**Success Criteria**: `make setup-test-db` runs without errors, schema validates, all tests pass.
+**Success Criteria**: `make setup-test-db` runs without errors, `make migrations-diff-check` and `make shard-rules` pass, all tests pass.
 
 ---
 
@@ -32,12 +32,22 @@ Create entities with XML mapping and repositories following hexagonal architectu
 
 **See**: [implementing-ddd-architecture](../implementing-ddd-architecture/SKILL.md) for DDD patterns.
 
-### MongoDB with Doctrine ODM
+### PostgreSQL with Doctrine ORM
 
 - Use **XML mappings** for all entity metadata (not annotations/attributes)
-- Define indexes in XML for performance
-- Use custom types (ULID, DomainUuid) for identifiers
-- Schema updates applied via Doctrine commands
+- Define indexes in the XML mapping **and** in the migration
+- Use the custom types `ulid` and `tenant_id` for identifiers; both are native `uuid` columns
+- Change the schema only with a new class in `migrations/` that contains literal SQL
+- Migrations only add (expand-only): there is no `down()`
+
+### Shard-Ready Rules
+
+- Every tenant table has `tenant_id` in its primary key, unique keys and foreign keys to other tenant tables
+- `TenantFilter` is the only tenant filter; no query joins rows of different tenants
+- Reference tables, such as `customer_types`, have no `tenant_id`
+- Every new table is listed in `tests/Citus/tables.json`
+
+**See**: [postgresql-specifics.md](postgresql-specifics.md#shard-ready-rules) and `docs/shard-ready-rules.md`.
 
 ---
 
@@ -51,12 +61,12 @@ Create entities with XML mapping and repositories following hexagonal architectu
 // src/Core/{Context}/Domain/Entity/{Entity}.php
 namespace App\Core\{Context}\Domain\Entity;
 
-final class Customer
+class Order
 {
     public function __construct(
-        private string $id,
-        private string $name,
-        private string $email,
+        private TenantId $tenantId,
+        private UlidInterface $ulid,
+        private string $number,
         private \DateTimeImmutable $createdAt
     ) {}
 
@@ -67,36 +77,64 @@ final class Customer
 #### Step 2: Create XML Mapping
 
 ```xml
-<!-- config/doctrine/Customer.mongodb.xml -->
-<document name="App\Core\Customer\Domain\Entity\Customer" collection="customers">
-    <field name="id" fieldName="id" id="true" type="ulid"/>
-    <field name="name" type="string"/>
-    <field name="email" type="string"/>
-    <field name="createdAt" fieldName="created_at" type="date_immutable"/>
+<!-- config/doctrine/Order.orm.xml, inside <doctrine-mapping> -->
+<entity name="App\Core\{Context}\Domain\Entity\Order" table="orders">
+    <unique-constraints>
+        <unique-constraint name="uniq_orders_number" columns="tenant_id,number" />
+    </unique-constraints>
 
-    <indexes>
-        <index><key name="email" order="asc"/><option name="unique" value="true"/></index>
-    </indexes>
-</document>
+    <id name="tenantId" type="tenant_id" column="tenant_id"><generator strategy="NONE" /></id>
+    <id name="ulid" type="ulid" column="id"><generator strategy="NONE" /></id>
+
+    <field name="number" type="string" length="255">
+        <options><option name="collation">C</option></options>
+    </field>
+    <field name="createdAt" type="datetimetz_immutable" column="created_at" />
+</entity>
 ```
+
+`config/packages/doctrine.yaml` maps the namespace `App\Core\Customer\Domain\Entity`. An entity in another namespace needs its own mapping entry there, with its own `dir` and `prefix`.
 
 #### Step 3: Configure API Platform
 
 ```yaml
-# config/api_platform/resources/customer.yaml
-App\Core\Customer\Domain\Entity\Customer:
-  shortName: Customer
+# config/api_platform/resources/order.yaml
+App\Core\{Context}\Domain\Entity\Order:
+  shortName: Order
   operations:
-    get_collection: ~
-    get: ~
-    post: ~
+    ApiPlatform\Metadata\GetCollection: ~
+    ApiPlatform\Metadata\Get: ~
+    ApiPlatform\Metadata\Post: ~
 ```
 
-#### Step 4: Update Schema
+#### Step 4: Write the Migration
+
+```php
+// migrations/Version{YYYYMMDDHHMMSS}.php
+public function up(Schema $schema): void
+{
+    $this->addSql(<<<'SQL'
+        CREATE TABLE orders (
+            tenant_id UUID NOT NULL,
+            id UUID NOT NULL,
+            number VARCHAR(255) NOT NULL COLLATE "C",
+            created_at TIMESTAMP(3) WITH TIME ZONE NOT NULL,
+            PRIMARY KEY (tenant_id, id)
+        )
+        SQL);
+    $this->addSql('CREATE UNIQUE INDEX uniq_orders_number ON orders (tenant_id, number)');
+}
+```
+
+Write the SQL literally. `scripts/check_shard_rules.py` reads it, so do not use `createTable()` or a variable table name. Add `orders` to `distributed` in `tests/Citus/tables.json`.
+
+#### Step 5: Apply and Check
 
 ```bash
-make cache-clear
-docker compose exec php bin/console doctrine:mongodb:schema:update
+make migrations-migrate
+make migrations-diff-check
+make shard-rules
+make citus-guard
 ```
 
 **See**: [entity-creation-guide.md](entity-creation-guide.md) for complete workflow.
@@ -107,8 +145,9 @@ docker compose exec php bin/console doctrine:mongodb:schema:update
 
 1. **Update Entity Class** (add/modify fields)
 2. **Update XML Mapping** (add field definitions)
-3. **Clear Cache**: `make cache-clear`
-4. **Update Schema**: `docker compose exec php bin/console doctrine:mongodb:schema:update`
+3. **Write a Migration** in `migrations/` that only adds
+4. **Clear Cache**: `make cache-clear`
+5. **Apply and Check**: `make migrations-migrate`, `make migrations-diff-check`, `make shard-rules`
 
 **See**: [entity-modification-guide.md](entity-modification-guide.md)
 
@@ -123,24 +162,26 @@ docker compose exec php bin/console doctrine:mongodb:schema:update
 interface CustomerRepositoryInterface
 {
     public function save(Customer $customer): void;
-    public function findById(string $id): ?Customer;
+    public function findByEmail(string $email): ?CustomerInterface;
 }
 ```
 
 #### Step 2: Implement (Infrastructure)
 
 ```php
-// Infrastructure/Repository/CustomerRepository.php
-final class CustomerRepository implements CustomerRepositoryInterface
+// Infrastructure/Repository/OrmCustomerRepository.php
+final class OrmCustomerRepository extends BaseRepository implements CustomerStreamRepositoryInterface
 {
-    public function __construct(
-        private readonly DocumentManager $documentManager
-    ) {}
+    // BaseRepository extends ServiceEntityRepository and gives find(), save() and delete()
 
-    public function save(Customer $customer): void
+    public function findByEmail(string $email): ?Customer
     {
-        $this->documentManager->persist($customer);
-        $this->documentManager->flush();
+        return $this->findOneByCriteria(['email' => strtolower($email)]);
+    }
+
+    protected function identifier(Ulid $ulid): array
+    {
+        return ['tenantId' => $this->tenantIdResolver->resolve(), 'ulid' => $ulid];
     }
 }
 ```
@@ -148,53 +189,54 @@ final class CustomerRepository implements CustomerRepositoryInterface
 **Step 3: Register in `services.yaml`**
 
 ```yaml
-App\Core\Customer\Domain\Repository\CustomerRepositoryInterface:
-  alias: App\Core\Customer\Infrastructure\Repository\CustomerRepository
+App\Core\Customer\Domain\Repository\CustomerStreamRepositoryInterface:
+  alias: App\Core\Customer\Infrastructure\Repository\OrmCustomerRepository
 ```
 
 **See**: [repository-patterns.md](repository-patterns.md)
 
 ---
 
-## MongoDB-Specific Features
+## PostgreSQL-Specific Features
 
 ### Custom Types
 
-| Type          | Usage               | Purpose                            |
-| ------------- | ------------------- | ---------------------------------- |
-| `ulid`        | MongoDB `_id` field | Sortable, time-ordered identifiers |
-| `domain_uuid` | Domain identifiers  | Standard UUID format (RFC 4122)    |
+| Type                   | Usage                | Purpose                                      |
+| ---------------------- | -------------------- | -------------------------------------------- |
+| `ulid`                 | `id` column (`uuid`) | Sortable, time-ordered identifiers           |
+| `tenant_id`            | `tenant_id` column   | Tenant that owns the row, first in every key |
+| `datetimetz_immutable` | Timestamps           | `TIMESTAMP(3) WITH TIME ZONE`, read as UTC   |
 
 ```xml
-<field name="ulid" id="true" type="ulid"/>
-<field name="customerId" type="domain_uuid"/>
+<id name="ulid" type="ulid" column="id"><generator strategy="NONE" /></id>
 ```
 
 ### Indexes
 
 ```xml
+<!-- Filter indexes: tenant_id first, id last -->
 <indexes>
-    <!-- Unique index -->
-    <index><key name="email" order="asc"/><option name="unique" value="true"/></index>
-
-    <!-- Performance index -->
-    <index><key name="createdAt" order="desc"/></index>
-
-    <!-- Compound index -->
-    <index><key name="status"/><key name="type"/></index>
+    <index name="idx_customers_created_at" columns="tenant_id,created_at,id" />
+    <index name="idx_customers_status" columns="tenant_id,status_id,id" />
 </indexes>
+
+<!-- Unique key: contains tenant_id -->
+<unique-constraints>
+    <unique-constraint name="uniq_customers_email" columns="tenant_id,email" />
+</unique-constraints>
 ```
 
-### Embedded Documents
+A large live table gets its index with `CREATE INDEX CONCURRENTLY`, in a migration of its own with `isTransactional()` returning `false`.
+
+### Embeddables
 
 For Value Objects:
 
 ```xml
-<embed-one field="address" target-document="App\Core\Customer\Domain\ValueObject\Address"/>
-<embed-many field="tags" target-document="App\Core\Customer\Domain\ValueObject\Tag"/>
+<embedded name="address" class="App\Core\Customer\Domain\ValueObject\Address" />
 ```
 
-**See**: [mongodb-specifics.md](mongodb-specifics.md)
+**See**: [postgresql-specifics.md](postgresql-specifics.md)
 
 ---
 
@@ -202,13 +244,19 @@ For Value Objects:
 
 ```bash
 # Schema Management
-make doctrine-migrations-migrate        # Apply pending migrations
-make doctrine-migrations-generate       # Create empty migration file
-make setup-test-db                      # Drop and recreate test database
+make migrations-migrate                 # Apply pending migrations
+make migrations-diff-check              # Fail when migrations and mapping differ (recreates the test database)
+make setup-test-db                      # Drop and recreate test database (locally the same database as dev)
+make reset-db                           # Drop and recreate the database of the current environment
 
-# Schema Operations
-docker compose exec php bin/console doctrine:mongodb:schema:update       # Update schema
-docker compose exec php bin/console doctrine:mongodb:schema:validate     # Validate schema
+# Shard-Ready Rules
+make shard-rules                        # Check the mapping, the migrations and src/
+make citus-guard                        # Prove that the schema can be distributed by tenant
+make integration-tests-pooler           # Run the integration tests through PgBouncer
+
+# Doctrine Console
+docker compose exec php bin/console doctrine:migrations:generate   # Create an empty migration file
+docker compose exec php bin/console doctrine:migrations:status     # Show applied and pending migrations
 ```
 
 ---
@@ -219,6 +267,11 @@ docker compose exec php bin/console doctrine:mongodb:schema:validate     # Valid
 
 - Use Doctrine annotations/attributes in Domain entities
 - Modify existing migrations after they're applied
+- Drop or rename a column that a running version still uses
+- Use `createTable()` or an interpolated table name in a migration
+- Use sequences, `SERIAL` or `IDENTITY`
+- Use raw SQL or `getConnection()` in `src/` (`make shard-rules` rejects it)
+- Rely on session state, advisory locks or `LISTEN`: production uses PgBouncer in transaction mode
 - Skip XML mapping validation
 - Leave empty migration files in codebase
 - Commit without testing schema changes
@@ -229,6 +282,7 @@ docker compose exec php bin/console doctrine:mongodb:schema:validate     # Valid
 - Create XML mappings for all entity metadata
 - Keep Domain entities framework-agnostic
 - Define indexes for frequently queried fields
+- Put `tenant_id` in every key of a tenant table and list new tables in `tests/Citus/tables.json`
 - Test migrations on dev database before committing
 - Run `make setup-test-db` to verify schema
 - Use Faker for unique test data (emails, names, etc.)
@@ -241,15 +295,17 @@ docker compose exec php bin/console doctrine:mongodb:schema:validate     # Valid
 ### Expected Schema Validation Output
 
 ```bash
-$ docker compose exec php bin/console doctrine:mongodb:schema:validate
-The MongoDB schema is valid.
+$ make migrations-diff-check
+[OK] The mapping files are correct.
+[OK] The database schema is in sync with the mapping files.
 ```
 
 ### Expected Test DB Setup Output
 
 ```bash
 $ make setup-test-db
-Database dropped and recreated successfully
+[OK] Database schema dropped successfully!
+[OK] Successfully migrated to version: DoctrineMigrations\Version20261223000000
 ```
 
 ---
@@ -264,7 +320,10 @@ After entity/migration changes:
 - [ ] Repository interface in Domain layer
 - [ ] Repository implementation in Infrastructure layer
 - [ ] Repository registered in `services.yaml`
-- [ ] Schema validates: `doctrine:mongodb:schema:validate`
+- [ ] Migration added in `migrations/` with literal SQL, and applied with `make migrations-migrate`
+- [ ] New table listed in `tests/Citus/tables.json`
+- [ ] Mapping and migrations agree: `make migrations-diff-check`
+- [ ] Shard-ready rules hold: `make shard-rules` and `make citus-guard`
 - [ ] Test database setup works: `make setup-test-db`
 - [ ] All integration tests pass
 - [ ] `make deptrac` passes (no violations)
@@ -283,11 +342,14 @@ After entity/migration changes:
 ## Quick Commands
 
 ```bash
-# Validate schema
-docker compose exec php bin/console doctrine:mongodb:schema:validate
+# Apply migrations
+make migrations-migrate
 
-# Update schema
-docker compose exec php bin/console doctrine:mongodb:schema:update
+# Compare migrations and mapping
+make migrations-diff-check
+
+# Check the shard-ready rules
+make shard-rules
 
 # Setup test database
 make setup-test-db
@@ -305,7 +367,7 @@ Detailed guides and examples:
 - **[entity-creation-guide.md](entity-creation-guide.md)** - Complete entity creation workflow
 - **[entity-modification-guide.md](entity-modification-guide.md)** - Modifying existing entities
 - **[repository-patterns.md](repository-patterns.md)** - Repository implementation patterns
-- **[mongodb-specifics.md](mongodb-specifics.md)** - MongoDB features and patterns
+- **[postgresql-specifics.md](postgresql-specifics.md)** - PostgreSQL features, shard-ready rules and patterns
 - **[reference/troubleshooting.md](reference/troubleshooting.md)** - Common issues and solutions
 - **[examples/](examples/)** - Complete working examples
 
@@ -320,24 +382,25 @@ Detailed guides and examples:
 ```php
 // ❌ DELETE: No actual changes
 public function up(Schema $schema): void { }
-public function down(Schema $schema): void { }
 ```
 
 ### 2. Test Before Committing
 
 1. Apply migration on dev database
-2. Verify schema: `doctrine:mongodb:schema:validate`
-3. Run all tests
-4. Test rollback if applicable
+2. Verify schema: `make migrations-diff-check`
+3. Verify the shard-ready rules: `make shard-rules` and `make citus-guard`
+4. Run all tests
 
 ### 3. Production Safety
+
+Migrations only add. The old and the new version of the application run at the same time during a deployment, so leave an old column in place when the code stops using it.
 
 ```bash
 # Always backup before migration
 # Apply migration
-make doctrine-migrations-migrate
+make migrations-migrate
 # Verify application works
-# Keep backup for potential rollback
+# Keep backup for a restore: migrations have no down()
 ```
 
 ---
@@ -353,22 +416,23 @@ make setup-test-db  # Before integration/E2E tests
 ### Integration Test Pattern
 
 ```php
-final class CustomerRepositoryTest extends IntegrationTestCase
+final class CustomerRepositoryTest extends KernelTestCase
 {
     private CustomerRepositoryInterface $repository;
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->repository = $this->getContainer()->get(CustomerRepositoryInterface::class);
+        (new PersistencePurger())->purge(self::getContainer());
+        $this->repository = self::getContainer()->get(CustomerRepositoryInterface::class);
     }
 
     public function testSaveAndRetrieveCustomer(): void
     {
-        $customer = new Customer(/* unique test data with Faker */);
+        $customer = $this->createCustomer(/* unique test data with Faker */);
         $this->repository->save($customer);
 
-        $retrieved = $this->repository->findById($customer->getId());
+        $retrieved = $this->repository->findFresh($customer->getUlid());
         $this->assertNotNull($retrieved);
     }
 }
@@ -385,22 +449,22 @@ final class CustomerRepositoryTest extends IntegrationTestCase
 **Database Connection Errors**:
 
 ```bash
-docker compose ps mongodb
-docker compose logs mongodb
+docker compose ps database
+docker compose logs database
 ```
 
 **Schema Sync Issues**:
 
 ```bash
-docker compose exec php bin/console doctrine:mongodb:schema:validate
-docker compose exec php bin/console doctrine:mongodb:schema:update --force
+make migrations-diff-check
+docker compose exec php bin/console doctrine:schema:update --dump-sql   # Shows the difference only
 ```
 
 **Migration Conflicts**:
 
 ```bash
 docker compose exec php bin/console doctrine:migrations:status
-docker compose exec php bin/console doctrine:migrations:migrate prev  # Rollback
+make reset-db   # Local only: rebuild from all migrations
 ```
 
 **See**: [reference/troubleshooting.md](reference/troubleshooting.md) for comprehensive guide.

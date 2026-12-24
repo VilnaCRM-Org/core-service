@@ -1,0 +1,13 @@
+# This file only describes properties; the resources live in ../resources.
+resources: []
+
+properties:
+  App\Core\Customer\Domain\Entity\Customer:
+    # Only the ULID identifies a customer to a client. The tenant is part of the
+    # database key, and it is never read from or shown to a client.
+    ulid:
+      identifier: true
+    tenantId:
+      identifier: false
+      readable: false
+      writable: false

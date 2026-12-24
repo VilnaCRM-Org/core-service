@@ -45,11 +45,11 @@ Use `make` command to set up project and automatically install all needed depend
 
 Go to browser and open the link below to access REST API docs
 
-> https://localhost/api/docs
+> http://localhost/api/docs
 
 You can access the GraphQL endpoint via the link below:
 
-> https://localhost/api/graphql
+> http://localhost/api/graphql
 
 Also, you can see the architecture diagram using the link below
 
@@ -211,7 +211,7 @@ psalm                        A static analysis tool for finding errors in PHP ap
 psalm-security               Psalm security analysis
 purge                        Purge cache and logs
 sh                           Log to the docker container
-start                        Start docker
+start                        Start docker and migrate the database
 stop                         Stop docker and the Symfony binary server
 up                           Start the docker hub (FrankenPHP, database, redis, support services)
 ```
@@ -232,7 +232,7 @@ To validate the docs and generate the PHPDocumentor source API reference into `b
 make docs
 ```
 
-The local API Platform documentation is available at `https://localhost/api/docs` when the stack is running. For common setup and CI issues, see [docs/troubleshooting.md](docs/troubleshooting.md).
+The local API Platform documentation is available at `http://localhost/api/docs` when the stack is running. For common setup and CI issues, see [docs/troubleshooting.md](docs/troubleshooting.md).
 
 ## Tests
 

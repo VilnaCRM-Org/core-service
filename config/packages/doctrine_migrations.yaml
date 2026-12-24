@@ -1,0 +1,7 @@
+doctrine_migrations:
+  migrations_paths:
+    'DoctrineMigrations': '%kernel.project_dir%/migrations'
+  # Each migration runs in its own transaction, so a failed one leaves no trace.
+  all_or_nothing: false
+  transactional: true
+  enable_profiler: false

@@ -12,8 +12,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  worker-soak-dev:
-    name: Memory soak (dev shard ${{ matrix.shard }})
+  memory-checks:
+    name: ${{ matrix.job_name }}, part ${{ matrix.shard }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
     permissions:
@@ -21,193 +21,104 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3]
+        profile: [soak-dev, soak-test, soak-prod]
+        shard: ['0', '1', '2', '3']
+        # The first three entries add their values to every shard of a profile.
+        # The last entry is a job of its own: the same-kernel memory suite.
+        include:
+          - profile: soak-dev
+            job_name: Memory soak (dev env)
+            app_env: dev
+            app_debug: '0'
+            compose_file: docker-compose.yml:docker-compose.override.yml:docker-compose.load_test.override.yml
+            frankenphp_site_config: ''
+            frankenphp_worker_config: ''
+            warmup_iterations: '2'
+            soak_iterations: '2'
+          - profile: soak-test
+            job_name: Memory soak (test env)
+            app_env: test
+            app_debug: '0'
+            compose_file: docker-compose.yml:docker-compose.override.yml:docker-compose.load_test.override.yml
+            frankenphp_site_config: ''
+            frankenphp_worker_config: ''
+            warmup_iterations: '3'
+            soak_iterations: '3'
+          - profile: soak-prod
+            job_name: Memory soak (prod env)
+            app_env: prod
+            app_debug: '0'
+            compose_file: docker-compose.yml:docker-compose.load_test.override.yml:docker-compose.prod.yml
+            frankenphp_site_config: ''
+            frankenphp_worker_config: ''
+            warmup_iterations: '1'
+            soak_iterations: '2'
+          - profile: suite
+            shard: suite
+            job_name: Memory suite coverage (test env)
+            app_env: test
+            app_debug: '0'
+            compose_file: docker-compose.yml:docker-compose.override.yml:docker-compose.load_test.override.yml
+            frankenphp_site_config: ''
+            frankenphp_worker_config: ''
+            warmup_iterations: '3'
+            soak_iterations: '3'
     env:
-      COMPOSE_FILE: docker-compose.yml:docker-compose.override.yml:docker-compose.load_test.override.yml
-      APP_ENV: dev
-      APP_DEBUG: '0'
+      COMPOSE_FILE: ${{ matrix.compose_file }}
+      APP_ENV: ${{ matrix.app_env }}
+      APP_DEBUG: ${{ matrix.app_debug }}
       APP_SECRET: frankenphp-worker-mode-check
       FRANKENPHP_ENABLE_WATCH: '0'
-      FRANKENPHP_SITE_CONFIG: ''
-      FRANKENPHP_WORKER_CONFIG: ''
+      FRANKENPHP_SITE_CONFIG: ${{ matrix.frankenphp_site_config }}
+      FRANKENPHP_WORKER_CONFIG: ${{ matrix.frankenphp_worker_config }}
       FRANKENPHP_LOOP_MAX: 500
-      WORKER_MEMORY_WARMUP_ITERATIONS: '2'
-      SOAK_ITERATIONS: '2'
+      WORKER_MEMORY_WARMUP_ITERATIONS: ${{ matrix.warmup_iterations }}
+      SOAK_ITERATIONS: ${{ matrix.soak_iterations }}
+      SHARD: ${{ matrix.shard }}
       SHARD_TOTAL: '4'
     steps:
       - name: Checkout Repository
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
-
-      - name: Start worker-mode stack
-        timeout-minutes: 15
-        run: make start
-
-      - name: Compute scenario shard
-        id: scenarios
-        run: |
-          scenarios="$(bash tests/Load/get-load-test-scenarios.sh \
-            | awk -v n="$SHARD_TOTAL" -v i="${{ matrix.shard }}" 'NR % n == i' \
-            | paste -sd, -)"
-          if [ -z "$scenarios" ]; then
-            echo "No scenarios resolved for shard ${{ matrix.shard }}." >&2
-            exit 1
-          fi
-          echo "list=$scenarios" >> "$GITHUB_OUTPUT"
-          echo "Shard ${{ matrix.shard }}/$SHARD_TOTAL scenarios: $scenarios"
-
-      - name: Execute worker-mode verification (sharded soak)
-        timeout-minutes: 25
-        env:
-          WORKER_MEMORY_SOAK_SCENARIOS: ${{ steps.scenarios.outputs.list }}
-        run: make worker-mode-verification
-
-      - name: Stop worker-mode stack
-        if: always()
-        timeout-minutes: 10
-        run: make down
-
-  worker-soak-test:
-    name: Memory soak (test shard ${{ matrix.shard }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [0, 1, 2, 3]
-    env:
-      COMPOSE_FILE: docker-compose.yml:docker-compose.override.yml:docker-compose.load_test.override.yml
-      APP_ENV: test
-      APP_DEBUG: '0'
-      APP_SECRET: frankenphp-worker-mode-check
-      FRANKENPHP_ENABLE_WATCH: '0'
-      FRANKENPHP_SITE_CONFIG: ''
-      FRANKENPHP_WORKER_CONFIG: ''
-      FRANKENPHP_LOOP_MAX: 500
-      WORKER_MEMORY_WARMUP_ITERATIONS: '3'
-      SOAK_ITERATIONS: '3'
-      SHARD_TOTAL: '4'
-    steps:
-      - name: Checkout Repository
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
-
-      - name: Start worker-mode stack
-        timeout-minutes: 15
-        run: make start
-
-      - name: Compute scenario shard
-        id: scenarios
-        run: |
-          scenarios="$(bash tests/Load/get-load-test-scenarios.sh \
-            | awk -v n="$SHARD_TOTAL" -v i="${{ matrix.shard }}" 'NR % n == i' \
-            | paste -sd, -)"
-          if [ -z "$scenarios" ]; then
-            echo "No scenarios resolved for shard ${{ matrix.shard }}." >&2
-            exit 1
-          fi
-          echo "list=$scenarios" >> "$GITHUB_OUTPUT"
-          echo "Shard ${{ matrix.shard }}/$SHARD_TOTAL scenarios: $scenarios"
-
-      - name: Execute worker-mode verification (sharded soak)
-        timeout-minutes: 25
-        env:
-          WORKER_MEMORY_SOAK_SCENARIOS: ${{ steps.scenarios.outputs.list }}
-        run: make worker-mode-verification
-
-      - name: Stop worker-mode stack
-        if: always()
-        timeout-minutes: 10
-        run: make down
-
-  worker-soak-prod:
-    name: Memory soak (prod shard ${{ matrix.shard }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [0, 1, 2, 3]
-    env:
-      COMPOSE_FILE: docker-compose.yml:docker-compose.load_test.override.yml:docker-compose.prod.yml
-      APP_ENV: prod
-      APP_DEBUG: '0'
-      APP_SECRET: frankenphp-worker-mode-check
-      FRANKENPHP_ENABLE_WATCH: '0'
-      FRANKENPHP_SITE_CONFIG: ''
-      FRANKENPHP_WORKER_CONFIG: ''
-      FRANKENPHP_LOOP_MAX: 500
-      WORKER_MEMORY_WARMUP_ITERATIONS: '1'
-      SOAK_ITERATIONS: '2'
-      SHARD_TOTAL: '4'
-    steps:
-      - name: Checkout Repository
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
-
-      - name: Start worker-mode stack
-        timeout-minutes: 15
-        run: make start
-
-      - name: Compute scenario shard
-        id: scenarios
-        run: |
-          scenarios="$(bash tests/Load/get-load-test-scenarios.sh \
-            | awk -v n="$SHARD_TOTAL" -v i="${{ matrix.shard }}" 'NR % n == i' \
-            | paste -sd, -)"
-          if [ -z "$scenarios" ]; then
-            echo "No scenarios resolved for shard ${{ matrix.shard }}." >&2
-            exit 1
-          fi
-          echo "list=$scenarios" >> "$GITHUB_OUTPUT"
-          echo "Shard ${{ matrix.shard }}/$SHARD_TOTAL scenarios: $scenarios"
-
-      - name: Execute worker-mode verification (sharded soak)
-        timeout-minutes: 25
-        env:
-          WORKER_MEMORY_SOAK_SCENARIOS: ${{ steps.scenarios.outputs.list }}
-        run: make worker-mode-verification
-
-      - name: Stop worker-mode stack
-        if: always()
-        timeout-minutes: 10
-        run: make down
-
-  memory-suite:
-    name: Memory suite coverage (test env)
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
-    permissions:
-      contents: read
-    env:
-      COMPOSE_FILE: docker-compose.yml:docker-compose.override.yml:docker-compose.load_test.override.yml
-      APP_ENV: test
-      APP_DEBUG: '0'
-      APP_SECRET: frankenphp-worker-mode-check
-      FRANKENPHP_ENABLE_WATCH: '0'
-      FRANKENPHP_SITE_CONFIG: ''
-      FRANKENPHP_WORKER_CONFIG: ''
-      FRANKENPHP_LOOP_MAX: 500
-    steps:
-      - name: Checkout Repository
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
 
       - name: Start worker-mode stack
         timeout-minutes: 15
         run: make start
 
       - name: Execute same-kernel memory suite
+        if: ${{ matrix.profile == 'suite' }}
         timeout-minutes: 20
         run: make memory-tests
 
+      - name: Compute scenario shard
+        if: ${{ matrix.profile != 'suite' }}
+        id: scenarios
+        run: |
+          scenarios="$(bash tests/Load/get-load-test-scenarios.sh \
+            | awk -v n="$SHARD_TOTAL" -v i="$SHARD" 'NR % n == i' \
+            | paste -sd, -)"
+          if [ -z "$scenarios" ]; then
+            echo "No scenarios resolved for shard $SHARD." >&2
+            exit 1
+          fi
+          echo "list=$scenarios" >> "$GITHUB_OUTPUT"
+          echo "Shard $SHARD/$SHARD_TOTAL scenarios: $scenarios"
+
+      - name: Execute worker-mode verification (sharded soak)
+        if: ${{ matrix.profile != 'suite' }}
+        timeout-minutes: 25
+        env:
+          WORKER_MEMORY_SOAK_SCENARIOS: ${{ steps.scenarios.outputs.list }}
+        run: make worker-mode-verification
+
       - name: Copy memory coverage report to host
-        if: ${{ always() }}
+        if: ${{ always() && matrix.profile == 'suite' }}
         timeout-minutes: 5
         run: make export-memory-coverage
 
       - name: Upload memory coverage to Codecov
-        if: ${{ always() && github.repository == github.event.pull_request.head.repo.full_name }}
+        if: ${{ always() && matrix.profile == 'suite' && github.repository == github.event.pull_request.head.repo.full_name }}
         timeout-minutes: 10
         uses: codecov/codecov-action@b9fd7d16f6d7d1b5d2bec1a2887e65ceed900238
         with:
@@ -226,41 +137,41 @@ jobs:
   memory-tests-dev:
     name: Memory leak tests (dev env)
     runs-on: ubuntu-latest
-    needs: [worker-soak-dev]
+    needs: [memory-checks]
     if: ${{ always() }}
     steps:
-      - name: Validate dev soak shards
+      - name: Validate all memory jobs
         run: |
-          if [ "${{ needs.worker-soak-dev.result }}" != "success" ]; then
-            echo "One or more dev memory soak shards failed."
+          if [ "${{ needs.memory-checks.result }}" != "success" ]; then
+            echo "One or more memory jobs failed."
             exit 1
           fi
-          echo "All dev memory soak shards succeeded."
+          echo "All memory jobs succeeded."
 
   memory-tests-prod:
     name: Memory leak tests (prod env)
     runs-on: ubuntu-latest
-    needs: [worker-soak-prod]
+    needs: [memory-checks]
     if: ${{ always() }}
     steps:
-      - name: Validate prod soak shards
+      - name: Validate all memory jobs
         run: |
-          if [ "${{ needs.worker-soak-prod.result }}" != "success" ]; then
-            echo "One or more prod memory soak shards failed."
+          if [ "${{ needs.memory-checks.result }}" != "success" ]; then
+            echo "One or more memory jobs failed."
             exit 1
           fi
-          echo "All prod memory soak shards succeeded."
+          echo "All memory jobs succeeded."
 
   memory-tests-test:
     name: Memory leak tests (test env)
     runs-on: ubuntu-latest
-    needs: [worker-soak-test, memory-suite]
+    needs: [memory-checks]
     if: ${{ always() }}
     steps:
-      - name: Validate test soak shards and memory suite
+      - name: Validate all memory jobs
         run: |
-          if [ "${{ needs.worker-soak-test.result }}" != "success" ] || [ "${{ needs.memory-suite.result }}" != "success" ]; then
-            echo "Test memory soak shards or memory suite failed."
+          if [ "${{ needs.memory-checks.result }}" != "success" ]; then
+            echo "One or more memory jobs failed."
             exit 1
           fi
-          echo "Test memory soak shards and memory suite succeeded."
+          echo "All memory jobs succeeded."

@@ -22,7 +22,7 @@ export const options = scenarioUtils.getOptions();
 export default function getCustomers() {
   const query = `
       query{
-          customers(first: 50){
+          customers(first: 30){
               edges {
                   node {
                       id
@@ -37,7 +37,7 @@ export default function getCustomers() {
     utils.getGraphQLHeader()
   );
 
-  utils.checkResponse(response, '50 customers returned', res => {
+  utils.checkResponse(response, '30 customers returned', res => {
     const body = JSON.parse(res.body);
     if (body.errors) {
       console.error('GraphQL errors:', JSON.stringify(body.errors));
@@ -47,6 +47,6 @@ export default function getCustomers() {
       console.error('Missing data in response:', JSON.stringify(body));
       return false;
     }
-    return body.data.customers.edges.length === 50;
+    return body.data.customers.edges.length === 30;
   });
 }

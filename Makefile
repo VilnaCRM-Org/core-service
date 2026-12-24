@@ -42,7 +42,7 @@ DOCKER        = docker
 DOCKER_COMPOSE = docker compose
 SCHEMATHESIS_VERSION ?= 4.15.1
 SCHEMATHESIS_IMAGE ?= schemathesis/schemathesis:$(SCHEMATHESIS_VERSION)
-SCHEMATHESIS_API_URL ?= https://localhost$(if $(strip $(HTTPS_PORT)),:$(HTTPS_PORT),)
+SCHEMATHESIS_API_URL ?= http://localhost$(if $(strip $(HTTP_PORT)),:$(HTTP_PORT),)
 SCHEMATHESIS_REPORT_DIR ?= /tmp/$(PROJECT)-schemathesis-report
 SCHEMATHESIS_OUTPUT_LOG ?= $(SCHEMATHESIS_REPORT_DIR)/schemathesis-output.log
 SCHEMATHESIS_PHASES ?= examples,coverage,fuzzing
@@ -71,16 +71,34 @@ PHP_CS_FIXER  = ./vendor/bin/php-cs-fixer
 DEPTRAC       = ./vendor/bin/deptrac
 INFECTION     = ./vendor/bin/infection
 INFECTION_JOBS ?= 4
+PROMETHEUS_IMAGE = prom/prometheus:v3.8.0@sha256:d936808bdea528155c0154a922cd42fd75716b8bb7ba302641350f9f3eaeba09
 
 # Misc
 .DEFAULT_GOAL = help
 .RECIPEPREFIX +=
 .PHONY: $(filter-out vendor node_modules,$(MAKECMDGOALS))
 
+# The application reaches PostgreSQL through a transaction-mode pooler in production.
+POOLER_PHP = $(DOCKER_COMPOSE) exec -T -e APP_ENV=test \
+	-e 'DATABASE_URL=postgresql://$(DB_USER):$(DB_PASSWORD)@pooler:5432/$(DB_NAME)?serverVersion=$(DB_VERSION)&charset=utf8' php
+LOG_STATEMENTS = $(DOCKER_COMPOSE) exec -T database psql --username=$(DB_USER) --dbname=$(DB_NAME) --quiet \
+	--command="ALTER DATABASE $(DB_NAME) SET log_statement = $(1)"
+
+# The Citus targets run in a database of their own: $(1) is its name.
+CITUS_PSQL = $(DOCKER_COMPOSE) --profile citus exec -T citus psql --username=$(DB_USER) --dbname=$(1)
+CITUS_PHP = $(DOCKER_COMPOSE) exec -T -e APP_ENV=test \
+	-e 'DATABASE_URL=postgresql://$(DB_USER):$(DB_PASSWORD)@citus:5432/$(1)?serverVersion=18&charset=utf8' php
+
+define RECREATE_CITUS_DATABASE
+$(call CITUS_PSQL,postgres) --quiet --command='DROP DATABASE IF EXISTS $(1) WITH (FORCE)' && \
+$(call CITUS_PSQL,postgres) --quiet --command='CREATE DATABASE $(1)' && \
+$(call CITUS_PSQL,$(1)) --quiet --command='CREATE EXTENSION citus'
+endef
+
 # Conditional execution based on CI environment variable
 EXEC_ENV ?= $(EXEC_PHP_TEST_ENV)
 ifeq ($(CI),1)
-  EXEC_ENV =
+  EXEC_ENV = env PHP_INI_SCAN_DIR=:$(CURDIR)/tests/php
 endif
 
 # Variables for environment and commands
@@ -115,10 +133,17 @@ define DOCKER_EXEC_WITH_ENV
 $(DOCKER_COMPOSE) exec $(DOCKER_TTY_FLAG) -e $(1) php $(2)
 endef
 
-define RUN_SCHEMA_CREATE_TOLERANT
-output=$$($(1) doctrine:mongodb:schema:create 2>&1); status=$$?; \
-printf '%s\n' "$$output"; \
-if [ $$status -ne 0 ] && ! printf '%s' "$$output" | grep -q 'already exists'; then exit $$status; fi
+# Creates the database if it is missing and applies every migration.
+define RUN_MIGRATIONS
+$(1) doctrine:database:create --if-not-exists --no-interaction && \
+$(1) doctrine:migrations:migrate --no-interaction --allow-no-migration
+endef
+
+# Starts from an empty schema, so the migrations themselves are tested too.
+define RECREATE_DATABASE
+$(1) doctrine:database:create --if-not-exists --no-interaction && \
+$(1) doctrine:schema:drop --full-database --force --no-interaction && \
+$(call RUN_MIGRATIONS,$(1))
 endef
 
 # Conditional execution based on CI environment variable
@@ -193,6 +218,29 @@ forbid-static-methods: ## Prevent static method declarations in project PHP file
 architecture-guard: ## Prevent forbidden production source patterns
 	$(EXEC_ENV) php scripts/check-architecture.php
 
+security-blockers-guard: ## Fail while a security blocker of the production exposure is open
+	python3 scripts/security_blockers_guard.py
+
+helper-tests: ## Run the tests of the Python helpers in scripts/
+	python3 -m pytest -q -p no:cacheprovider scripts/tests
+
+image-check: ## Check the production image given by IMAGE
+	bash scripts/check-image.sh "$(IMAGE)"
+
+chart-library: ## Download the pinned library chart of the platform
+	bash scripts/chart/library.sh
+
+chart-test: chart-library ## Lint, test and check the Helm chart against the platform
+	bash scripts/chart/test.sh
+
+chart-readiness: ## Refuse placeholders in the values of CHART_ENV (test or prod)
+	python3 scripts/chart/readiness.py --env $(or $(CHART_ENV),test)
+
+alerts-test: ## Test the alert rules and the links to their runbooks
+	$(DOCKER) run --rm -v "$(CURDIR)/deploy/chart:/chart:ro" -v "$(CURDIR)/deploy/tests:/tests:ro" \
+		--entrypoint promtool $(PROMETHEUS_IMAGE) test rules /tests/alerts_test.yaml
+	python3 -m pytest -q -p no:cacheprovider scripts/tests/test_alert_runbooks.py
+
 psalm: forbid-static-methods architecture-guard ## A static analysis tool for finding errors in PHP applications
 	$(EXEC_ENV) $(PSALM)
 
@@ -253,6 +301,7 @@ deptrac-debug: ## Find files unassigned for Deptrac
 	$(EXEC_ENV) $(DEPTRAC) debug:unassigned --config-file=deptrac.yaml
 
 ensure-test-services: ## Ensure required Docker services for test suites are running
+	@scripts/dev_token.py --key-only
 	@attempt=1; \
 	max_attempts=$${DOCKER_COMPOSE_UP_RETRIES:-5}; \
 	retry_delay=$${DOCKER_COMPOSE_UP_RETRY_DELAY_SECONDS:-5}; \
@@ -267,7 +316,7 @@ ensure-test-services: ## Ensure required Docker services for test suites are run
 		attempt=$$((attempt + 1)); \
 		sleep $$retry_delay; \
 	done; \
-	$(DOCKER_COMPOSE) exec php sh -lc 'mkdir -p var/cache/dev/doctrine/odm/mongodb/Proxies var/cache/test var/log && chmod -R 777 var/cache var/log'
+	$(DOCKER_COMPOSE) exec php sh -lc 'mkdir -p var/cache/dev var/cache/test var/log && chmod -R 777 var/cache var/log'
 
 ensure-coverage-driver: ensure-test-services ## Ensure the PHP container exposes Xdebug for coverage-dependent targets
 	@if $(DOCKER_COMPOSE) exec $(DOCKER_TTY_FLAG) php php --ri xdebug >/dev/null 2>&1; then \
@@ -284,8 +333,42 @@ ensure-coverage-driver: ensure-test-services ## Ensure the PHP container exposes
 
 setup-test-db: ensure-test-services ## Create database for testing purposes
 	$(SYMFONY_TEST_ENV) c:c
-	-$(SYMFONY_TEST_ENV) doctrine:mongodb:schema:drop
-	@$(call RUN_SCHEMA_CREATE_TOLERANT,$(SYMFONY_TEST_ENV))
+	@$(call RECREATE_DATABASE,$(SYMFONY_TEST_ENV))
+
+migrations-migrate: ensure-test-services ## Apply the database migrations that have not run yet
+	@$(call RUN_MIGRATIONS,$(SYMFONY))
+
+migrations-diff-check: setup-test-db ## Fail when the migrations and the entity mapping describe different schemas
+	$(SYMFONY_TEST_ENV) doctrine:schema:validate
+
+integration-tests-pooler: setup-test-db ## Run the integration tests through PgBouncer in transaction mode
+	$(DOCKER_COMPOSE) --profile pooler up --detach --wait pooler
+	@since=$$(date -u +%Y-%m-%dT%H:%M:%SZ); \
+	$(call LOG_STATEMENTS,'all') && \
+	{ $(POOLER_PHP) $(PHPUNIT) --testsuite=Integration; status=$$?; } ; \
+	$(call LOG_STATEMENTS,'none') && [ $$status -eq 0 ] && \
+	$(DOCKER_COMPOSE) logs --no-log-prefix --since "$$since" database | python3 scripts/check_pooler_statements.py
+
+forbid-legacy-stack: ## Fail when a removed technology comes back into the dependencies or the code
+	./scripts/forbid-legacy-stack.sh
+
+shard-rules: ## Check the shard-ready rules in the mapping, the migrations and src/
+	python3 -m unittest discover --start-directory tests/Citus --pattern '*_test.py'
+	python3 scripts/check_shard_rules.py
+
+citus-guard: ensure-test-services ## Prove on a Citus container that the migrated schema can be distributed by tenant
+	$(DOCKER_COMPOSE) --profile citus up --detach --wait citus
+	@$(call RECREATE_CITUS_DATABASE,citus_guard)
+	$(call CITUS_PHP,citus_guard) php bin/console doctrine:migrations:migrate --no-interaction
+	python3 scripts/citus_guard.py --tables tests/Citus/tables.json -- $(call CITUS_PSQL,citus_guard)
+
+citus-guard-negative: ensure-test-services ## Prove that the Citus guard rejects tables that break the rules
+	$(DOCKER_COMPOSE) --profile citus up --detach --wait citus
+	@$(call RECREATE_CITUS_DATABASE,citus_guard_negative)
+	$(call CITUS_PHP,citus_guard_negative) php vendor/bin/doctrine-migrations migrate --no-interaction \
+		--configuration=tests/Citus/negative/migrations.json --db-configuration=tests/Citus/negative/connection.php
+	python3 scripts/citus_guard.py --tables tests/Citus/negative/tables.json \
+		--expect-failures tests/Citus/negative/expected.json -- $(call CITUS_PSQL,citus_guard_negative)
 
 behat: setup-test-db ## A php framework for autotesting business expectations
 	$(EXEC_ENV) $(BEHAT)
@@ -344,9 +427,9 @@ integration-negative-tests: ## Run integration negative tests
 	$(EXEC_ENV) $(PHPUNIT) --testsuite=Negative
 
 fixtures-load: ## Run fixtures
-	$(SYMFONY_TEST_ENV) doctrine:mongodb:fixtures:load -n || true
+	$(SYMFONY_TEST_ENV) app:seed-schemathesis-data
 
-tests-with-coverage: ensure-coverage-driver ## Run tests with coverage
+tests-with-coverage: ensure-coverage-driver setup-test-db ## Run tests with coverage
 	$(RUN_TESTS_COVERAGE)
 
 negative-tests-with-coverage: ensure-coverage-driver ## Run negative tests with coverage reporting
@@ -355,8 +438,8 @@ negative-tests-with-coverage: ensure-coverage-driver ## Run negative tests with 
 all-tests: unit-tests integration-tests memory-tests behat ## Run unit, integration, memory and e2e tests
 
 worker-mode-verification: ## Run repeated smoke load tests against the running FrankenPHP worker mode stack
-	@default_load_test_port=$$(if [ "$${LOAD_TEST_API_SCHEME:-https}" = "http" ]; then printf '%s' "$${HTTP_PORT:-80}"; else printf '%s' "$${HTTPS_PORT:-443}"; fi); \
-	LOAD_TEST_API_SCHEME="$${LOAD_TEST_API_SCHEME:-https}" \
+	@default_load_test_port=$$(if [ "$${LOAD_TEST_API_SCHEME:-http}" = "http" ]; then printf '%s' "$${HTTP_PORT:-80}"; else printf '%s' "$${HTTPS_PORT:-443}"; fi); \
+	LOAD_TEST_API_SCHEME="$${LOAD_TEST_API_SCHEME:-http}" \
 	LOAD_TEST_API_HOST="$${LOAD_TEST_API_HOST:-localhost}" \
 	LOAD_TEST_API_PORT="$${LOAD_TEST_API_PORT:-$$default_load_test_port}" \
 	SOAK_ITERATIONS="$(SOAK_ITERATIONS)" \
@@ -442,15 +525,11 @@ analyze-complexity-csv: ## Export complexity analysis as CSV using PHPMetrics
 	@bash scripts/analyze-complexity.sh csv $(if $(N),$(N),20)
 
 reset-db: ensure-test-services ## Recreate the database schema for ephemeral test runs
-	@$(SYMFONY) doctrine:mongodb:cache:clear-metadata
-	-@$(SYMFONY) doctrine:mongodb:schema:drop
-	@$(call RUN_SCHEMA_CREATE_TOLERANT,$(SYMFONY))
+	@$(call RECREATE_DATABASE,$(SYMFONY))
 
 load-fixtures: ## Build the DB, control the schema validity, and load fixtures
-	@$(SYMFONY) doctrine:mongodb:cache:clear-metadata
-	-@$(SYMFONY) doctrine:mongodb:schema:drop
-	@$(call RUN_SCHEMA_CREATE_TOLERANT,$(SYMFONY))
-	@$(EXEC_PHP) php bin/console doctrine:mongodb:fixtures:load --no-interaction || true
+	@$(call RECREATE_DATABASE,$(SYMFONY))
+	@$(SYMFONY) app:seed-schemathesis-data
 
 cache-clear: ## Clears and warms up the application cache for a given environment and debug mode
 	$(SYMFONY) c:c
@@ -472,9 +551,11 @@ purge: ## Purge cache and logs
 	fi
 
 up: ## Start the docker hub (FrankenPHP, database, redis, support services)
+	@scripts/dev_token.py --key-only
 	$(DOCKER_COMPOSE) up --detach
 
 build: ## Builds the images (FrankenPHP and support services)
+	@scripts/dev_token.py --key-only
 	$(DOCKER_COMPOSE) build --pull --no-cache
 
 down: ## Stop the docker hub
@@ -491,13 +572,17 @@ new-logs: ## Show live logs
 	@$(DOCKER_COMPOSE) logs --tail=0 --follow
 
 .PHONY: start
-start: ensure-test-services build-k6-docker ## Start docker, wait for required services, and build k6
+start: ensure-test-services build-k6-docker ## Start docker, migrate the database, and build k6
+	@$(call RUN_MIGRATIONS,$(SYMFONY))
 
 start-load-test-stack: ## Start a benchmark-friendly worker-mode stack without dev hot-reload watchers
 	$(LOAD_TEST_STACK_ENV) $(MAKE) start
 
 setup-load-test-db: ## Reset the benchmark-friendly load-test stack database
 	$(LOAD_TEST_STACK_ENV) $(MAKE) setup-test-db
+
+dev-token: ## Print an access token for the local stack, ROLE=ROLE_USER for one without administrator rights
+	@scripts/dev_token.py $(or $(ROLE),ROLE_ADMIN)
 
 ps: ## Check docker containers
 	$(DOCKER_COMPOSE) ps
@@ -508,10 +593,10 @@ stop: ## Stop docker and the Symfony binary server
 commands: ## List all Symfony commands
 	@$(SYMFONY) list
 
-coverage-html: ensure-coverage-driver ## Create the code coverage report with PHPUnit
+coverage-html: ensure-coverage-driver setup-test-db ## Create the code coverage report with PHPUnit
 	$(DOCKER_COMPOSE) exec -e XDEBUG_MODE=coverage php php -d memory_limit=-1 vendor/bin/phpunit --coverage-html=coverage/html
 
-coverage-xml: ensure-coverage-driver ## Create the code coverage report with PHPUnit
+coverage-xml: ensure-coverage-driver setup-test-db ## Create the code coverage report with PHPUnit
 	$(DOCKER_COMPOSE) exec -e XDEBUG_MODE=coverage php php -d memory_limit=-1 vendor/bin/phpunit --coverage-clover coverage/coverage.xml
 
 generate-openapi-spec: ## Generate OpenAPI specification
@@ -529,6 +614,7 @@ schemathesis-validate: ensure-test-services reset-db generate-openapi-spec ## Ru
 	@chmod 0777 "$(SCHEMATHESIS_REPORT_DIR)"
 	$(EXEC_PHP) php bin/console app:seed-schemathesis-data
 	@phases="$(SCHEMATHESIS_PHASES)"; \
+	token="$$(scripts/dev_token.py)"; \
 	output_log="$(SCHEMATHESIS_OUTPUT_LOG)"; \
 	if grep -Eq '^[[:space:]]+links:' .github/openapi-spec/spec.yaml; then \
 		phases="$$phases,stateful"; \
@@ -541,7 +627,6 @@ schemathesis-validate: ensure-test-services reset-db generate-openapi-spec ## Ru
 		-v "$(SCHEMATHESIS_REPORT_DIR):/reports" \
 		$(SCHEMATHESIS_IMAGE) run /schema/spec.yaml \
 		--url "$(SCHEMATHESIS_API_URL)" \
-		--tls-verify false \
 		--checks all \
 		--exclude-checks "$(SCHEMATHESIS_EXCLUDED_CHECKS)" \
 		--phases="$$phases" \
@@ -562,8 +647,10 @@ schemathesis-validate: ensure-test-services reset-db generate-openapi-spec ## Ru
 		--coverage-report-html-path /reports/schema-coverage.html \
 		--coverage-report-markdown-path /reports/schema-coverage.md \
 		--coverage-show-missing parameters \
+		--header "Authorization: Bearer $$token" \
 		--header "X-Schemathesis-Test: cleanup-customers" > "$$output_log" 2>&1; \
 	status=$$?; \
+	grep -rlF "$$token" "$(SCHEMATHESIS_REPORT_DIR)" | xargs -r sed -i "s/$$token/[token]/g"; \
 	cat "$$output_log"; \
 	if [ $$status -ne 0 ]; then \
 		exit $$status; \
@@ -594,6 +681,7 @@ ci: ## Run comprehensive CI checks (excludes bats and load tests)
 	@failed_checks=""; \
 	echo "1️⃣  Validating repository configuration..."; \
 	if ! make validate-configuration; then failed_checks="$$failed_checks\n❌ configuration validation"; fi; \
+	if ! make forbid-legacy-stack; then failed_checks="$$failed_checks\n❌ legacy stack"; fi; \
 	echo "2️⃣  Validating composer.json and composer.lock..."; \
 	if ! make composer-validate; then failed_checks="$$failed_checks\n❌ composer validation"; fi; \
 	echo "3️⃣  Checking Symfony requirements..."; \
@@ -610,8 +698,9 @@ ci: ## Run comprehensive CI checks (excludes bats and load tests)
 	if ! make phpmd; then failed_checks="$$failed_checks\n❌ PHPMD quality analysis"; fi; \
 	echo "9️⃣  Running code quality analysis with PHPInsights..."; \
 	if ! make phpinsights; then failed_checks="$$failed_checks\n❌ PHPInsights quality analysis"; fi; \
-	echo "🔟  Validating architecture with Deptrac..."; \
+	echo "🔟  Validating architecture with Deptrac and the shard-ready rules..."; \
 	if ! make deptrac; then failed_checks="$$failed_checks\n❌ Deptrac architecture validation"; fi; \
+	if ! make shard-rules; then failed_checks="$$failed_checks\n❌ shard-ready rules"; fi; \
 	echo "1️⃣1️⃣ Running complete test suite (unit, integration, memory, e2e)..."; \
 	if ! make unit-tests; then failed_checks="$$failed_checks\n❌ unit tests"; fi; \
 	if ! make integration-tests; then failed_checks="$$failed_checks\n❌ integration tests"; fi; \

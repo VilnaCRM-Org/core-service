@@ -9,6 +9,7 @@ use App\Shared\Application\Observability\Emitter\BusinessMetricsEmitterInterface
 use App\Shared\Application\Observability\Factory\CacheRefreshMetricFactory;
 use App\Shared\Application\Resolver\CachePoolResolverInterface;
 use App\Shared\Application\Resolver\CacheRefreshCommandHandlerResolverInterface;
+use App\Shared\Infrastructure\Cache\CacheKeyBuilder;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\Cache\ItemInterface;
 use Throwable;
@@ -19,14 +20,15 @@ use Throwable;
 final readonly class CacheRefreshCommandHandler
 {
     private const DEDUPE_TTL_SECONDS = 60;
-    private const DEDUPE_KEY_PREFIX = 'cache_refresh.dedupe.';
+    private const DEDUPE_KEY_PREFIX = 'cache_refresh.dedupe';
 
     public function __construct(
         private CacheRefreshCommandHandlerResolverInterface $resolver,
         private CachePoolResolverInterface $cachePoolResolver,
         private LoggerInterface $logger,
         private BusinessMetricsEmitterInterface $metricsEmitter,
-        private CacheRefreshMetricFactory $metricFactory
+        private CacheRefreshMetricFactory $metricFactory,
+        private CacheKeyBuilder $cacheKeyBuilder
     ) {
     }
 
@@ -174,6 +176,9 @@ final readonly class CacheRefreshCommandHandler
 
     private function dedupeCacheKey(CacheRefreshCommand $command): string
     {
-        return self::DEDUPE_KEY_PREFIX . $command->dedupeKey();
+        return $this->cacheKeyBuilder->build(
+            self::DEDUPE_KEY_PREFIX,
+            $command->dedupeKey()
+        );
     }
 }

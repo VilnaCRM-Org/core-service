@@ -133,7 +133,7 @@ src/
 │   │
 │   └── Infrastructure/
 │       └── Repository/                 # Repository implementations
-│           └── MongoDBCustomerRepository.php
+│           └── OrmCustomerRepository.php
 │
 ├── Internal/                           # Internal services
 │   └── HealthCheck/
@@ -165,13 +165,13 @@ src/
         │   ├── Command/
         │   └── Event/
         └── DoctrineType/
-            ├── UlidType.php
-            └── DomainUuidType.php
+            ├── UlidDbalType.php
+            └── TenantIdDbalType.php
 
 config/
 └── doctrine/                           # Doctrine XML mappings
-    ├── Customer.mongodb.xml            # NOT in Domain layer!
-    └── Product.mongodb.xml
+    ├── Customer.orm.xml                # NOT in Domain layer!
+    └── Product.orm.xml
 ```
 
 ## Violation Fix Map: Where Files Should Go
@@ -206,20 +206,20 @@ Customer.php (Domain)           →   Customer.php (Domain) - Pure entity
 
 ### Domain → Doctrine Annotations
 
-**Violation**: `uses Doctrine\ODM\MongoDB\Mapping\Annotations`
+**Violation**: `uses Doctrine\ORM\Mapping`
 
-| FROM (Wrong)                                                     | TO (Correct)                           |
-| ---------------------------------------------------------------- | -------------------------------------- |
-| `src/Customer/Domain/Entity/Customer.php` with `#[ODM\Document]` | `config/doctrine/Customer.mongodb.xml` |
+| FROM (Wrong)                                                   | TO (Correct)                       |
+| -------------------------------------------------------------- | ---------------------------------- |
+| `src/Customer/Domain/Entity/Customer.php` with `#[ORM\Entity]` | `config/doctrine/Customer.orm.xml` |
 
 **Move annotations to XML**:
 
 ```
-Customer.php                    →   config/doctrine/Customer.mongodb.xml
-├─ #[ODM\Document]              →   <document name="..." collection="...">
-├─ #[ODM\Id]                    →     <field name="id" id="true"/>
-├─ #[ODM\Field]                 →     <field name="email" type="string"/>
-└─ #[ODM\EmbedOne]              →     <embed-one field="..."/>
+Customer.php                    →   config/doctrine/Customer.orm.xml
+├─ #[ORM\Entity]                →   <entity name="..." table="...">
+├─ #[ORM\Id]                    →     <id name="ulid" type="ulid" column="id">
+├─ #[ORM\Column]                →     <field name="email" type="string" />
+└─ #[ORM\Embedded]              →     <embedded name="..." class="..." />
 ```
 
 ---
@@ -324,10 +324,10 @@ src/{Context}/Application/
 ```bash
 src/{Context}/Infrastructure/
 └── Repository/
-    └── {Technology}{Entity}Repository.php  # MongoDBCustomerRepository.php
+    └── {Technology}{Entity}Repository.php  # OrmCustomerRepository.php
 
 config/doctrine/
-└── {Entity}.mongodb.xml                    # Customer.mongodb.xml
+└── {Entity}.orm.xml                        # Customer.orm.xml
 ```
 
 ## Real-World Examples from CodelyTV
@@ -385,7 +385,7 @@ src/Shared/Domain/
 | Violation Type                 | Source File                  | Destination                                             |
 | ------------------------------ | ---------------------------- | ------------------------------------------------------- |
 | Domain → Symfony Validator     | Entity with `#[Assert]`      | New Value Object in Domain/ValueObject/                 |
-| Domain → Doctrine              | Entity with `#[ODM]`         | XML mapping in config/doctrine/                         |
+| Domain → Doctrine              | Entity with `#[ORM]`         | XML mapping in config/doctrine/                         |
 | Domain → API Platform          | Entity with `#[ApiResource]` | YAML in config/api_platform/ OR DTO in Application/DTO/ |
 | Infrastructure → Handler       | Direct handler injection     | Use CommandBusInterface                                 |
 | Application → External Service | Direct service call          | Create Domain interface, Infrastructure implementation  |

@@ -76,16 +76,15 @@ final class CustomerCreatedEventTest extends UnitTestCase
         self::assertSame($occurredOn, $event->occurredOn());
     }
 
-    public function testGeneratedEventIdUsesPrefixedRandomHex(): void
+    public function testGeneratedEventIdIsUuidVersion7(): void
     {
         $eventId = (new CustomerCreatedEvent(
             (string) $this->faker->ulid(),
             $this->faker->email()
         ))->eventId();
 
-        self::assertStringStartsWith('customer_created_', $eventId);
         self::assertMatchesRegularExpression(
-            '/^customer_created_[0-9a-f]{32}$/',
+            '/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/',
             $eventId
         );
     }

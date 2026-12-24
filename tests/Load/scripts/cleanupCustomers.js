@@ -29,7 +29,10 @@ export default function cleanupCustomers() {
   let hasMore = true;
 
   while (hasMore) {
-    const response = http.get(`${utils.getBaseHttpUrl()}/customers?page=${page}&itemsPerPage=30`);
+    const response = http.get(
+      `${utils.getBaseHttpUrl()}/customers?page=${page}&itemsPerPage=30`,
+      utils.getAuthorizedHeader()
+    );
 
     if (response.status !== 200) {
       console.error(`Failed to fetch customers page ${page}: ${response.status}`);
@@ -47,7 +50,11 @@ export default function cleanupCustomers() {
     console.log(`Processing ${customers.length} customers from page ${page}...`);
 
     for (const customer of customers) {
-      const deleteResponse = http.del(`${utils.getBaseDomain()}${customer['@id']}`);
+      const deleteResponse = http.del(
+        `${utils.getBaseDomain()}${customer['@id']}`,
+        null,
+        utils.getAuthorizedHeader()
+      );
 
       if (deleteResponse.status === 204) {
         customersDeleted++;
@@ -76,7 +83,8 @@ export default function cleanupCustomers() {
 
   while (hasMore) {
     const response = http.get(
-      `${utils.getBaseUrl()}/customer_statuses?page=${page}&itemsPerPage=30`
+      `${utils.getBaseUrl()}/customer_statuses?page=${page}&itemsPerPage=30`,
+      utils.getAuthorizedHeader()
     );
 
     if (response.status !== 200) {
@@ -95,7 +103,11 @@ export default function cleanupCustomers() {
     console.log(`Processing ${statuses.length} statuses from page ${page}...`);
 
     for (const status of statuses) {
-      const deleteResponse = http.del(`${utils.getBaseDomain()}${status['@id']}`);
+      const deleteResponse = http.del(
+        `${utils.getBaseDomain()}${status['@id']}`,
+        null,
+        utils.getAuthorizedHeader()
+      );
 
       if (deleteResponse.status === 204) {
         statusesDeleted++;
@@ -117,7 +129,10 @@ export default function cleanupCustomers() {
   hasMore = true;
 
   while (hasMore) {
-    const response = http.get(`${utils.getBaseUrl()}/customer_types?page=${page}&itemsPerPage=30`);
+    const response = http.get(
+      `${utils.getBaseUrl()}/customer_types?page=${page}&itemsPerPage=30`,
+      utils.getAuthorizedHeader()
+    );
 
     if (response.status !== 200) {
       console.error(`Failed to fetch types page ${page}: ${response.status}`);
@@ -135,7 +150,11 @@ export default function cleanupCustomers() {
     console.log(`Processing ${types.length} types from page ${page}...`);
 
     for (const type of types) {
-      const deleteResponse = http.del(`${utils.getBaseDomain()}${type['@id']}`);
+      const deleteResponse = http.del(
+        `${utils.getBaseDomain()}${type['@id']}`,
+        null,
+        utils.getAuthorizedHeader()
+      );
 
       if (deleteResponse.status === 204) {
         typesDeleted++;

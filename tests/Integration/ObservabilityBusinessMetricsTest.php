@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
+use App\Shared\Application\Observability\Metric\MessagingBrokerUpMetric;
 use App\Shared\Application\Observability\Metric\ValueObject\MetricDimension;
 use App\Tests\Unit\Shared\Infrastructure\Observability\BusinessMetricsEmitterSpy;
 
 final class ObservabilityBusinessMetricsTest extends BaseApiCase
 {
-    public function testDoesNotEmitBusinessMetricForHealthEndpoint(): void
+    public function testHealthEndpointReportsOnlyTheBroker(): void
     {
         $client = self::createClient();
         $client->disableReboot();
@@ -24,9 +25,8 @@ final class ObservabilityBusinessMetricsTest extends BaseApiCase
         // Re-get spy after request
         $spy = $client->getContainer()->get(BusinessMetricsEmitterSpy::class);
 
-        // Health endpoints are excluded from business metrics
-        // (high frequency, infrastructure concern)
-        self::assertSame(0, $spy->count());
+        // A health check counts as no endpoint invocation, it only reports the broker
+        self::assertEquals([new MessagingBrokerUpMetric(true)], $spy->emittedRaw());
     }
 
     public function testEmitsBusinessMetricForCustomerEndpoint(): void

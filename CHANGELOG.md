@@ -1,7 +1,31 @@
 # Unreleased
 
+### Changed API behavior
+
+- **#422:** a malformed `ulid` filter now returns `400` with a problem response. This covers an unknown operator, a value that is not a ULID and a value without an operator. REST used to ignore most of them or fail with `500`. GraphQL returns an error. The `next` and `previous` links of an empty page contain the cursor of the request. They used to contain numbers such as `ulid[lt]=-29`, which led back to the first page.
+- **#421:** deleting a customer type or status that customers still use returns `409`. It used to leave customers with a broken reference.
+- **#421:** text with a NUL character returns `422`, because PostgreSQL cannot store it.
+- **#335:** `itemsPerPage` and GraphQL `first` return at most 30 items.
+- **#335:** a GraphQL `last` above 30 is refused.
+- **#344:** a GraphQL request with more than 5 mutations is refused.
+- **#352:** when two requests write the same e-mail address at the same time, the second one gets `422`. It used to get `500`.
+- **#343:** a GraphQL request with more than 10 queries is refused. Aliases of one query count too.
+- **#410:** an outage of the cache or the message broker no longer fails `/api/health`. A database outage still does.
+- **#421:** customers with equal sort values are now ordered by ULID, in the direction of the last requested order, instead of by insertion.
+- **#403:** the OpenAPI specification marks the page links of a collection as nullable. This comes from the updated API Platform.
+
+### Operations
+
+- **#401:** the containers serve plain HTTP on port 8080; TLS ends at the edge of the platform. The Mercure hub, the EMF metrics and the direct AWS calls are removed. Metrics are Prometheus series on port 9090.
+- **#401:** the local address is `http://localhost`. `HTTPS_PORT` and `HTTP3_PORT` have no effect any more.
+- **#401:** the production image holds no settings; every value comes from the environment ([deployment.md](docs/deployment.md)).
+- **#401:** a Helm chart in `deploy/chart` runs the service on Kubernetes. A job migrates the database before the new pods start.
+- **#403:** the packages with known security advisories are updated.
+
 ### Features
 
+- **#398:** store data in PostgreSQL 19 through Doctrine ORM instead of MongoDB. `DATABASE_URL` replaces `DB_URL`. Existing MongoDB data is not migrated, because the service has no live data.
+- **#399:** tenant-aware schema, one tenant filter, and CI checks for the [shard-ready rules](docs/shard-ready-rules.md). `CORE_TENANCY_MODE` and `CORE_DEFAULT_TENANT_ID` are new.
 - **#176:** add layered asynchronous cache invalidation and refresh. Customer cache TTLs can be tuned with integer environment variables: `CUSTOMER_CACHE_DETAIL_TTL` (default 600), `CUSTOMER_CACHE_LOOKUP_TTL` (default 300), `CUSTOMER_CACHE_COLLECTION_TTL` (default 300), `CUSTOMER_CACHE_REFERENCE_TTL` (default 1800), and `CUSTOMER_CACHE_NEGATIVE_LOOKUP_TTL` (default 60). These map to `CustomerCachePolicyCollection` constructor arguments for detail, lookup, collection, reference, and negative lookup policies.
 
 # [0.9.0](https://github.com/VilnaCRM-Org/core-service/compare/v0.8.0...v0.9.0) (2025-12-21)

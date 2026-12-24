@@ -88,7 +88,7 @@ Infrastructure ───────> Domain + Application
 | ------------------ | ---------------------------------------------------------- |
 | **Domain**         | ❌ Nothing (pure PHP, SPL, domain-specific libraries only) |
 | **Application**    | ✅ Domain, Infrastructure, Symfony, API Platform           |
-| **Infrastructure** | ✅ Domain, Application, Symfony, Doctrine, MongoDB         |
+| **Infrastructure** | ✅ Domain, Application, Symfony, Doctrine, PostgreSQL      |
 
 **See**: [DIRECTORY-STRUCTURE.md](DIRECTORY-STRUCTURE.md) for complete file placement guide.
 
@@ -248,17 +248,34 @@ interface CustomerRepositoryInterface
 ### Implementation (Infrastructure Layer)
 
 ```php
-// src/Core/{Context}/Infrastructure/Repository/{Entity}Repository.php
-final class CustomerRepository implements CustomerRepositoryInterface
+// src/Core/{Context}/Infrastructure/Repository/Orm{Entity}Repository.php
+final class OrmCustomerRepository extends BaseRepository implements CustomerRepositoryInterface
 {
     public function __construct(
-        private readonly DocumentManager $documentManager
-    ) {}
+        ManagerRegistry $registry,
+        UlidValidator $ulidValidator,
+        UlidTransformer $ulidTransformer,
+        private readonly TenantIdResolverInterface $tenantIdResolver
+    ) {
+        parent::__construct($registry, Customer::class, $ulidValidator, $ulidTransformer);
+    }
 
-    public function save(Customer $customer): void
+    // BaseRepository gives save() and delete(): persist or remove, then flush
+
+    public function findById(string $id): ?Customer
     {
-        $this->documentManager->persist($customer);
-        $this->documentManager->flush();
+        return $this->find($id);
+    }
+
+    /** @return array<string, object> */
+    protected function identifier(Ulid $ulid): array
+    {
+        return ['tenantId' => $this->tenantIdResolver->resolve(), 'ulid' => $ulid];
+    }
+
+    protected function constraintException(ConstraintViolationException $exception): Throwable
+    {
+        return $exception;
     }
 }
 ```
@@ -267,7 +284,7 @@ final class CustomerRepository implements CustomerRepositoryInterface
 
 ```yaml
 App\Core\Customer\Domain\Repository\CustomerRepositoryInterface:
-  alias: App\Core\Customer\Infrastructure\Repository\CustomerRepository
+  alias: App\Core\Customer\Infrastructure\Repository\OrmCustomerRepository
 ```
 
 ---

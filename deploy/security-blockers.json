@@ -1,0 +1,25 @@
+{
+  "repository": "VilnaCRM-Org/core-service",
+  "blockers": [
+    {
+      "issue": 330,
+      "summary": "Anonymous create, read, update and delete on customer personal data (CWE-306)"
+    },
+    {
+      "issue": 332,
+      "summary": "No function-level authorization on customer types and statuses (CWE-862)"
+    },
+    {
+      "issue": 335,
+      "summary": "Page size chosen by the client without a maximum (CWE-770)"
+    },
+    {
+      "issue": 343,
+      "summary": "Filters on reference values without a usable index (CWE-400)"
+    },
+    {
+      "issue": 344,
+      "summary": "Many aliased GraphQL mutations in one request (CWE-770)"
+    }
+  ]
+}

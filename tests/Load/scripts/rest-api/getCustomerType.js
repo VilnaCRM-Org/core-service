@@ -31,7 +31,7 @@ export default function getCustomerType(data) {
     return;
   }
 
-  const response = http.get(`${utils.getBaseDomain()}${data.typeId}`);
+  const response = http.get(`${utils.getBaseDomain()}${data.typeId}`, utils.getAuthorizedHeader());
 
   utils.checkResponse(response, 'is status 200', res => res.status === 200);
 }
@@ -39,6 +39,6 @@ export default function getCustomerType(data) {
 export function teardown(data) {
   // Clean up the test customer type
   if (data.typeId) {
-    http.del(`${utils.getBaseDomain()}${data.typeId}`);
+    http.del(`${utils.getBaseDomain()}${data.typeId}`, null, utils.getAuthorizedHeader());
   }
 }

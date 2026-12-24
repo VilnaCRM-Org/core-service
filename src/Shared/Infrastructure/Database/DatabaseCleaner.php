@@ -4,38 +4,36 @@ declare(strict_types=1);
 
 namespace App\Shared\Infrastructure\Database;
 
-use Doctrine\ODM\MongoDB\DocumentManager;
+use Doctrine\ORM\EntityManagerInterface;
 
 final readonly class DatabaseCleaner
 {
     public function __construct(
-        private DocumentManager $documentManager
+        private EntityManagerInterface $entityManager
     ) {
     }
 
-    public function dropCollections(string ...$collections): void
+    /**
+     * Empty the tables of the given entities, for every tenant.
+     *
+     * @param class-string ...$entityClasses
+     */
+    public function truncate(string ...$entityClasses): void
     {
-        foreach ($collections as $collection) {
-            $this->dropCollection($collection);
-        }
-
-        $this->documentManager->clear();
-    }
-
-    private function dropCollection(string $collection): void
-    {
-        $documentCollection = $this->documentManager->getDocumentCollection($collection);
-        $database = $this->documentManager->getDocumentDatabase($collection);
-        $existingCollections = iterator_to_array(
-            $database->listCollectionNames([
-                'filter' => ['name' => $documentCollection->getCollectionName()],
-            ])
-        );
-
-        if ($existingCollections === []) {
+        if ($entityClasses === []) {
             return;
         }
 
-        $documentCollection->drop();
+        $tables = array_map(
+            fn (string $entityClass): string => $this->entityManager
+                ->getClassMetadata($entityClass)
+                ->getTableName(),
+            $entityClasses
+        );
+
+        $this->entityManager->getConnection()->executeStatement(
+            sprintf('TRUNCATE TABLE %s CASCADE', implode(', ', $tables))
+        );
+        $this->entityManager->clear();
     }
 }

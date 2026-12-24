@@ -23,6 +23,12 @@ workspace {
                     createStatusProcessor = component "CreateStatusProcessor" "Processes HTTP requests for status creation" "RequestProcessor" {
                         tags "Item"
                     }
+                    customerReferenceDeleteProcessor = component "CustomerReferenceDeleteProcessor" "Deletes a type or status and refuses while customers use it" "RequestProcessor" {
+                        tags "Item"
+                    }
+                    customerEmailConflictProcessor = component "CustomerEmailConflictProcessor" "Reports a lost race for an email address as a validation error" "RequestProcessor" {
+                        tags "Item"
+                    }
                     createTypeProcessor = component "CreateTypeProcessor" "Processes HTTP requests for type creation" "RequestProcessor" {
                         tags "Item"
                     }
@@ -101,22 +107,40 @@ workspace {
                 }
 
                 group "Infrastructure" {
-                    mongoCustomerRepository = component "MongoCustomerRepository" "Manages access to customers" "Repository" {
+                    ormCustomerRepository = component "OrmCustomerRepository" "Manages access to customers" "Repository" {
                         tags "Item"
                     }
-                    mongoStatusRepository = component "MongoStatusRepository" "Manages access to statuses" "Repository" {
+                    ormStatusRepository = component "OrmStatusRepository" "Manages access to statuses" "Repository" {
                         tags "Item"
                     }
-                    mongoTypeRepository = component "MongoTypeRepository" "Manages access to types" "Repository" {
+                    ormTypeRepository = component "OrmTypeRepository" "Manages access to types" "Repository" {
+                        tags "Item"
+                    }
+                    tenantFilter = component "TenantFilter" "Adds the tenant condition to every query on a tenant table" "Filter" {
+                        tags "Item"
+                    }
+                    tenantFilterActivator = component "TenantFilterActivator" "Points the tenant filter at the tenant of the request or message" "Filter" {
+                        tags "Item"
+                    }
+                    tenantQueryExtension = component "TenantQueryExtension" "Points the tenant filter at the current tenant before each API Platform read" "Extension" {
+                        tags "Item"
+                    }
+                    tenantIdResolver = component "ScopedTenantIdResolver" "Resolves the tenant of the request or message" "Resolver" {
+                        tags "Item"
+                    }
+                    tenantRequestListener = component "TenantRequestListener" "Rejects a business request without a tenant" "EventListener" {
+                        tags "Item"
+                    }
+                    tenantMiddleware = component "TenantMiddleware" "Carries the tenant with every message" "Middleware" {
                         tags "Item"
                     }
                     cachedCustomerRepository = component "CachedCustomerRepository" "Reads customers through Redis-backed cache policies with repository fallback" "Repository" {
                         tags "Item"
                     }
-                    cacheInvalidationDoctrineEventListener = component "CacheInvalidationDoctrineEventListener" "Observes MongoDB ODM flush changes and schedules cache invalidation" "EventListener" {
+                    cacheInvalidationDoctrineEventListener = component "CacheInvalidationDoctrineEventListener" "Observes Doctrine ORM flush changes and schedules cache invalidation" "EventListener" {
                         tags "Item"
                     }
-                    cacheInvalidationTagResolver = component "CacheInvalidationTagResolver" "Resolves document changes into cache tags for the active context" "Resolver" {
+                    cacheInvalidationTagResolver = component "CacheInvalidationTagResolver" "Resolves entity changes into cache tags for the active context" "Resolver" {
                         tags "Item"
                     }
                     cacheRefreshPolicyResolver = component "CacheRefreshPolicyResolver" "Resolves cache refresh policies by context and cache family" "Resolver" {
@@ -128,13 +152,16 @@ workspace {
                     eventBus = component "InMemorySymfonyEventBus" "Handles event publishing" "EventBus" {
                         tags "Item"
                     }
-                    awsEmfMetricsEmitter = component "AwsEmfBusinessMetricsEmitter" "Emits metrics in AWS EMF format" "Emitter" {
+                    prometheusMetricsEmitter = component "PrometheusBusinessMetricsEmitter" "Counts business metrics in the memory of the pod" "Emitter" {
                         tags "Item"
                     }
                     apiEndpointMetricsSubscriber = component "ApiEndpointBusinessMetricsSubscriber" "Emits metrics for API endpoint invocations" "EventSubscriber" {
                         tags "Item"
                     }
-                    emfPayloadFactory = component "EmfPayloadFactory" "Creates EMF payload objects" "Factory" {
+                    metricsController = component "MetricsController" "Serves /metrics/app on the management port" "Controller" {
+                        tags "Item"
+                    }
+                    prometheusStorage = component "ApcuPrometheusStorage" "Keeps the series that all workers of the pod share" "Storage" {
                         tags "Item"
                     }
                     kernelTerminateEvent = component "KernelTerminateEvent" "Symfony kernel event fired after response is sent" "FrameworkEvent" {
@@ -142,16 +169,16 @@ workspace {
                     }
                 }
 
-                database = component "Database" "Stores application data" "MongoDB" {
+                database = component "Database" "Stores application data" "PostgreSQL 19" {
                     tags "Database"
                 }
-                cache = component "Cache" "Caches application data" "Redis" {
+                cache = component "Cache" "Caches application data" "Valkey" {
                     tags "Database"
                 }
                 messageBroker = component "Message Broker" "Handles asynchronous messaging" "AWS SQS" {
                     tags "Database"
                 }
-                cloudWatch = component "CloudWatch" "AWS CloudWatch for metrics and monitoring" "AWS CloudWatch" {
+                prometheus = component "Prometheus" "Scrapes the metrics and judges a canary" "Prometheus-compatible store" {
                     tags "ExternalService"
                 }
 
@@ -160,22 +187,38 @@ workspace {
                 customerPutProcessor -> updateCustomerCommandHandler "dispatches UpdateCustomerCommand"
                 createCustomerCommandHandler -> customer "creates"
                 updateCustomerCommandHandler -> customer "updates"
-                createCustomerCommandHandler -> mongoCustomerRepository "persists via"
-                updateCustomerCommandHandler -> mongoCustomerRepository "uses"
-                mongoCustomerRepository -> customer "save and load"
-                mongoCustomerRepository -> database "accesses data"
+                createCustomerCommandHandler -> ormCustomerRepository "persists via"
+                updateCustomerCommandHandler -> ormCustomerRepository "uses"
+                ormCustomerRepository -> customer "save and load"
+                ormCustomerRepository -> database "accesses data"
 
                 createStatusProcessor -> createStatusCommandHandler "dispatches CreateStatusCommand"
                 createStatusCommandHandler -> customerStatus "creates"
-                createStatusCommandHandler -> mongoStatusRepository "persists via"
-                mongoStatusRepository -> customerStatus "save and load"
-                mongoStatusRepository -> database "accesses data"
+                createStatusCommandHandler -> ormStatusRepository "persists via"
+                ormStatusRepository -> customerStatus "save and load"
+                ormStatusRepository -> database "accesses data"
 
                 createTypeProcessor -> createTypeCommandHandler "dispatches CreateTypeCommand"
                 createTypeCommandHandler -> customerType "creates"
-                createTypeCommandHandler -> mongoTypeRepository "persists via"
-                mongoTypeRepository -> customerType "save and load"
-                mongoTypeRepository -> database "accesses data"
+                createTypeCommandHandler -> ormTypeRepository "persists via"
+                ormTypeRepository -> customerType "save and load"
+                ormTypeRepository -> database "accesses data"
+
+                customerReferenceDeleteProcessor -> ormTypeRepository "deletes via"
+                customerReferenceDeleteProcessor -> ormStatusRepository "deletes via"
+                customerEmailConflictProcessor -> createCustomerProcessor "wraps"
+                customerEmailConflictProcessor -> customerPatchProcessor "wraps"
+                customerEmailConflictProcessor -> customerPutProcessor "wraps"
+
+                tenantFilterActivator -> tenantIdResolver "asks for the tenant"
+                tenantQueryExtension -> tenantFilterActivator "activates"
+                tenantRequestListener -> tenantFilterActivator "activates"
+                tenantMiddleware -> tenantFilterActivator "activates"
+                tenantMiddleware -> messageBroker "stamps messages for"
+                tenantFilterActivator -> tenantFilter "sets the tenant of"
+                tenantMiddleware -> tenantIdResolver "sets the tenant of the message in"
+                ormCustomerRepository -> tenantFilter "queries through"
+                ormCustomerRepository -> tenantIdResolver "builds keys with the tenant of"
 
                 healthCheckController -> healthCheckEvent "creates"
                 healthCheckEvent -> dbCheckSubscriber "triggers"
@@ -204,7 +247,7 @@ workspace {
                 customerUpdatedMetricsSubscriber -> businessMetricsEmitterInterface "emits via"
                 customerDeletedMetricsSubscriber -> businessMetricsEmitterInterface "emits via"
                 customerCacheInvalidationSubscribers -> cacheInvalidationCommandHandler "dispatch invalidation"
-                mongoCustomerRepository -> cacheInvalidationDoctrineEventListener "flush changes observed by"
+                ormCustomerRepository -> cacheInvalidationDoctrineEventListener "flush changes observed by"
                 cacheInvalidationDoctrineEventListener -> cacheInvalidationTagResolver "resolves tags through"
                 cacheInvalidationDoctrineEventListener -> cacheInvalidationCommandHandler "dispatches after flush"
                 cacheInvalidationCommandHandler -> cache "invalidates tags"
@@ -212,14 +255,15 @@ workspace {
                 messageBroker -> cacheRefreshCommandHandler "delivers cache refresh work"
                 cacheRefreshCommandHandler -> cacheRefreshCommandHandlerResolver "routes through"
                 cacheRefreshCommandHandlerResolver -> customerCacheRefreshCommandHandler "selects customer warmer"
-                customerCacheRefreshCommandHandler -> mongoCustomerRepository "loads source data"
+                customerCacheRefreshCommandHandler -> ormCustomerRepository "loads source data"
                 customerCacheRefreshCommandHandler -> cache "warms entries"
                 cachedCustomerRepository -> cacheRefreshPolicyResolver "resolves cache policies"
                 cachedCustomerRepository -> cache "reads and stores entries"
-                cachedCustomerRepository -> mongoCustomerRepository "falls back on misses"
-                businessMetricsEmitterInterface -> awsEmfMetricsEmitter "implemented by"
-                awsEmfMetricsEmitter -> emfPayloadFactory "uses"
-                awsEmfMetricsEmitter -> cloudWatch "sends EMF logs to"
+                cachedCustomerRepository -> ormCustomerRepository "falls back on misses"
+                businessMetricsEmitterInterface -> prometheusMetricsEmitter "implemented by"
+                prometheusMetricsEmitter -> prometheusStorage "adds to"
+                metricsController -> prometheusStorage "reads"
+                prometheus -> metricsController "scrapes on the management port"
                 apiEndpointMetricsSubscriber -> businessMetricsEmitterInterface "emits via"
             }
         }

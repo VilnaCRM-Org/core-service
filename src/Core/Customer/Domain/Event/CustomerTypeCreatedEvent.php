@@ -18,7 +18,7 @@ final class CustomerTypeCreatedEvent extends DomainEvent
         ?string $occurredOn = null
     ) {
         parent::__construct(
-            $eventId ?? $this->generateEventId('customer_type_created_'),
+            $eventId ?? $this->generateEventId(),
             $occurredOn
         );
     }

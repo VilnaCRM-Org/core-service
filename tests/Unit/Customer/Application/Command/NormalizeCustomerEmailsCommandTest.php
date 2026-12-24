@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Customer\Application\Command;
 
 use App\Core\Customer\Application\Command\NormalizeCustomerEmailsCommand;
 use App\Core\Customer\Domain\Entity\Customer;
+use App\Core\Customer\Domain\Exception\CustomerEmailAlreadyUsedException;
 use App\Core\Customer\Domain\Repository\CustomerStreamRepositoryInterface;
 use App\Tests\Unit\UnitTestCase;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -30,19 +31,6 @@ final class NormalizeCustomerEmailsCommandTest extends UnitTestCase
         $this->tester = new CommandTester(
             $application->find('customer:emails:normalize')
         );
-    }
-
-    /**
-     * Wrap customers in a generator so the test asserts the command streams
-     * the cursor lazily rather than materialising an array.
-     *
-     * @param Customer ...$customers
-     *
-     * @return \Generator<int, Customer>
-     */
-    private function customerStream(Customer ...$customers): \Generator
-    {
-        yield from $customers;
     }
 
     public function testNormalizesMixedCaseEmail(): void
@@ -231,8 +219,8 @@ final class NormalizeCustomerEmailsCommandTest extends UnitTestCase
     public function testSkipsCustomerWhenSaveHitsConcurrentConflict(): void
     {
         // A unique-index collision can slip past hasConflict() if another
-        // process inserts the canonical email first (TOCTOU); the driver throws
-        // a RuntimeException on save. The command must skip that record (count
+        // process inserts the canonical email first (TOCTOU); the repository
+        // then rejects the save. The command must skip that record (count
         // it as skipped) and keep going instead of crashing the backfill.
         $customer = $this->mixedCaseCustomer('Race@Example.COM', 'ulid-race');
 
@@ -253,20 +241,28 @@ final class NormalizeCustomerEmailsCommandTest extends UnitTestCase
             ->expects($this->once())
             ->method('save')
             ->with($customer)
-            ->willThrowException(new \RuntimeException('E11000 duplicate key'));
+            ->willThrowException(new CustomerEmailAlreadyUsedException());
 
         $this->tester->execute([]);
 
         $this->tester->assertCommandIsSuccessful();
         $output = $this->tester->getDisplay();
-        self::assertStringContainsString('conflicted', $output);
+        self::assertStringContainsString('Skipped customer "ulid-race"', $output);
         self::assertStringContainsString('Normalized 0 customer email(s)', $output);
         self::assertStringContainsString('skipped 1 conflicting record(s)', $output);
     }
 
     /**
-     * @return Customer&MockObject
+     * Wrap customers in a generator so the test asserts the command streams
+     * the customers lazily rather than materialising an array.
+     *
+     * @return \Generator<int, Customer>
      */
+    private function customerStream(Customer ...$customers): \Generator
+    {
+        yield from $customers;
+    }
+
     private function mixedCaseCustomer(
         string $email,
         string $ulid

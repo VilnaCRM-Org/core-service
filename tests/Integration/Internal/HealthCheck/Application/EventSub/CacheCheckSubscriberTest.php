@@ -7,6 +7,7 @@ namespace App\Tests\Integration\Internal\HealthCheck\Application\EventSub;
 use App\Internal\HealthCheck\Application\EventSub\CacheCheckSubscriber;
 use App\Internal\HealthCheck\Domain\Event\HealthCheckEvent;
 use App\Tests\Integration\BaseApiCase;
+use Psr\Log\NullLogger;
 use ReflectionClass;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
@@ -21,7 +22,7 @@ final class CacheCheckSubscriberTest extends BaseApiCase
     {
         parent::setUp();
         $this->cache = new ArrayAdapter();
-        $this->subscriber = new CacheCheckSubscriber($this->cache);
+        $this->subscriber = new CacheCheckSubscriber($this->cache, new NullLogger());
     }
 
     public function testInitialHealthCheckSetsCache(): void

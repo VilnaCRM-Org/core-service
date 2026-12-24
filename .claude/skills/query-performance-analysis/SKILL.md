@@ -13,7 +13,7 @@ Use this skill when:
 - Profiler shows many database queries for single operation
 - Need to detect N+1 query problems
 - Query execution time is high
-- Missing index warnings in MongoDB logs
+- Slow statements in the PostgreSQL log
 - Performance regression after code changes
 - Planning safe index migrations for production
 - Need to verify index effectiveness
@@ -48,58 +48,54 @@ Analyze query performance, detect N+1 issues, identify missing indexes, and crea
 **When Adding Indexes:**
 
 - [ ] Index covers actual query patterns
-- [ ] Compound index field order correct
+- [ ] Index starts with `tenant_id` and ends with `id`
 - [ ] Index creation is safe for production
 - [ ] Verification steps included
-- [ ] Index usage confirmed with explain()
+- [ ] Index usage confirmed with `EXPLAIN (ANALYZE, BUFFERS)`
 
 ---
 
 ## Quick Start: 5-Step Performance Analysis
 
-### Step 1: Enable MongoDB Profiler
+### Step 1: Log Every Statement
 
 ```bash
-# Connect to MongoDB container
-docker compose exec database mongosh -u root -p secret --authenticationDatabase admin
+# Connect to the PostgreSQL container
+docker compose exec database psql --username=core --dbname=core
 ```
 
-```javascript
-// List all databases to find yours
-show dbs
-
-// Switch to your application database (app for this project)
-use app
-
-// Enable profiler (level 2 = all operations)
-db.setProfilingLevel(2, { slowms: 100 })
-
-// Verify profiling is enabled
-db.getProfilingStatus()
+```sql
+-- Log all statements with their duration (local only)
+ALTER DATABASE core SET log_min_duration_statement = 0;
 ```
 
-**Note**: Use `show dbs` to see all databases. The application database is typically the one with data (not 'admin', 'config', or 'local'). This project uses `app` as the database name.
+```bash
+# The setting is for new connections, so restart the PHP worker
+docker compose restart php
+```
+
+**Note**: The local database, the user and the password come from `DB_NAME`, `DB_USER` and `DB_PASSWORD` in `.env`.
 
 ### Step 2: Run Your Endpoint
 
 ```bash
 # Test endpoint
-curl http://localhost/api/customers
+curl -H "Authorization: Bearer $(make --silent dev-token)" http://localhost/api/customers
 ```
 
 ### Step 3: Analyze Query Patterns
 
-```javascript
-// View recent queries
-db.system.profile.find().sort({ ts: -1 }).limit(10).pretty();
+```bash
+# View recent statements
+docker compose logs --since 1m database | grep "duration:"
 
-// Find repeated queries (N+1 pattern)
-db.system.profile.aggregate([
-  { $group: { _id: '$command.filter', count: { $sum: 1 } } },
-  { $match: { count: { $gt: 10 } } },
-  { $sort: { count: -1 } },
-]);
+# Find repeated statements (N+1 pattern)
+docker compose logs --since 1m --no-log-prefix database \
+  | grep -oE "(execute [^:]+|statement): .*" | sed "s/^[^:]*: //" \
+  | sort | uniq -c | sort -rn | head
 ```
+
+With `pg_stat_statements` you get the same as a table. See [reference/postgresql-profiling-guide.md](reference/postgresql-profiling-guide.md).
 
 ### Step 4: Check for Performance Issues
 
@@ -111,18 +107,18 @@ db.system.profile.aggregate([
 
 **Slow Query Symptoms**:
 
-- `millis` field >100ms
-- `planSummary: "COLLSCAN"` (collection scan)
-- High `docsExamined` vs `nReturned`
+- `duration` >100ms
+- `Seq Scan` on a large table
+- High `Rows Removed by Filter` compared with the returned rows
 
-### Step 5: Disable Profiler (Important!)
+### Step 5: Reset the Logging (Important!)
 
-```javascript
-// After analysis, disable profiler to avoid overhead
-db.setProfilingLevel(0);
+```sql
+-- After analysis, reset the setting to avoid overhead
+ALTER DATABASE core RESET log_min_duration_statement;
 
-// Or enable only slow query logging (production)
-db.setProfilingLevel(1, { slowms: 200 });
+-- Or log only slow statements (production)
+ALTER DATABASE core SET log_min_duration_statement = 200;
 ```
 
 ---
@@ -139,13 +135,15 @@ db.setProfilingLevel(1, { slowms: 200 });
 // ❌ BAD: N+1 problem
 $customers = $repository->findAll();  // 1 query
 foreach ($customers as $customer) {
-    $type = $typeRepository->find($customer->getTypeId());  // N queries!
+    $orders = $orderRepository->findByCustomer($customer);  // N queries!
 }
 
-// ✅ GOOD: Eager loading
-$qb = $this->createQueryBuilder(Customer::class);
-$qb->field('type')->prime(true);  // Eager load
-$customers = $qb->getQuery()->execute();
+// ✅ GOOD: Eager loading of an association with a fetch join
+$customers = $this->createQueryBuilder('customer')
+    ->innerJoin('customer.type', 'type')
+    ->addSelect('type')
+    ->getQuery()
+    ->getResult();
 ```
 
 **See**: [examples/n-plus-one-detection.md](examples/n-plus-one-detection.md) for complete guide
@@ -154,30 +152,39 @@ $customers = $qb->getQuery()->execute();
 
 ### Issue 2: Slow Queries (No Index)
 
-**Detection**: EXPLAIN shows `COLLSCAN`, execution time >100ms
+**Detection**: EXPLAIN shows `Seq Scan`, execution time >100ms
 
-**Fix**: Add index
+**Fix**: Add index. The example is the index on `lead_source`, which this repository already has
 
-```javascript
-// Check query performance
-db.customers.find({ email: 'test@example.com' }).explain('executionStats');
+```sql
+-- Check query performance
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT * FROM customers
+WHERE tenant_id = '0194fa8e-c23b-0000-0000-000000000000' AND lead_source = 'Google'
+ORDER BY id DESC LIMIT 30;
 
-// If stage: "COLLSCAN" → add index
+-- If "Seq Scan" with many "Rows Removed by Filter" → add index
 ```
 
 **Add index in XML mapping**:
 
 ```xml
-<!-- config/doctrine/Customer.mongodb.xml -->
+<!-- config/doctrine/Customer.orm.xml -->
 <indexes>
-    <index><key name="email" order="asc"/></index>
+    <index name="idx_customers_lead_source" columns="tenant_id,lead_source,id" />
 </indexes>
 ```
 
-**Apply schema update**:
+**Add the same index in a migration and apply it**:
+
+```php
+$this->addSql('CREATE INDEX idx_customers_lead_source ON customers (tenant_id, lead_source, id)');
+```
 
 ```bash
-docker compose exec php bin/console doctrine:mongodb:schema:update
+make migrations-migrate
+make migrations-diff-check
+make shard-rules
 ```
 
 **See**: [examples/slow-query-analysis.md](examples/slow-query-analysis.md) for EXPLAIN interpretation
@@ -186,35 +193,33 @@ docker compose exec php bin/console doctrine:mongodb:schema:update
 
 ### Issue 3: Missing Indexes on Filtered Fields
 
-#### Cursor pagination + ULID (\_id) index strategy (this repo)
+#### Cursor pagination + ULID index strategy (this repo)
 
-This service uses **cursor pagination** on `ulid` via API Platform, and Doctrine ODM maps `ulid` as the MongoDB document identifier (`_id`) via:
+This service uses **cursor pagination** on `ulid` via API Platform. Doctrine ORM maps `ulid` to the native `uuid` column `id`, and the tenant is part of the primary key:
 
 ```xml
-<id field-name="ulid" type="ulid" strategy="NONE" />
+<id name="tenantId" type="tenant_id" column="tenant_id"><generator strategy="NONE" /></id>
+<id name="ulid" type="ulid" column="id"><generator strategy="NONE" /></id>
 ```
 
-**Best practice** for cursor pagination with filters is a **compound index** that starts with the filter field(s) and ends with the cursor field:
+**Best practice** for cursor pagination with filters is a **multi-column index** that starts with `tenant_id`, has the filter column(s) in the middle and ends with the cursor column:
 
-- `{ phone: 1, _id: 1 }` (API Platform filter by `phone`, cursor by `ulid/_id`)
-- `{ createdAt: 1, _id: 1 }` (date filter + cursor)
+- `(tenant_id, phone, id)` (API Platform filter by `phone`, cursor by `ulid`)
+- `(tenant_id, created_at, id)` (date filter + cursor)
 
-In XML mappings, you should still declare the cursor part as `ulid` (Doctrine will materialize it as `_id` in Mongo):
+In XML mappings, use the column names, not the property names:
 
 ```xml
-<index>
-  <key name="phone" order="asc" />
-  <key name="ulid" order="asc" />
-</index>
+<index name="idx_customers_phone" columns="tenant_id,phone,id" />
 ```
 
 **Detection**: Queries filter/sort on fields without indexes
 
 **Common patterns needing indexes**:
 
-- WHERE clause fields: `status = 'active'`
-- ORDER BY fields: `createdAt DESC`
-- Compound filters: `status = 'active' AND type = 'premium'`
+- WHERE clause columns: `status_id = ?`
+- ORDER BY columns: `created_at DESC`
+- Combined filters: `status_id = ? AND type_id = ?`
 
 **See**: [reference/index-strategies.md](reference/index-strategies.md) for index selection guide
 
@@ -235,20 +240,34 @@ In XML mappings, you should still declare the cursor part as `ulid` (Doctrine wi
 
 ## Safe Index Migrations
 
-**MongoDB 4.2+** uses an optimized hybrid index build approach:
+A normal `CREATE INDEX` blocks every write to the table until the index is ready. `CREATE INDEX CONCURRENTLY` lets reads and writes continue:
 
-- Obtains exclusive locks **only briefly** at start and end of the build
-- Allows concurrent reads and writes during most of the build process
-- **Note**: Brief locking at start/end can still impact write latency
+- It scans the table twice, so it takes longer
+- It cannot run inside a transaction, so it needs a migration of its own with `isTransactional()` returning `false`
+- **Note**: It waits for older transactions. If it fails, it leaves an invalid index that you must drop
 
-**Recommendation**: For all production index builds, schedule index creation during low-traffic periods or maintenance windows to avoid latency spikes. This is important regardless of collection size, but exercise extra caution with large collections, as longer build times increase the risk and duration of impact.
+**Recommendation**: Use a normal `CREATE INDEX` for a new or small table. Use `CREATE INDEX CONCURRENTLY` for a large table that is in use, and run it during low-traffic periods.
+
+```php
+public function isTransactional(): bool
+{
+    return false;
+}
+
+public function up(Schema $schema): void
+{
+    $this->addSql(
+        'CREATE INDEX CONCURRENTLY idx_customers_lead_source ON customers (tenant_id, lead_source, id)'
+    );
+}
+```
 
 ### Production Migration Strategy
 
-1. **Add index to XML mapping**
+1. **Add index to XML mapping and to a migration** with the same name
 2. **Schedule during low traffic** (or maintenance window for large collections)
-3. **Run schema update**: `doctrine:mongodb:schema:update`
-4. **Verify index created**: `db.collection.getIndexes()`
+3. **Run the migration**: `make migrations-migrate`
+4. **Verify index created and valid**: `\d customers` in `psql` shows no `INVALID`
 5. **Verify index is used**: Run EXPLAIN on queries
 6. **Measure performance improvement**
 
@@ -293,34 +312,33 @@ final class CustomerEndpointTest extends ApiTestCase
 ## Quick Commands Reference
 
 ```bash
-# Enable profiler
-docker compose exec database mongosh -u root -p secret --authenticationDatabase admin
+# Open psql
+docker compose exec database psql --username=core --dbname=core
 ```
 
-```javascript
-// List databases, then use the one with your application data
-show dbs
-use app  // Application database name for this project
+```sql
+-- Log all statements of new connections
+ALTER DATABASE core SET log_min_duration_statement = 0;
 
-// Enable profiler
-db.setProfilingLevel(2, { slowms: 100 })
+-- View slow statements (needs the pg_stat_statements extension)
+SELECT calls, mean_exec_time, query FROM pg_stat_statements
+WHERE mean_exec_time > 100 ORDER BY mean_exec_time DESC;
 
-// View slow queries
-db.system.profile.find({ millis: { $gt: 100 } }).sort({ millis: -1 })
+-- Check indexes
+\d customers
 
-// Check indexes
-db.customers.getIndexes()
+-- EXPLAIN query
+EXPLAIN (ANALYZE, BUFFERS) SELECT * FROM customers
+WHERE tenant_id = '0194fa8e-c23b-0000-0000-000000000000' AND email = 'test@example.com';
 
-// EXPLAIN query
-db.customers.find({ email: "test@example.com" }).explain("executionStats")
-
-// IMPORTANT: Disable profiler after analysis
-db.setProfilingLevel(0)
+-- IMPORTANT: Reset the logging after analysis
+ALTER DATABASE core RESET log_min_duration_statement;
 ```
 
 ```bash
-# Update schema (creates indexes)
-docker compose exec php bin/console doctrine:mongodb:schema:update
+# Apply migrations (creates indexes), then compare them with the mapping
+make migrations-migrate
+make migrations-diff-check
 ```
 
 ---
@@ -357,7 +375,7 @@ docker compose exec php bin/console doctrine:mongodb:schema:update
 ### Reference Guides
 
 - **[reference/performance-thresholds.md](reference/performance-thresholds.md)** - Acceptable performance limits
-- **[reference/mongodb-profiler-guide.md](reference/mongodb-profiler-guide.md)** - Complete profiler documentation
+- **[reference/postgresql-profiling-guide.md](reference/postgresql-profiling-guide.md)** - Statement log, `pg_stat_statements` and plans
 - **[reference/index-strategies.md](reference/index-strategies.md)** - When to use which index type
 
 ---
@@ -368,71 +386,64 @@ docker compose exec php bin/console doctrine:mongodb:schema:update
 | ----------- | -------------------------- | ---------------------------- |
 | **Purpose** | **WHAT** indexes to add    | **HOW** to create indexes    |
 | **Focus**   | Performance analysis       | Schema definition            |
-| **Tools**   | EXPLAIN, profiler          | Doctrine ODM, XML mappings   |
+| **Tools**   | EXPLAIN, statement log     | Doctrine ORM, migrations     |
 | **When**    | Debugging slow queries     | Creating entities/migrations |
-| **Output**  | Performance insights       | XML configuration            |
+| **Output**  | Performance insights       | XML mapping and migration    |
 
-**Workflow**: Use this skill to **identify** needed indexes, then use database-migrations for **XML syntax**.
+**Workflow**: Use this skill to **identify** needed indexes, then use database-migrations for the **XML and migration syntax**.
 
 ---
 
 ## Troubleshooting
 
-**Issue**: Can't enable MongoDB profiler
+**Issue**: The log shows no statements
 
-**Solution**: Verify MongoDB version (4.0+), check permissions, ensure connected to correct database
+**Solution**: `ALTER DATABASE ... SET` works for new connections only. Restart the `php` container and run `SHOW log_min_duration_statement` in a new `psql` session
 
 ---
 
-**Issue**: EXPLAIN shows COLLSCAN but index exists
+**Issue**: EXPLAIN shows Seq Scan but index exists
 
 **Solution**:
 
-1. Verify index covers your query pattern
-2. Check compound index field order
-3. Ensure query uses indexed fields exactly
+1. Check the table size: PostgreSQL reads a small table faster without an index
+2. Verify the index starts with `tenant_id` and the filtered column, and the query has the tenant condition
+3. Check that the query uses the column itself, not a function such as `LOWER(email)`
+4. Run `ANALYZE customers` when the table changed a lot
+5. Look for an `INVALID` index in `\d customers`
 
 ---
 
-**Issue**: Container name error: "service 'mongodb' not found"
+**Issue**: Container name error: "service 'postgres' is not running" or "no such service"
 
-**Solution**: Use `database` as the service name (not `mongodb`):
+**Solution**: Use `database` as the service name:
 
 ```bash
-docker compose exec database mongosh  # ✅ Correct
-docker compose exec mongodb mongosh   # ❌ Wrong - service doesn't exist
+docker compose exec database psql --username=core --dbname=core  # ✅ Correct
+docker compose exec postgres psql                                # ❌ Wrong - service doesn't exist
 ```
 
 ---
 
 **Issue**: Database name unknown
 
-**Solution**: List databases to find the application database:
+**Solution**: Look at `DB_NAME` in `.env`, or list the databases and tables:
 
 ```bash
-# Connect and list all databases
-docker compose exec database mongosh -u root -p secret --authenticationDatabase admin --eval "db.getMongo().getDBNames()"
-
-# Or interactively - identify your database first
-docker compose exec database mongosh -u root -p secret --authenticationDatabase admin
+docker compose exec database psql --username=core --list
+docker compose exec database psql --username=core --dbname=core --command='\dt'
 ```
 
-```javascript
-// Look for the database with your application data (not 'admin', 'config', or 'local')
-show dbs
-
-// Use your application database (app for this project, contains customers, customer_types, customer_statuses)
-use app
-```
+The application database contains `customers`, `customer_types` and `customer_statuses`.
 
 ---
 
 ## External Resources
 
-- **[MongoDB EXPLAIN Documentation](https://docs.mongodb.com/manual/reference/explain-results/)**
-- **[MongoDB Profiler](https://docs.mongodb.com/manual/tutorial/manage-the-database-profiler/)**
-- **[MongoDB Indexing Strategies](https://docs.mongodb.com/manual/applications/indexes/)**
-- **[Doctrine ODM Performance](https://www.doctrine-project.org/projects/doctrine-mongodb-odm/en/latest/reference/performance.html)**
+- **[Using EXPLAIN](https://www.postgresql.org/docs/current/using-explain.html)**
+- **[pg_stat_statements](https://www.postgresql.org/docs/current/pgstatstatements.html)**
+- **[PostgreSQL Indexes](https://www.postgresql.org/docs/current/indexes.html)**
+- **[Doctrine ORM Performance](https://www.doctrine-project.org/projects/doctrine-orm/en/current/reference/improving-performance.html)**
 
 ---
 
@@ -440,19 +451,20 @@ use app
 
 ### DO ✅
 
-- Enable profiler in development for every new feature
+- Log all statements in development for every new feature
 - Analyze queries before deploying to production
 - Add performance tests to prevent regressions
 - Use eager loading to prevent N+1 queries
 - Create indexes for frequently filtered/sorted fields
-- Disable profiler after analysis (avoid overhead)
+- Reset the logging after analysis (avoid overhead)
 
 ### DON'T ❌
 
-- Leave profiler level 2 enabled in production
+- Leave `log_min_duration_statement = 0` enabled in production
 - Add indexes without analyzing query patterns
 - Ignore N+1 warnings (they compound quickly)
 - Skip EXPLAIN analysis before adding indexes
 - Forget to verify index is actually used after creation
-- Hardcode database names (use `DB_NAME` variable or identify from `show dbs` first)
-- Assume index creation is completely non-blocking (brief locks still occur at start/end)
+- Hardcode database names (use `DB_NAME` variable or identify from `psql --list` first)
+- Assume index creation is non-blocking (a normal `CREATE INDEX` blocks writes)
+- Run `EXPLAIN (ANALYZE)` on an `INSERT`, `UPDATE` or `DELETE` outside a transaction that you roll back: it executes the statement

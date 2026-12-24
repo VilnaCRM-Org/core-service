@@ -9,7 +9,7 @@ use App\Shared\Domain\Bus\Event\DomainEvent;
 /**
  * Envelope for domain events sent via Symfony Messenger
  *
- * Contains serialized event data for transport over SQS.
+ * Contains serialized event data for the message broker.
  * Uses DomainEvent::toPrimitives() for serialization.
  */
 final readonly class DomainEventEnvelope

@@ -6,7 +6,7 @@ This document outlines the API endpoints in the Core Service, as defined in the 
 
 You can go [here](https://github.com/VilnaCRM-Org/core-service/blob/main/.github/openapi-spec/spec.yaml), to get our OpenAPI specification as a `.yaml` file, and then use [Swagger Editor](https://editor.swagger.io/) to browse it.
 
-If you've set up Core Service **locally**, you can check [this URL](https://localhost/api/docs) to see the same OpenAPI specification with an interactive interface.
+If you've set up Core Service **locally**, you can check [this URL](http://localhost/api/docs) to see the same OpenAPI specification with an interactive interface.
 
 ### How to read the documentation
 
@@ -16,7 +16,7 @@ You can also send a request, by clicking the `Try it out` button in the upper ri
 
 ## GraphQL specification
 
-If you've set up Core Service **locally**, you can check [this URL](https://localhost/api/graphql) to see the GraphQL specification with an interactive GraphQL playground interface.
+If you've set up Core Service **locally**, you can check [this URL](http://localhost/api/graphql) to see the GraphQL specification with an interactive GraphQL playground interface.
 
 ### How to read the documentation
 
@@ -27,6 +27,22 @@ On the left side of the screen, you'll see a place for writing queries, from it 
 Learn more about [GraphQL Queries and Mutations](https://graphql.org/learn/queries/).
 
 Learn more about [Developer Guide](developer-guide.md).
+
+## Access token
+
+Every endpoint needs an access token, except `/api/health` and `/api/docs`. Customer types and statuses can only be changed with `ROLE_ADMIN` ([Security](security.md#authentication-and-authorization)). On the local stack, print a token that is valid for one hour:
+
+```bash
+make dev-token
+```
+
+Paste it into **Authorize** on the page of the API documentation, or send it yourself:
+
+```bash
+curl --header "Authorization: Bearer $(make --silent dev-token ROLE=ROLE_USER)" http://localhost/api/customers
+```
+
+In the GraphQL IDE, add `{"Authorization": "Bearer <token>"}` under **Headers**.
 
 ## Available REST API Endpoints
 
@@ -63,11 +79,17 @@ Learn more about [Developer Guide](developer-guide.md).
 | PATCH  | `/api/customer_statuses/{id}` | Update a customer status            |
 | DELETE | `/api/customer_statuses/{id}` | Delete a customer status            |
 
+A type or status that customers still use cannot be deleted; the API answers `409`.
+
+In a create or update request, a text with a NUL character and an e-mail address that another customer already has are refused with `422`, also when two requests create the same address at the same time.
+
 ### Health Check
 
 | Method | Endpoint      | Description                 |
 | ------ | ------------- | --------------------------- |
 | GET    | `/api/health` | Check service health status |
+
+The answer is `204`, or `500` when the database does not answer. An outage of the cache or the message broker does not fail this check.
 
 ## Available GraphQL Operations
 
@@ -91,6 +113,22 @@ Learn more about [Developer Guide](developer-guide.md).
 - `createCustomerStatus(input: CreateCustomerStatusInput!)` - Create a new customer status
 - `updateCustomerStatus(input: UpdateCustomerStatusInput!)` - Update an existing customer status
 - `deleteCustomerStatus(input: DeleteCustomerStatusInput!)` - Delete a customer status
+
+One request may hold at most 5 mutations or 10 queries, aliases included. The service refuses a request with more.
+
+## Pagination
+
+- `itemsPerPage` (REST) and `first` (GraphQL) set the page size. The default and the maximum are both 30; a larger value returns 30 items. A GraphQL `last` above 30 is refused.
+- `page` selects a page by number.
+- `ulid[lt]`, `ulid[lte]`, `ulid[gt]`, `ulid[gte]` and `ulid[between]` page by id. This stays fast on large collections and skips no customer when new ones are added. Take the `ulid` of the last item as the next cursor:
+
+```
+GET /api/customers?order[ulid]=desc&itemsPerPage=30&ulid[lt]=01JFXK5QZ8M3W2V7N4T6R9B0CD
+```
+
+A `ulid` filter with an invalid value or operator returns `400`. The `next` and `previous` links of an empty page contain the cursor of your request. Neither page includes the item of that cursor.
+
+Items with equal sort values are ordered by `ulid`, in the direction of the last requested order.
 
 ## Filtering and Sorting
 

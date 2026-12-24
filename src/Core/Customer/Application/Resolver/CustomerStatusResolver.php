@@ -10,11 +10,13 @@ use ApiPlatform\Metadata\Operation;
 use App\Core\Customer\Application\DTO\StatusPatch;
 use App\Core\Customer\Domain\Entity\CustomerStatus;
 use App\Core\Customer\Domain\Exception\CustomerStatusNotFoundException;
+use App\Core\Customer\Domain\Repository\StatusRepositoryInterface;
 
 final readonly class CustomerStatusResolver
 {
     public function __construct(
         private IriConverterInterface $iriConverter,
+        private StatusRepositoryInterface $repository,
     ) {
     }
 
@@ -29,9 +31,21 @@ final readonly class CustomerStatusResolver
         $existing = $context['previous_data'] ?? null;
 
         return match (true) {
-            $existing instanceof CustomerStatus => $existing,
+            $existing instanceof CustomerStatus => $this->reload($existing),
             default => $this->resolveFromIri($data->id, $context, $operation),
         };
+    }
+
+    /**
+     * API Platform keeps a clone as the previous data. A clone is not a managed
+     * entity, so saving it would insert a second row.
+     */
+    private function reload(CustomerStatus $previous): CustomerStatus
+    {
+        $ulid = $previous->getUlid();
+
+        return $this->repository->find($ulid)
+            ?? throw new CustomerStatusNotFoundException($ulid);
     }
 
     /**

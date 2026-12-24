@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+# Check a production image: `make image-check IMAGE=<reference>` (S15.2).
+#
+#   1. it holds no .env value, credential file, git, Composer or test;
+#   2. it answers /ping with the restrictions of the pod: no capability, a read-only file system, an
+#      unprivileged user, no network, and only /tmp to write to;
+#   3. its access log holds no query string, also not the one of a redirect;
+#   4. it migrates an empty database like the Job of the chart: the same restrictions, without
+#      APP_SECRET and REDIS_URL.
+set -euo pipefail
+image="${1:?usage: scripts/check-image.sh <image>}"
+
+restricted=(--read-only --tmpfs '/tmp:size=64m,mode=1777' --cap-drop ALL
+  --security-opt no-new-privileges --memory 384m)
+
+docker run --rm "${restricted[@]}" --network none --entrypoint sh "${image}" -euc '
+  fail() { echo "check-image: $*" >&2; exit 1; }
+  [ "$(id -u)" -ne 0 ] || fail "the image runs as root"
+  found="$(find /srv/app -path /srv/app/vendor -prune -o \( -name ".env*" ! -name .env.local.php \
+    -o -name auth.json -o -name "*.pem" -o -name "*.key" -o -name .git -o -name tests \) -print)"
+  [ -z "$found" ] || fail "the image holds $found"
+  [ -z "$(find / -xdev -perm /6000 -type f 2>/dev/null)" ] || fail "the image holds SUID files"
+  names="$(php -r "echo implode(\",\", array_keys(require \"/srv/app/.env.local.php\"));")"
+  [ "$names" = APP_ENV ] || fail "the image holds settings: $names"
+  for tool in git composer; do
+    ! command -v "$tool" >/dev/null 2>&1 || fail "the image holds $tool"
+  done
+'
+
+# A redirect needs a signed-in user, so the image gets the local public key.
+root="$(cd "$(dirname "$0")/.." && pwd)"
+TOKEN="$("${root}/scripts/dev_token.py")"
+export TOKEN
+settings=(-e BUILD_DIGEST=sha256:check \
+  -e TRUSTED_PROXIES=127.0.0.1 -e MESSAGE_BROKER_ADDRESS= -e MESSENGER_RETRY_DELAY_MS=1 \
+  -e CORE_TENANCY_MODE=single -e CORE_DEFAULT_TENANT_ID=01JKX8XGHV0000000000000000 \
+  -e JWT_ISSUER=vilnacrm-user-service -e JWT_AUDIENCE=vilnacrm-api -e "JWT_PUBLIC_KEYSET=$(cat "${root}/.jwt/keyset.json")" \
+  -e DOMAIN_EVENTS_TRANSPORT_DSN=sync:// -e FAILED_DOMAIN_EVENTS_TRANSPORT_DSN=sync:// \
+  -e DEAD_DOMAIN_EVENTS_TRANSPORT_DSN=sync:// -e CACHE_REFRESH_TRANSPORT_DSN=sync:// \
+  -e FAILED_CACHE_REFRESH_TRANSPORT_DSN=sync://)
+container="$(docker run --detach "${restricted[@]}" --network none "${settings[@]}" -e APP_SECRET=check \
+  -e 'DATABASE_URL=postgresql://db.invalid/core?serverVersion=19' \
+  -e REDIS_URL=redis://cache.invalid "${image}")"
+network="check-image-$$"
+cleanup() {
+  docker rm --force --volumes "${container}" "${network}" >/dev/null 2>&1 || true
+  docker network rm "${network}" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+for _ in $(seq 30); do
+  if docker exec "${container}" /usr/local/bin/frankenphp-healthcheck; then
+    healthy=yes
+    break
+  fi
+  sleep 1
+done
+if [ -z "${healthy:-}" ]; then
+  docker logs "${container}" >&2
+  echo 'check-image: /ping does not answer' >&2
+  exit 1
+fi
+
+location="$(docker exec -e TOKEN "${container}" php -r '
+  $options = ["http" => ["follow_location" => 0, "ignore_errors" => true,
+    "header" => ["X-Forwarded-Uri: /?phone=leak-check", "X-Original-Uri: /?phone=leak-check",
+      "Authorization: Bearer " . getenv("TOKEN")]]];
+  file_get_contents("http://127.0.0.1:8080/api/customers/?phone=leak-check", false,
+    stream_context_create($options));
+  echo implode("\n", preg_grep("/^location:/i", $http_response_header));')"
+if [[ "${location}" != *leak-check* ]]; then
+  echo "check-image: no redirect of a trailing slash, so the log check proves nothing" >&2
+  exit 1
+fi
+logs="$(docker logs "${container}" 2>&1)"
+if [[ "${logs}" != *'/api/customers/?REDACTED'* || "${logs}" == *leak-check* ]]; then
+  echo 'check-image: the access log holds a query string' >&2
+  exit 1
+fi
+
+# An internal network: the Job reaches the database and nothing else.
+docker network create --internal "${network}" >/dev/null
+docker run --detach --name "${network}" --network "${network}" --network-alias database \
+  -e POSTGRES_USER=core -e POSTGRES_PASSWORD=check \
+  postgres:19@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8 >/dev/null
+for _ in $(seq 30); do
+  # Over TCP: the socket already answers while the image still initialises.
+  if docker exec "${network}" pg_isready -q -h 127.0.0.1 -U core; then
+    ready=yes
+    break
+  fi
+  sleep 1
+done
+if [ -z "${ready:-}" ]; then
+  docker logs "${network}" >&2
+  echo 'check-image: the test database does not start' >&2
+  exit 1
+fi
+docker run --rm "${restricted[@]}" --network "${network}" "${settings[@]}" \
+  -e 'DATABASE_URL=postgresql://core:check@database:5432/core?serverVersion=19&charset=utf8' \
+  "${image}" php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration
+tables="$(docker exec "${network}" psql -U core -Atc \
+  "SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename = 'customers'")"
+if [ "${tables}" != 1 ]; then
+  echo 'check-image: the migration created no table' >&2
+  exit 1
+fi
+echo "check-image: ${image} is valid"

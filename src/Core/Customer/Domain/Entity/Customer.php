@@ -5,32 +5,48 @@ declare(strict_types=1);
 namespace App\Core\Customer\Domain\Entity;
 
 use App\Core\Customer\Domain\ValueObject\CustomerUpdate;
+use App\Shared\Domain\ValueObject\TenantId;
 use App\Shared\Domain\ValueObject\UlidInterface;
 use DateTime;
 use DateTimeImmutable;
 
 class Customer implements CustomerInterface
 {
-    public function __construct(
-        private string $initials,
-        private string $email,
-        private string $phone,
-        private string $leadSource,
-        private CustomerType $type,
-        private CustomerStatus $status,
-        private ?bool $confirmed,
-        private UlidInterface $ulid,
-        private ?DateTimeImmutable $createdAt = null,
-        private ?DateTime $updatedAt = null,
-    ) {
-        $this->email = $this->normalizeEmail($this->email);
-        $this->createdAt ??= new DateTimeImmutable();
-        $this->updatedAt ??= new DateTime();
-    }
+    private string $initials;
+    private string $email;
+    private string $phone;
+    private string $leadSource;
+    private CustomerType $type;
+    private CustomerStatus $status;
+    private bool $confirmed;
+    private UlidInterface $ulid;
+    private TenantId $tenantId;
+    private DateTimeImmutable $createdAt;
+    private DateTime $updatedAt;
 
-    private function normalizeEmail(string $email): string
-    {
-        return strtolower($email);
+    public function __construct(
+        string $initials,
+        string $email,
+        string $phone,
+        string $leadSource,
+        CustomerType $type,
+        CustomerStatus $status,
+        ?bool $confirmed,
+        UlidInterface $ulid,
+        TenantId $tenantId,
+        ?DateTimeImmutable $createdAt = null,
+    ) {
+        $this->initials = $initials;
+        $this->email = $this->normalizeEmail($email);
+        $this->phone = $phone;
+        $this->leadSource = $leadSource;
+        $this->type = $type;
+        $this->status = $status;
+        $this->confirmed = $confirmed ?? false;
+        $this->ulid = $ulid;
+        $this->tenantId = $tenantId;
+        $this->createdAt = $createdAt ?? new DateTimeImmutable();
+        $this->updatedAt = new DateTime();
     }
 
     public function getUlid(): string
@@ -44,6 +60,14 @@ class Customer implements CustomerInterface
     public function setUlid(UlidInterface $ulid): void
     {
         $this->ulid = $ulid;
+    }
+
+    /**
+     * @psalm-suppress PossiblyUnusedMethod
+     */
+    public function getTenantId(): TenantId
+    {
+        return $this->tenantId;
     }
 
     public function getInitials(): string
@@ -146,8 +170,7 @@ class Customer implements CustomerInterface
 
     public function isConfirmed(): bool
     {
-        // Null values are intentionally treated as false for legacy hydration.
-        return (bool) $this->confirmed;
+        return $this->confirmed;
     }
 
     /**
@@ -168,5 +191,10 @@ class Customer implements CustomerInterface
         $this->status = $updateData->newStatus;
         $this->confirmed = $updateData->newConfirmed;
         $this->updatedAt = new DateTime();
+    }
+
+    private function normalizeEmail(string $email): string
+    {
+        return strtolower($email);
     }
 }

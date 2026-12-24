@@ -83,7 +83,7 @@ group "Domain" {
 
 ```dsl
 group "Infrastructure" {
-    orderRepository = component "OrderRepository" "MongoDB implementation of order persistence" "Repository" {
+    orderRepository = component "OrderRepository" "PostgreSQL implementation of order persistence" "Repository" {
         tags "Item"
     }
 
@@ -96,7 +96,7 @@ group "Infrastructure" {
 ## Step 4: Add External Dependencies (if not already present)
 
 ```dsl
-database = component "Database" "MongoDB instance" "MongoDB" {
+database = component "Database" "PostgreSQL instance" "PostgreSQL 19" {
     tags "Database"
 }
 
@@ -179,7 +179,7 @@ group "Domain" {
 
 # Infrastructure Layer
 group "Infrastructure" {
-    orderRepository = component "OrderRepository" "MongoDB implementation of order persistence" "Repository" {
+    orderRepository = component "OrderRepository" "PostgreSQL implementation of order persistence" "Repository" {
         tags "Item"
     }
 
@@ -189,7 +189,7 @@ group "Infrastructure" {
 }
 
 # External Dependencies
-database = component "Database" "MongoDB instance" "MongoDB" {
+database = component "Database" "PostgreSQL instance" "PostgreSQL 19" {
     tags "Database"
 }
 

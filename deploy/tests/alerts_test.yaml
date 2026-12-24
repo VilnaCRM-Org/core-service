@@ -1,0 +1,61 @@
+# promtool test rules, by `make alerts-test`.
+rule_files: [/chart/files/alerts.yaml]
+evaluation_interval: 1m
+tests:
+  - name: a healthy service raises nothing
+    interval: 1m
+    input_series:
+      - { series: 'up{namespace="core-service",pod="core-service-a-1"}', values: 1x40 }
+      - series: caddy_http_request_duration_seconds_count{namespace="core-service",pod="core-service-a-1",handler="php",server="srv0",code="200"}
+        values: 0+600x40
+      - series: caddy_http_request_duration_seconds_bucket{namespace="core-service",pod="core-service-a-1",handler="php",server="srv0",code="200",le="0.1"}
+        values: 0+600x40
+      - series: caddy_http_request_duration_seconds_bucket{namespace="core-service",pod="core-service-a-1",handler="php",server="srv0",code="200",le="+Inf"}
+        values: 0+600x40
+      - { series: 'messaging_broker_up{namespace="core-service"}', values: 1x40 }
+      - { series: 'dlq_routed_total{namespace="core-service"}', values: 5x40 }
+      - { series: 'messaging_dispatch_failures_total{namespace="core-service"}', values: 5x40 }
+      - series: kube_pod_container_status_restarts_total{exported_namespace="core-service",exported_pod="core-service-a-1"}
+        values: 1x40
+    promql_expr_test:
+      - expr: count(ALERTS)
+        eval_time: 30m
+        exp_samples: []
+
+  - name: a service without a scraped pod is down
+    interval: 1m
+    input_series: [{ series: 'up{namespace="other"}', values: 1x40 }]
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 6m
+        exp_samples: [{ labels: '{alertname="CoreServiceDown"}', value: 1 }]
+
+  - name: each fault raises its alert
+    interval: 1m
+    input_series:
+      - { series: 'up{namespace="core-service",pod="core-service-a-1"}', values: 1x40 }
+      - series: caddy_http_request_duration_seconds_count{namespace="core-service",pod="core-service-a-1",handler="php",server="srv0",code="200"}
+        values: 0+600x40
+      - series: caddy_http_request_duration_seconds_count{namespace="core-service",pod="core-service-a-1",handler="php",server="srv0",code="500"}
+        values: 0+12x40
+      - series: caddy_http_request_duration_seconds_bucket{namespace="core-service",pod="core-service-a-1",handler="php",server="srv0",code="200",le="1"}
+        values: 0+300x40
+      - series: caddy_http_request_duration_seconds_bucket{namespace="core-service",pod="core-service-a-1",handler="php",server="srv0",code="200",le="2.5"}
+        values: 0+600x40
+      - series: caddy_http_request_duration_seconds_bucket{namespace="core-service",pod="core-service-a-1",handler="php",server="srv0",code="200",le="+Inf"}
+        values: 0+600x40
+      - { series: 'messaging_broker_up{namespace="core-service"}', values: 0x40 }
+      - { series: 'dlq_routed_total{namespace="core-service"}', values: 0+1x40 }
+      - { series: 'event_subscriber_failures_total{namespace="core-service"}', values: 0+1x40 }
+      - series: kube_pod_container_status_restarts_total{exported_namespace="core-service",exported_pod="core-service-a-1"}
+        values: 0+1x40
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 30m
+        exp_samples:
+          - { labels: '{alertname="CoreServiceErrorRatioHigh"}', value: 1 }
+          - { labels: '{alertname="CoreServiceLatencyHigh"}', value: 1 }
+          - { labels: '{alertname="CoreServiceBrokerDown"}', value: 1 }
+          - { labels: '{alertname="CoreServiceDeadLetters"}', value: 1 }
+          - { labels: '{alertname="CoreServiceEventFailures"}', value: 1 }
+          - { labels: '{alertname="CoreServiceRestarts"}', value: 1 }

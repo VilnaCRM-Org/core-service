@@ -1,12 +1,12 @@
 # Complete Example: Command Handler with Business Metrics
 
-This example demonstrates a fully instrumented command handler with AWS EMF business metrics.
+This example demonstrates a fully instrumented command handler for Prometheus business metrics.
 
 ## Scenario
 
 Creating a new customer with:
 
-- Business metric emission via AWS EMF
+- Business metric emission for Prometheus
 - Proper dimension usage
 - Unit test coverage
 
@@ -58,29 +58,16 @@ final readonly class CreateCustomerCommandHandler
 
 ---
 
-## EMF Output
+## Exposed Series
 
-When this handler executes, the following EMF log is written to stdout:
+After this handler ran once, `/metrics/app` shows:
 
-```json
-{
-  "_aws": {
-    "Timestamp": 1702425600000,
-    "CloudWatchMetrics": [
-      {
-        "Namespace": "CCore/BusinessMetrics",
-        "Dimensions": [["Endpoint", "Operation"]],
-        "Metrics": [{ "Name": "CustomersCreated", "Unit": "Count" }]
-      }
-    ]
-  },
-  "Endpoint": "Customer",
-  "Operation": "create",
-  "CustomersCreated": 1
-}
+```text
+# TYPE customers_created_total counter
+customers_created_total{endpoint="Customer",operation="create"} 1
 ```
 
-CloudWatch automatically extracts this as a metric in the `CCore/BusinessMetrics` namespace.
+Prometheus scrapes this from each pod.
 
 ---
 
@@ -217,31 +204,12 @@ final readonly class OrderPlacedMetricsSubscriber implements DomainEventSubscrib
 }
 ```
 
-### EMF Output for Multiple Metrics
+### Series for Multiple Metrics
 
-```json
-{
-  "_aws": {
-    "Timestamp": 1702425600000,
-    "CloudWatchMetrics": [
-      {
-        "Namespace": "CCore/BusinessMetrics",
-        "Dimensions": [["Endpoint", "Operation", "PaymentMethod"]],
-        "Metrics": [
-          { "Name": "OrdersPlaced", "Unit": "Count" },
-          { "Name": "OrderValue", "Unit": "None" },
-          { "Name": "OrderItemCount", "Unit": "Count" }
-        ]
-      }
-    ]
-  },
-  "Endpoint": "Order",
-  "Operation": "create",
-  "PaymentMethod": "credit_card",
-  "OrdersPlaced": 1,
-  "OrderValue": 299.99,
-  "OrderItemCount": 3
-}
+```text
+orders_placed_total{endpoint="Order",operation="create",payment_method="credit_card"} 1
+order_value{endpoint="Order",operation="create",payment_method="credit_card"} 299.99
+order_item_count_total{endpoint="Order",operation="create",payment_method="credit_card"} 3
 ```
 
 ---
@@ -282,27 +250,16 @@ final readonly class LoginCommandHandler
 
 ---
 
-## CloudWatch Queries
+## Queries
 
 After deploying, query your business metrics:
 
-```sql
--- Total customers created
-SELECT SUM(CustomersCreated)
-FROM "CCore/BusinessMetrics"
-WHERE Endpoint = 'Customer'
+```promql
+# Customers created in a day
+sum(increase(customers_created_total[1d]))
 
--- Orders by payment method
-SELECT SUM(OrdersPlaced), AVG(OrderValue)
-FROM "CCore/BusinessMetrics"
-WHERE Endpoint = 'Order'
-GROUP BY PaymentMethod
-
--- Login success rate
-SELECT SUM(LoginAttempts)
-FROM "CCore/BusinessMetrics"
-WHERE Endpoint = 'Auth'
-GROUP BY Result
+# Orders by payment method
+sum by (payment_method) (increase(orders_placed_total[1d]))
 ```
 
 ---
@@ -320,7 +277,7 @@ GROUP BY Result
 
 ## What NOT to Include
 
-AWS AppRunner already provides infrastructure metrics. Don't add:
+Caddy already provides infrastructure metrics. Don't add:
 
 - ❌ Operation duration/latency
 - ❌ Error counters
@@ -328,13 +285,13 @@ AWS AppRunner already provides infrastructure metrics. Don't add:
 - ❌ HTTP status codes
 - ❌ Database query timing
 
-These are infrastructure concerns handled by AWS AppRunner automatically.
+These are infrastructure concerns handled by Caddy.
 
 ---
 
 ## Files Reference
 
 - Interface: `src/Shared/Application/Observability/Emitter/BusinessMetricsEmitterInterface.php`
-- Implementation: `src/Shared/Infrastructure/Observability/AwsEmfBusinessMetricsEmitter.php`
+- Implementation: `src/Shared/Infrastructure/Observability/Emitter/PrometheusBusinessMetricsEmitter.php`
 - Test spy: `tests/Unit/Shared/Infrastructure/Observability/BusinessMetricsEmitterSpy.php`
 - Auto metrics: `src/Shared/Infrastructure/Observability/ApiEndpointBusinessMetricsSubscriber.php`

@@ -11,6 +11,7 @@ Before you begin, ensure you have the following installed on your system:
 - Docker 25.0.3+
 - Docker Compose 2.24.5+
 - Git 2.34.1+
+- Python 3.8+ and OpenSSL, for the local access tokens
 
 If you prefer a workspace-managed environment, use the included devcontainer setup in `.devcontainer/` and skip local prerequisite installation.
 
@@ -37,7 +38,7 @@ As you will see, we use Make commands to manage the project. Run `make help` aft
    Here's an example configuration:
 
    ```bash
-   DB_URL=mongodb://root:secret@database:27017
+   DATABASE_URL=postgresql://core:secret@database:5432/core?serverVersion=19&charset=utf8
    APP_ENV=dev
    APP_SECRET=your-secret-key
    ```
@@ -58,9 +59,9 @@ As you will see, we use Make commands to manage the project. Run `make help` aft
 
    Once the service runs, you can check these **local** URLs for a list of available endpoints and detailed info about them.
 
-   [REST API docs](https://localhost/api/docs) (available when running locally)
+   [REST API docs](http://localhost/api/docs) (available when running locally)
 
-   [GraphQL docs](https://localhost/api/graphql) (available when running locally)
+   [GraphQL docs](http://localhost/api/graphql) (available when running locally)
 
    [Architecture Diagrams](http://localhost:8080/workspace/diagrams) (available when running locally)
 
@@ -76,7 +77,7 @@ As you will see, we use Make commands to manage the project. Run `make help` aft
    make install
    ```
 
-   For database issues, you can reset the test database:
+   For database issues, you can recreate the database. This deletes your local data:
 
    ```bash
    make setup-test-db

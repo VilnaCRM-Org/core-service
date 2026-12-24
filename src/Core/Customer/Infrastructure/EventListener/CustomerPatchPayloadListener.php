@@ -46,7 +46,8 @@ final readonly class CustomerPatchPayloadListener
     ) {
     }
 
-    #[AsEventListener(event: KernelEvents::REQUEST, priority: 16)]
+    /** Runs after the firewall (priority 8): only a proven caller learns the rules of a payload. */
+    #[AsEventListener(event: KernelEvents::REQUEST, priority: 7)]
     public function __invoke(RequestEvent $event): void
     {
         if (! $event->isMainRequest()) {

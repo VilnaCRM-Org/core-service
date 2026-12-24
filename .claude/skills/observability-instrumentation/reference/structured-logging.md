@@ -89,8 +89,8 @@ $this->logger->info('Processing event', [
 
 ```php
 $this->logger->info('Database operation', [
-    'operation' => 'mongodb.save',     // Operation type
-    'collection' => 'customers',       // Target resource
+    'operation' => 'postgresql.save',  // Operation type
+    'table' => 'customers',            // Target resource
 ]);
 ```
 
@@ -283,7 +283,7 @@ $this->logger->info('Customers processed', ['count' => count($customers)]);
 | Debugging context | Business KPIs                   |
 | Error details     | Domain event counts             |
 | Operation flow    | Business values (order amounts) |
-| Troubleshooting   | CloudWatch dashboards           |
+| Troubleshooting   | Prometheus and the log search   |
 
 Both complement each other:
 
@@ -305,5 +305,5 @@ Both complement each other:
 
 **Next Steps**:
 
-- [Metrics Patterns](metrics-patterns.md) - Add business metrics with AWS EMF
+- [Metrics Patterns](metrics-patterns.md) - Add business metrics for Prometheus
 - [Complete Example](../examples/instrumented-command-handler.md) - See full implementation

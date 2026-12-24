@@ -12,7 +12,7 @@ use App\Shared\Application\Command\CacheRefreshCommand;
 use App\Shared\Application\DTO\CacheChangeSet;
 use App\Shared\Application\DTO\CacheFieldChange;
 use App\Shared\Application\DTO\CacheInvalidationTagSet;
-use App\Shared\Application\Resolver\DocumentCacheInvalidationResolverInterface;
+use App\Shared\Application\Resolver\EntityCacheInvalidationResolverInterface;
 use App\Shared\Infrastructure\Cache\CacheKeyBuilder;
 use App\Shared\Infrastructure\Collection\CacheRefreshCommandCollection;
 use DateTimeImmutable;
@@ -33,7 +33,7 @@ use DateTimeInterface;
  * }
  */
 final readonly class CustomerCacheInvalidationTagResolver implements
-    DocumentCacheInvalidationResolverInterface
+    EntityCacheInvalidationResolverInterface
 {
     private CustomerCacheInvalidationRuleCollection $rules;
 
@@ -44,22 +44,22 @@ final readonly class CustomerCacheInvalidationTagResolver implements
         $this->rules = $rules ?? new CustomerCacheInvalidationRuleCollection();
     }
 
-    public function supports(object $document, string $operation): bool
+    public function supports(object $entity, string $operation): bool
     {
-        return $this->rules->forDocumentChange($document::class, $operation) !== [];
+        return $this->rules->forEntityChange($entity::class, $operation) !== [];
     }
 
-    public function context(object $document, string $operation): string
+    public function context(object $entity, string $operation): string
     {
         return CustomerCachePolicyCollection::CONTEXT;
     }
 
     public function resolveTags(
-        object $document,
+        object $entity,
         string $operation,
         CacheChangeSet $changeSet
     ): CacheInvalidationTagSet {
-        if (! $document instanceof Customer) {
+        if (! $entity instanceof Customer) {
             return new CacheInvalidationTagSet(
                 'customer',
                 'customer.collection',
@@ -68,8 +68,8 @@ final readonly class CustomerCacheInvalidationTagResolver implements
         }
 
         $tags = $this->resolveForCustomerIdentifiers(
-            customerId: (string) $document->getUlid(),
-            currentEmail: $this->emailFromChangeSetOrDocument($document, $changeSet),
+            customerId: (string) $entity->getUlid(),
+            currentEmail: $this->emailFromChangeSetOrEntity($entity, $changeSet),
             previousEmail: $this->previousEmailFromChangeSet($changeSet)
         );
 
@@ -77,16 +77,16 @@ final readonly class CustomerCacheInvalidationTagResolver implements
     }
 
     public function resolveRefreshCommands(
-        object $document,
+        object $entity,
         string $operation,
         CacheChangeSet $changeSet
     ): CacheRefreshCommandCollection {
-        if (! $document instanceof Customer) {
+        if (! $entity instanceof Customer) {
             return new CacheRefreshCommandCollection();
         }
 
         return $this->resolveCustomerRefreshCommands(
-            $document,
+            $entity,
             $operation,
             $changeSet
         );
@@ -152,7 +152,7 @@ final readonly class CustomerCacheInvalidationTagResolver implements
         return null;
     }
 
-    private function emailFromChangeSetOrDocument(
+    private function emailFromChangeSetOrEntity(
         Customer $customer,
         CacheChangeSet $changeSet
     ): string {
@@ -188,7 +188,7 @@ final readonly class CustomerCacheInvalidationTagResolver implements
         CacheChangeSet $changeSet
     ): CacheRefreshCommandCollection {
         $customerId = $customer->getUlid();
-        $currentEmail = $this->emailFromChangeSetOrDocument($customer, $changeSet);
+        $currentEmail = $this->emailFromChangeSetOrEntity($customer, $changeSet);
         $metadata = $this->refreshMetadata($operation, $customerId, $currentEmail);
         $commands = [
             $this->detailRefreshCommand($customerId, $metadata),
@@ -305,7 +305,7 @@ final readonly class CustomerCacheInvalidationTagResolver implements
             'customer_id',
             $customerId,
             $metadata['refresh_source'],
-            'odm_change_set',
+            'orm_change_set',
             $metadata['source_id'],
             $metadata['occurred_on']
         );
@@ -329,7 +329,7 @@ final readonly class CustomerCacheInvalidationTagResolver implements
                 'email',
                 $currentEmail,
                 $metadata['refresh_source'],
-                'odm_change_set',
+                'orm_change_set',
                 $metadata['source_id'],
                 $metadata['occurred_on']
             );

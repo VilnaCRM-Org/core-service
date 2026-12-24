@@ -68,6 +68,9 @@ final class MessageBusFactoryTest extends UnitTestCase
             {
             }
 
+            /**
+             * @return array<class-string>
+             */
             public function subscribedTo(): array
             {
                 return [TestMessage::class, TestOtherEvent::class];
@@ -209,6 +212,9 @@ final class MessageBusFactoryTest extends UnitTestCase
             {
             }
 
+            /**
+             * @return array<class-string>
+             */
             public function subscribedTo(): array
             {
                 return [TestMessage::class]; // subscribes to TestMessage
@@ -281,6 +287,9 @@ final class MessageBusFactoryTest extends UnitTestCase
             {
             }
 
+            /**
+             * @return array<class-string>
+             */
             public function subscribedTo(): array
             {
                 // Subscribes to BOTH events, proving subscribedTo() is used
@@ -307,6 +316,9 @@ final class MessageBusFactoryTest extends UnitTestCase
     public function testNoHandlerExceptionWhenEventNotSubscribed(): void
     {
         $subscriber = new class() implements DomainEventSubscriberInterface {
+            /**
+             * @return array<class-string>
+             */
             public function subscribedTo(): array
             {
                 return [TestOtherEvent::class]; // Only subscribes to TestOtherEvent!
@@ -349,6 +361,9 @@ final class MessageBusFactoryTest extends UnitTestCase
             {
             }
 
+            /**
+             * @return array<class-string>
+             */
             public function subscribedTo(): array
             {
                 return [TestMessage::class]; // Subscribes to TestMessage ONLY

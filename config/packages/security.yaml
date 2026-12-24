@@ -1,0 +1,45 @@
+# The service proves the caller itself, behind the same check in the gateway (#330, #332): it
+# verifies the access token of user-service. docs/security.md, "Authentication and authorization".
+parameters:
+  app.jwt.keyset: '%env(JWT_PUBLIC_KEYSET)%'
+
+security:
+  # A signed-in user works with customers. Types and statuses belong to everybody, so only an
+  # administrator changes them: `security` of the write operations in config/api_platform/resources.
+  role_hierarchy:
+    ROLE_ADMIN: ROLE_USER
+
+  firewalls:
+    # No token is read here, so an expired cookie does no harm:
+    # - /metrics/app answers 404 except on the management port, see MetricsController;
+    # - /api/docs is the shape of the API, which this public repository shows as well;
+    # - /api/graphql/graphiql is the page of the IDE, off in production. Its queries need a token.
+    public:
+      pattern: '^/(api/health|api/docs(\.[a-z]+)?|api/graphql/graphiql|metrics/app)$'
+      security: false
+    main:
+      stateless: true
+      entry_point: App\Shared\Infrastructure\Resolver\UnauthorizedResponseResolver
+      access_token:
+        token_extractors:
+          - header
+          - App\Shared\Infrastructure\Resolver\CookieAccessTokenResolver
+        token_handler:
+          oidc:
+            algorithms: [RS256]
+            audience: '%env(JWT_AUDIENCE)%'
+            issuers: ['%env(JWT_ISSUER)%']
+            keyset: '%app.jwt.keyset%'
+        failure_handler: App\Shared\Infrastructure\Resolver\UnauthorizedResponseResolver
+
+  # Everything else needs a token.
+  access_control:
+    - { path: '^/', roles: ROLE_USER }
+
+# Locally `make start` writes a key pair that exists on this machine only (scripts/dev_token.py).
+when@dev: &local-key
+  parameters:
+    env(JWT_PUBLIC_KEYSET_FILE): '%kernel.project_dir%/.jwt/keyset.json'
+    app.jwt.keyset: '%env(file:resolve:JWT_PUBLIC_KEYSET_FILE)%'
+
+when@test: *local-key

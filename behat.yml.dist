@@ -13,18 +13,16 @@ default:
     TwentytwoLabs\BehatOpenApiExtension:
       schemaFile: "file:///srv/app/.github/openapi-spec/spec.yaml"
     Behat\MinkExtension:
-      base_url: "https://localhost"
+      base_url: "http://localhost:8080"
       sessions:
         default:
-          browserkit_http:
-            http_client_parameters:
-              verify_host: false
-              verify_peer: false
+          browserkit_http: ~
   suites:
     default:
       contexts:
         - App\Tests\Behat\CustomerContext\CustomerContext
         - App\Tests\Behat\GraphQLContext\GraphQLContext
+        - App\Tests\Behat\SecurityContext\SecurityContext
         - TwentytwoLabs\BehatOpenApiExtension\Context\DebugContext: ~
         - TwentytwoLabs\BehatOpenApiExtension\Context\RestContext: ~
         - TwentytwoLabs\BehatOpenApiExtension\Context\JsonContext: ~

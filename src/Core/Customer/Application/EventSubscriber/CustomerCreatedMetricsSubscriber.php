@@ -13,7 +13,7 @@ use App\Shared\Domain\Bus\Event\DomainEventSubscriberInterface;
  * Emits business metrics when a customer is created
  *
  * This subscriber listens to CustomerCreatedEvent and emits
- * the CustomersCreated metric for CloudWatch dashboards.
+ * the CustomersCreated metric for the dashboards.
  *
  * ARCHITECTURAL DECISION: Processed via async queue (ResilientAsyncEventBus)
  * This subscriber runs in Symfony Messenger workers, wrapped with Layer 2 resilience.

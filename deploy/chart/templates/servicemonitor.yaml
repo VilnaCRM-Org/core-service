@@ -1,0 +1,20 @@
+{{- if .Values.observability.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ index .Values "vilna-service" "name" | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "core-service.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "vilna-service.selectorLabels" (dict "root" . "v" (index .Values "vilna-service")) | nindent 6 }}
+  endpoints:
+    # Requests, latencies and PHP threads, from the web server.
+    - port: metrics
+      path: /metrics
+    # The business metrics, from the application.
+    - port: metrics
+      path: /metrics/app
+{{- end }}

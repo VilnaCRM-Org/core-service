@@ -12,6 +12,8 @@ if (file_exists(dirname(__DIR__).'/config/bootstrap.php')) {
     (new Dotenv())->bootEnv(dirname(__DIR__).'/.env');
 }
 
+require __DIR__.'/access_token.php';
+
 $legacyI18nPath = dirname(__DIR__).'/vendor/i18n.php';
 
 if (! is_file($legacyI18nPath)) {

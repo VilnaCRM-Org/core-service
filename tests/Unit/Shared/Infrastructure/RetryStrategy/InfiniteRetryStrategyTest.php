@@ -89,7 +89,7 @@ final class InfiniteRetryStrategyTest extends UnitTestCase
 
         $this->assertEmittedMetric(
             RetryAttemptMetric::class,
-            'MessengerRetryAttempts',
+            'RetryAttempts',
             'retry',
             RuntimeException::class
         );
@@ -97,7 +97,7 @@ final class InfiniteRetryStrategyTest extends UnitTestCase
 
     public function testIsRetryableReturnsTrueForTransientTransportException(): void
     {
-        $exception = new class('SQS timeout') extends RuntimeException implements TransportExceptionInterface {
+        $exception = new class('Broker timeout') extends RuntimeException implements TransportExceptionInterface {
         };
 
         $this->assertTrue($this->retryStrategy->isRetryable(
@@ -107,7 +107,7 @@ final class InfiniteRetryStrategyTest extends UnitTestCase
 
         $this->assertEmittedMetric(
             RetryAttemptMetric::class,
-            'MessengerRetryAttempts',
+            'RetryAttempts',
             'retry',
             $exception::class
         );
@@ -125,7 +125,7 @@ final class InfiniteRetryStrategyTest extends UnitTestCase
 
         $this->assertEmittedMetric(
             RetryAttemptMetric::class,
-            'MessengerRetryAttempts',
+            'RetryAttempts',
             'retry',
             \Exception::class
         );
@@ -137,7 +137,7 @@ final class InfiniteRetryStrategyTest extends UnitTestCase
 
         $this->assertEmittedMetric(
             RetryAttemptMetric::class,
-            'MessengerRetryAttempts',
+            'RetryAttempts',
             'retry',
             'None'
         );
@@ -155,7 +155,7 @@ final class InfiniteRetryStrategyTest extends UnitTestCase
 
             $this->assertEmittedMetric(
                 DlqRoutingMetric::class,
-                'MessengerDlqRoutings',
+                'DlqRouted',
                 'dlq',
                 $throwable::class
             );
@@ -178,7 +178,7 @@ final class InfiniteRetryStrategyTest extends UnitTestCase
 
         $this->assertEmittedMetric(
             DlqRoutingMetric::class,
-            'MessengerDlqRoutings',
+            'DlqRouted',
             'dlq',
             MessengerValidationFailedException::class
         );
@@ -200,7 +200,7 @@ final class InfiniteRetryStrategyTest extends UnitTestCase
 
         $this->assertEmittedMetric(
             DlqRoutingMetric::class,
-            'MessengerDlqRoutings',
+            'DlqRouted',
             'dlq',
             ValidatorValidationFailedException::class
         );
@@ -218,7 +218,7 @@ final class InfiniteRetryStrategyTest extends UnitTestCase
 
         $this->assertEmittedMetric(
             DlqRoutingMetric::class,
-            'MessengerDlqRoutings',
+            'DlqRouted',
             'dlq',
             TypeError::class
         );
@@ -237,7 +237,7 @@ final class InfiniteRetryStrategyTest extends UnitTestCase
 
         $this->assertEmittedMetric(
             DlqRoutingMetric::class,
-            'MessengerDlqRoutings',
+            'DlqRouted',
             'dlq',
             DomainException::class
         );

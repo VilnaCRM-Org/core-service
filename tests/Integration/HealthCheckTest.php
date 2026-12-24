@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use ApiPlatform\Symfony\Bundle\Test\Client;
+use App\Internal\HealthCheck\Application\EventSub\BrokerCheckSubscriber;
 use App\Internal\HealthCheck\Application\EventSub\DBCheckSubscriber;
-use Aws\Sqs\SqsClient;
+use App\Shared\Application\Observability\Metric\MessagingBrokerUpMetric;
+use App\Tests\Unit\Shared\Infrastructure\Observability\BusinessMetricsEmitterSpy;
+use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Exception\CacheException;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Contracts\Cache\CacheInterface;
@@ -32,11 +35,7 @@ final class HealthCheckTest extends BaseApiCase
         $cacheMock = $this->createCacheMock();
         $testContainer->set(CacheInterface::class, $cacheMock);
 
-        $this->assertFailedHealthCheck(
-            $client,
-            Response::HTTP_INTERNAL_SERVER_ERROR,
-            'Cache is not working'
-        );
+        $this->assertHealthy($client);
     }
 
     public function testHealthCheckWithBrokerFailure(): void
@@ -45,14 +44,14 @@ final class HealthCheckTest extends BaseApiCase
         $client = self::createClient();
         $testContainer = $client->getContainer()->get('test.service_container');
 
-        $sqsClientMock = $this->createSqsClientMock();
-        $testContainer->set(SqsClient::class, $sqsClientMock);
-
-        $this->assertFailedHealthCheck(
-            $client,
-            Response::HTTP_INTERNAL_SERVER_ERROR,
-            'Message broker is not available'
+        $metrics = new BusinessMetricsEmitterSpy();
+        $testContainer->set(
+            BrokerCheckSubscriber::class,
+            new BrokerCheckSubscriber('127.0.0.1:1', $metrics, new NullLogger())
         );
+
+        $this->assertHealthy($client);
+        $this->assertEquals([new MessagingBrokerUpMetric(false)], $metrics->emittedRaw());
     }
 
     public function testHealthCheckWithDatabaseFailure(): void
@@ -80,15 +79,12 @@ final class HealthCheckTest extends BaseApiCase
         $this->assertStringContainsString('Database error', $content);
     }
 
-    private function assertFailedHealthCheck(
-        Client $client,
-        int $expectedStatusCode,
-        string $expectedErrorMessage
-    ): void {
+    private function assertHealthy(Client $client): void
+    {
         $response = $client->request('GET', '/api/health');
-        $content = $response->getContent(false);
-        $this->assertEquals($expectedStatusCode, $response->getStatusCode());
-        $this->assertStringContainsString($expectedErrorMessage, $content);
+
+        $this->assertSame(Response::HTTP_NO_CONTENT, $response->getStatusCode());
+        $this->assertSame('', $response->getContent());
     }
 
     private function createCacheMock(): CacheInterface
@@ -107,21 +103,5 @@ final class HealthCheckTest extends BaseApiCase
         $cacheMock->method('reset')->willReturn(null);
 
         return $cacheMock;
-    }
-
-    private function createSqsClientMock(): SqsClient
-    {
-        $sqsClientMock = $this->getMockBuilder(SqsClient::class)
-            ->disableOriginalConstructor()
-            ->addMethods(['createQueue', 'reset'])
-            ->getMock();
-        $sqsClientMock->expects($this->once())
-            ->method('createQueue')
-            ->willThrowException(new \Exception(
-                'Message broker is not available'
-            ));
-        $sqsClientMock->method('reset')->willReturn(null);
-
-        return $sqsClientMock;
     }
 }

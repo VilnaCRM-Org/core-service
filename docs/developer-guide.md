@@ -118,7 +118,7 @@ Core/Customer/Domain
 └── ValueObject
 ```
 
-- **Infrastructure:** This layer consists of various Repositories for Entities from the Domain layer, implemented using MongoDB.
+- **Infrastructure:** This layer consists of various Repositories for Entities from the Domain layer, implemented using Doctrine ORM and PostgreSQL.
 
 ```bash
 Core/Customer/Infrastructure

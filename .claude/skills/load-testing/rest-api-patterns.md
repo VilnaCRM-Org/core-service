@@ -38,7 +38,11 @@ export default function operationResource(data) {
 export function teardown(data) {
   // Clean up created test data
   if (data.dependency) {
-    http.del(`${utils.getBaseHttpUrl()}${data.dependency['@id']}`);
+    http.del(
+      `${utils.getBaseHttpUrl()}${data.dependency['@id']}`,
+      null,
+      utils.getAuthorizedHeader()
+    );
   }
 }
 
@@ -90,7 +94,10 @@ export default function createResource(data) {
 
 ```javascript
 export default function getResource(data) {
-  const response = http.get(`${utils.getBaseHttpUrl()}${data.resourceIri}`);
+  const response = http.get(
+    `${utils.getBaseHttpUrl()}${data.resourceIri}`,
+    utils.getAuthorizedHeader()
+  );
 
   utils.checkResponse(response, 'is status 200', res => res.status === 200);
 }
@@ -103,7 +110,7 @@ This pattern assumes JSON-LD/Hydra-compliant API responses (standard for API Pla
 ```javascript
 export default function getResources(data) {
   const url = `${utils.getBaseHttpUrl()}/resources?page=1&itemsPerPage=30`;
-  const response = http.get(url);
+  const response = http.get(url, utils.getAuthorizedHeader());
 
   utils.checkResponse(response, 'is status 200', res => {
     if (res.status === 200) {
@@ -159,7 +166,11 @@ export default function replaceResource(data) {
 
 ```javascript
 export default function deleteResource(data) {
-  const response = http.del(`${utils.getBaseHttpUrl()}${data.resourceIri}`);
+  const response = http.del(
+    `${utils.getBaseHttpUrl()}${data.resourceIri}`,
+    null,
+    utils.getAuthorizedHeader()
+  );
 
   utils.checkResponse(response, 'is status 204', res => res.status === 204);
 }
@@ -181,8 +192,8 @@ if (response.status === 201) {
 
 ```javascript
 // Use IRI directly in HTTP requests
-http.del(`${utils.getBaseHttpUrl()}${resourceIri}`);
-// Results in: DELETE https://localhost/api/resources/01234
+http.del(`${utils.getBaseHttpUrl()}${resourceIri}`, null, utils.getAuthorizedHeader());
+// Results in: DELETE http://localhost/api/resources/01234
 ```
 
 ### Extracting IDs from IRIs
@@ -224,6 +235,10 @@ const email = `test_${Date.now()}@example.com`;
 ```
 
 ## Best Practices
+
+### Access Token
+
+Every request needs a token, except `/api/health` and `/api/docs`. `execute-load-test.sh` signs one, and each header helper of `utils.js` sends it. Use `utils.getAuthorizedHeader()` when a request needs no other header.
 
 ### Content-Type Headers
 

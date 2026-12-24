@@ -6,68 +6,69 @@ namespace App\Tests\Unit\Internal\HealthCheck\Application\EventSub;
 
 use App\Internal\HealthCheck\Application\EventSub\BrokerCheckSubscriber;
 use App\Internal\HealthCheck\Domain\Event\HealthCheckEvent;
+use App\Shared\Application\Observability\Metric\MessagingBrokerUpMetric;
+use App\Tests\Unit\Shared\Infrastructure\Observability\BusinessMetricsEmitterSpy;
 use App\Tests\Unit\UnitTestCase;
-use Aws\CommandInterface;
-use Aws\Exception\AwsException;
-use Aws\Result;
-use Aws\Sqs\SqsClient;
-use PHPUnit\Framework\MockObject\MockObject;
+use Psr\Log\LoggerInterface;
 use ReflectionClass;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
 final class BrokerCheckSubscriberTest extends UnitTestCase
 {
-    private SqsClient|MockObject $sqsClient;
-    private BrokerCheckSubscriber $subscriber;
+    private BusinessMetricsEmitterSpy $metrics;
 
     protected function setUp(): void
     {
         parent::setUp();
 
-        $this->sqsClient = $this->createMock(SqsClient::class);
-        $this->subscriber = new BrokerCheckSubscriber($this->sqsClient);
+        $this->metrics = new BusinessMetricsEmitterSpy();
     }
 
-    public function testOnHealthCheckCreatesQueue(): void
+    public function testReachableBrokerIsReportedAsUp(): void
     {
-        $result = new Result(
-            ['QueueUrl' => 'http://example.com/queue/health-check-queue']
-        );
+        $server = stream_socket_server('tcp://127.0.0.1:0');
+        self::assertIsResource($server);
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->never())->method('warning');
 
-        $this->sqsClient->expects($this->once())
-            ->method('__call')
-            ->with(
-                $this->equalTo(
-                    'createQueue'
-                ),
-                $this->equalTo([['QueueName' => 'health-check-queue']])
-            )
-            ->willReturn($result);
+        $this->check((string) stream_socket_get_name($server, false), $logger);
+        fclose($server);
 
-        $event = new HealthCheckEvent();
-        $this->subscriber->onHealthCheck($event);
+        self::assertEquals([new MessagingBrokerUpMetric(true)], $this->metrics->emittedRaw());
     }
 
-    public function testOnHealthCheckHandlesQueueAlreadyExistsException(): void
+    public function testUnreachableBrokerIsReportedAsDownAndNotFatal(): void
     {
-        $command = $this->createMock(CommandInterface::class);
-        $exception = $this->createQueueExistsException($command);
-
-        $this->sqsClient->expects($this->once())
-            ->method('__call')
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->once())
+            ->method('warning')
             ->with(
-                $this->equalTo('createQueue'),
-                $this->equalTo([['QueueName' => 'health-check-queue']])
-            )
-            ->willThrowException($exception);
+                'Health check degraded: the message broker is unreachable',
+                ['error' => 'Connection refused']
+            );
 
-        try {
-            $event = new HealthCheckEvent();
-            $this->subscriber->onHealthCheck($event);
-        } catch (AwsException $e) {
-            $this->assertEquals('Queue already exists', $e->getMessage());
-            $this->assertEquals('QueueAlreadyExists', $e->getAwsErrorCode());
-        }
+        $handler = static fn (): bool => false;
+        set_error_handler($handler);
+        error_clear_last();
+        $this->check('127.0.0.1:1', $logger);
+        $handlerAfterwards = set_error_handler(null);
+        restore_error_handler();
+        restore_error_handler();
+
+        self::assertNull(error_get_last());
+        self::assertSame($handler, $handlerAfterwards);
+
+        self::assertEquals([new MessagingBrokerUpMetric(false)], $this->metrics->emittedRaw());
+    }
+
+    public function testNothingIsCheckedWithoutABroker(): void
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->never())->method('warning');
+
+        $this->check('', $logger);
+
+        self::assertSame([], $this->metrics->emittedRaw());
     }
 
     public function testRegistersHealthCheckListenerAttribute(): void
@@ -76,17 +77,13 @@ final class BrokerCheckSubscriberTest extends UnitTestCase
             ->getAttributes(AsEventListener::class)[0]
             ->newInstance();
 
-        $this->assertSame(HealthCheckEvent::class, $listener->event);
-        $this->assertSame('onHealthCheck', $listener->method);
+        self::assertSame(HealthCheckEvent::class, $listener->event);
+        self::assertSame('onHealthCheck', $listener->method);
     }
 
-    private function createQueueExistsException(
-        CommandInterface $command
-    ): AwsException {
-        return new AwsException(
-            'Queue already exists',
-            $command,
-            ['code' => 'QueueAlreadyExists']
-        );
+    private function check(string $address, LoggerInterface $logger): void
+    {
+        (new BrokerCheckSubscriber($address, $this->metrics, $logger))
+            ->onHealthCheck(new HealthCheckEvent());
     }
 }

@@ -2,38 +2,34 @@
 
 ## Scenario
 
-Search endpoint `/api/customers?search=john` takes 3 seconds to respond. Need to identify why it's slow and fix it.
+A search for customers whose initials contain `john` takes 3 seconds to respond. Need to identify why it's slow and fix it.
 
 ## Problem Description
 
 ```php
+/** @return list<Customer> */
 public function searchCustomers(string $term): array
 {
-    return $this->createQueryBuilder(Customer::class)
-        ->field('name')->equals(new \MongoDB\BSON\Regex($term, 'i'))
+    return $this->createQueryBuilder('customer')
+        ->andWhere('customer.initials LIKE :term')
+        ->setParameter('term', '%' . addcslashes($term, '\\%_') . '%')
+        ->orderBy('customer.ulid', 'DESC')
+        ->setMaxResults(30)
         ->getQuery()
-        ->execute()
-        ->toArray();
+        ->getResult();
 }
 ```
 
-**Symptom**: Takes 3+ seconds for 50,000 documents
+**Symptom**: Takes 3+ seconds for 50,000 customers
 
 ---
 
-## Step 1: Enable MongoDB Profiler
+## Step 1: Log Slow Statements
 
 ```bash
-docker compose exec database mongosh -u root -p secret --authenticationDatabase admin
-```
-
-```javascript
-// List all databases to find yours
-show dbs
-
-// Switch to your database (typically 'app' for this project)
-use app
-db.setProfilingLevel(2, { slowms: 100 })
+docker compose exec database psql --username=core --dbname=core \
+  --command="ALTER DATABASE core SET log_min_duration_statement = 100"
+docker compose restart php
 ```
 
 ---
@@ -41,84 +37,56 @@ db.setProfilingLevel(2, { slowms: 100 })
 ## Step 2: Execute Query
 
 ```bash
-curl "http://localhost/api/customers?search=john"
+# Call the endpoint that uses searchCustomers()
+curl -H "Authorization: Bearer $(make --silent dev-token)" "http://localhost/api/your-endpoint?term=john"
 ```
 
 ---
 
 ## Step 3: Find Slow Queries
 
-```javascript
-// Find queries slower than 100ms
-db.system.profile
-  .find({
-    millis: { $gt: 100 },
-  })
-  .sort({ ts: -1 })
-  .limit(5)
-  .pretty();
+```bash
+# Statements slower than 100ms
+docker compose logs --since 5m database | grep "duration:"
 ```
 
-**Output**:
+**Output** (shortened):
 
-```json
-{
-  "op": "query",
-  "ns": "app.customers", // Format: <database_name>.<collection_name>
-  "command": {
-    "find": "customers",
-    "filter": { "name": { "$regex": "john", "$options": "i" } }
-  },
-  "execStats": {
-    "executionTimeMillis": 2847, // 🚨 2.8 seconds!
-    "totalDocsExamined": 50000, // 🚨 Scanned all docs!
-    "nReturned": 12
-  }
-}
+```text
+LOG:  duration: 2847.113 ms  execute <unnamed>: SELECT c0_.initials AS initials_0, ...
+      FROM customers c0_
+      WHERE (c0_.initials LIKE $1) AND ((c0_.tenant_id = '0194fa8e-c23b-0000-0000-000000000000'))
+      ORDER BY c0_.id DESC LIMIT 30
+DETAIL:  Parameters: $1 = '%john%'
 ```
+
+`TenantFilter` added the condition on `tenant_id`.
 
 ---
 
 ## Step 4: Run EXPLAIN
 
-```javascript
-db.customers
-  .find({
-    name: { $regex: /john/i },
-  })
-  .explain('executionStats');
+```sql
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT * FROM customers
+WHERE tenant_id = '0194fa8e-c23b-0000-0000-000000000000' AND initials LIKE '%john%'
+ORDER BY id DESC LIMIT 30;
 ```
 
-**Full Output**:
+**Full Output** (example):
 
-```json
-{
-  "queryPlanner": {
-    "winningPlan": {
-      "stage": "COLLSCAN", // 🚨 Collection scan!
-      "filter": {
-        "name": { "$regex": "john" }
-      }
-    },
-    "rejectedPlans": []
-  },
-  "executionStats": {
-    "executionSuccess": true,
-    "nReturned": 12,
-    "executionTimeMillis": 2847,
-    "totalKeysExamined": 0, // 🚨 No index used!
-    "totalDocsExamined": 50000, // 🚨 Scanned entire collection!
-    "executionStages": {
-      "stage": "COLLSCAN",
-      "nReturned": 12,
-      "executionTimeMillisEstimate": 2823,
-      "works": 50002,
-      "advanced": 12,
-      "needTime": 49989,
-      "docsExamined": 50000
-    }
-  }
-}
+```text
+Limit  (actual time=2846.801..2846.809 rows=12.00 loops=1)
+  Buffers: shared hit=112 read=1138
+  ->  Sort  (actual time=2846.799..2846.803 rows=12.00 loops=1)
+        Sort Key: id DESC
+        Sort Method: quicksort  Memory: 28kB
+        ->  Seq Scan on customers  (actual time=3.114..2846.702 rows=12.00 loops=1)   🚨 Whole table!
+              Filter: (((initials)::text ~~ '%john%'::text) AND (tenant_id = '0194fa8e-...'::uuid))
+              Rows Removed by Filter: 49988                                           🚨 Read all rows!
+              Buffers: shared hit=112 read=1138
+Planning Time: 0.214 ms
+Execution Time: 2847.021 ms                                                           🚨 2.8 seconds!
 ```
 
 ---
@@ -127,77 +95,70 @@ db.customers
 
 ### Red Flags 🚨
 
-1. **`stage: "COLLSCAN"`** - Collection scan (no index)
-2. **`totalDocsExamined: 50000`** - Scanned every document
-3. **`totalKeysExamined: 0`** - No index keys examined
-4. **`executionTimeMillis: 2847`** - Very slow (2.8s)
-5. **`nReturned: 12` vs `docsExamined: 50000`** - Examined 4,166 docs per result!
+1. **`Seq Scan`** - Reads the whole table (no index)
+2. **`Rows Removed by Filter: 49988`** - Read every row and dropped almost all
+3. **`Buffers: ... read=1138`** - Pages came from disk, not from the cache
+4. **`Execution Time: 2847 ms`** - Very slow (2.8s)
+5. **12 rows returned, 50,000 rows read** - Read 4,166 rows per result!
 
 ### Problem
 
-Regex query on `name` field with no index → **full collection scan**.
+A `LIKE` with a leading wildcard on `initials` cannot use a B-tree index → **full table scan**.
 
 ---
 
-## Solution: Add Text Index
+## Solution: Add the Right Index
 
-### Option 1: Text Index (Best for Full-Text Search)
+### Option 1: Trigram Index (Best for "Contains" Search)
 
-```xml
-<!-- config/doctrine/Customer.mongodb.xml -->
-<indexes>
-    <index>
-        <key name="name"/>
-        <key name="email"/>
-        <option name="type" value="text"/>
-    </index>
-</indexes>
-```
-
-**Update schema**:
-
-```bash
-docker compose exec php bin/console doctrine:mongodb:schema:update
-```
-
-**Update query to use text search**:
+A GIN index on trigrams supports `LIKE '%term%'`. The `btree_gin` extension lets the same index start with `tenant_id`. The XML mapping cannot describe the operator class, so discuss with the reviewers how `make migrations-diff-check` treats this index.
 
 ```php
-public function searchCustomers(string $term): array
-{
-    return $this->createQueryBuilder(Customer::class)
-        ->text($term)  // Use text index
-        ->getQuery()
-        ->execute()
-        ->toArray();
-}
+// A migration of its own; isTransactional() returns false
+$this->addSql('CREATE EXTENSION IF NOT EXISTS pg_trgm');
+$this->addSql('CREATE EXTENSION IF NOT EXISTS btree_gin');
+$this->addSql(
+    'CREATE INDEX CONCURRENTLY idx_customers_initials_trgm ON customers USING gin (tenant_id, initials gin_trgm_ops)'
+);
 ```
+
+**Apply the migration**:
+
+```bash
+make migrations-migrate
+make migrations-diff-check
+make shard-rules
+```
+
+The query stays the same. A term with fewer than three characters cannot use the index well.
 
 ---
 
-### Option 2: Regular Index with Prefix Match
+### Option 2: B-tree Index with Prefix Match
 
 ```xml
-<indexes>
-    <index><key name="name" order="asc"/></index>
-</indexes>
+<!-- config/doctrine/Customer.orm.xml; this index already exists -->
+<index name="idx_customers_initials" columns="tenant_id,initials,id" />
 ```
 
 **Update query**:
 
 ```php
+/** @return list<Customer> */
 public function searchCustomers(string $term): array
 {
     // Use prefix match (can use index)
-    return $this->createQueryBuilder(Customer::class)
-        ->field('name')->equals(new \MongoDB\BSON\Regex('^' . $term, 'i'))
+    return $this->createQueryBuilder('customer')
+        ->andWhere('customer.initials LIKE :term')
+        ->setParameter('term', addcslashes($term, '\\%_') . '%')
+        ->orderBy('customer.ulid', 'DESC')
+        ->setMaxResults(30)
         ->getQuery()
-        ->execute()
-        ->toArray();
+        ->getResult();
 }
 ```
 
-**Note**: Prefix regex (`^term`) can use index. Non-prefix regex cannot!
+**Note**: A prefix `LIKE` (`term%`) can use the B-tree index, because the column has the collation `C`. `LIKE '%term%'` and `ILIKE` cannot!
 
 ---
 
@@ -205,133 +166,119 @@ public function searchCustomers(string $term): array
 
 ### Step 1: Run EXPLAIN Again
 
-```javascript
-// For text index
-db.customers
-  .find({
-    $text: { $search: 'john' },
-  })
-  .explain('executionStats');
+```sql
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT * FROM customers
+WHERE tenant_id = '0194fa8e-c23b-0000-0000-000000000000' AND initials LIKE '%john%'
+ORDER BY id DESC LIMIT 30;
 ```
 
-**Output After Fix**:
+**Output After Fix** (example):
 
-```json
-{
-  "queryPlanner": {
-    "winningPlan": {
-      "stage": "TEXT", // ✅ Using text index!
-      "indexName": "name_text_email_text"
-    }
-  },
-  "executionStats": {
-    "executionSuccess": true,
-    "nReturned": 12,
-    "executionTimeMillis": 15, // ✅ 15ms (was 2847ms!)
-    "totalKeysExamined": 24, // ✅ Only examined index entries
-    "totalDocsExamined": 12, // ✅ Only examined matching docs
-    "executionStages": {
-      "stage": "TEXT",
-      "nReturned": 12,
-      "executionTimeMillisEstimate": 12
-    }
-  }
-}
+```text
+Limit  (actual time=14.702..14.708 rows=12.00 loops=1)
+  ->  Sort  (actual time=14.700..14.703 rows=12.00 loops=1)
+        Sort Key: id DESC
+        ->  Bitmap Heap Scan on customers  (actual time=14.611..14.682 rows=12.00 loops=1)
+              Recheck Cond: ((tenant_id = '0194fa8e-...'::uuid) AND ((initials)::text ~~ '%john%'::text))
+              Heap Blocks: exact=12
+              ->  Bitmap Index Scan on idx_customers_initials_trgm   ✅ Using the index!
+                    (actual time=14.590..14.591 rows=12.00 loops=1)
+Execution Time: 15.012 ms                                           ✅ 15ms (was 2847ms!)
 ```
 
 ### Improvement
 
-- **Before**: 2847ms, scanned 50,000 docs
-- **After**: 15ms, scanned 12 docs
+- **Before**: 2847ms, read 50,000 rows
+- **After**: 15ms, read 12 rows
 - **Result**: **189x faster!** ✅
 
 ---
 
 ## EXPLAIN Key Metrics Reference
 
-| Field                 | Good Value                 | Bad Value    | Meaning                |
-| --------------------- | -------------------------- | ------------ | ---------------------- |
-| `stage`               | `IXSCAN`, `TEXT`, `IDHACK` | `COLLSCAN`   | Execution method       |
-| `executionTimeMillis` | <100ms                     | >500ms       | Total query time       |
-| `totalKeysExamined`   | Low number                 | 0            | Index entries examined |
-| `totalDocsExamined`   | ≈ nReturned                | >> nReturned | Documents scanned      |
-| `nReturned`           | Any                        | Any          | Documents returned     |
-| `indexName`           | Present                    | Absent       | Index used             |
+| Field                       | Good Value                                           | Bad Value                   | Meaning                   |
+| --------------------------- | ---------------------------------------------------- | --------------------------- | ------------------------- |
+| Scan node                   | `Index Scan`, `Index Only Scan`, `Bitmap Index Scan` | `Seq Scan` on a large table | Execution method          |
+| `Execution Time`            | <100ms                                               | >500ms                      | Total query time          |
+| `Rows Removed by Filter`    | Low number                                           | >> rows                     | Rows read and dropped     |
+| `Buffers`                   | Mostly `hit`                                         | Many `read`                 | Pages from cache or disk  |
+| `rows` (estimate vs actual) | Close                                                | Far apart                   | Quality of the statistics |
+| `Sort Method`               | `quicksort`                                          | `external merge  Disk`      | Sort in memory or on disk |
 
 ---
 
 ## Common Slow Query Patterns
 
-### Pattern 1: No Index (COLLSCAN)
+Every query also has the condition on `tenant_id`; the examples leave it out. They show what happens without the index: `config/doctrine/Customer.orm.xml` already has the indexes for `lead_source`, `created_at` and `updated_at`.
 
-```javascript
-// Slow
-db.customers.find({ status: 'active' });
+### Pattern 1: No Index (Seq Scan)
 
-// Stage: COLLSCAN, Examined: 50000
+```sql
+-- Slow
+SELECT * FROM customers WHERE lead_source = 'Google';
+
+-- Seq Scan, Rows Removed by Filter: 49000
 ```
 
-**Fix**: Add index on `status`
+**Fix**: Add an index on `(tenant_id, lead_source, id)`
 
 ---
 
 ### Pattern 2: Non-Selective Index
 
-```javascript
-// Has index but not selective
-db.customers.find({ status: 'active' }); // 49,000 of 50,000 are active!
+```sql
+-- Has index but not selective: 49,000 of 50,000 are confirmed!
+SELECT * FROM customers WHERE confirmed = true;
 
-// Stage: IXSCAN, Examined: 49000, Returned: 49000
+-- Seq Scan: PostgreSQL ignores the index, because reading the table is cheaper
 ```
 
-**Fix**: Add compound index or refine query
+**Fix**: Add a multi-column or partial index, page the result, or refine the query
 
 ---
 
-### Pattern 3: Wrong Index Order (Compound Index)
+### Pattern 3: Wrong Index Order (Multi-Column Index)
 
 ```xml
-<!-- Index: status + createdAt -->
-<index>
-    <key name="status"/>
-    <key name="createdAt" order="desc"/>
-</index>
+<!-- Index: status + created_at -->
+<index name="idx_customers_status_created" columns="tenant_id,status_id,created_at,id" />
 ```
 
-```javascript
-// This can't use the index efficiently!
-db.customers.find({ createdAt: { $gt: date } });
+```sql
+-- This can't use the index efficiently!
+SELECT * FROM customers WHERE created_at > '2026-01-01';
 
-// Stage: COLLSCAN (skips first field in compound index)
+-- Skips status_id. PostgreSQL 18+ can skip-scan it, but only few status values make this cheap
 ```
 
-**Fix**: Create separate index on `createdAt` or reorder compound index
+**Fix**: Create a separate index on `(tenant_id, created_at, id)` or reorder the index
 
 ---
 
-### Pattern 4: Regex Without Prefix
+### Pattern 4: LIKE Without Prefix
 
-```javascript
-// Can't use index
-db.customers.find({ name: { $regex: /john/i } });
+```sql
+-- Can't use a B-tree index
+SELECT * FROM customers WHERE initials LIKE '%john%';
 
-// Stage: COLLSCAN
+-- Seq Scan
 ```
 
-**Fix**: Use text index or prefix regex (`/^john/i`)
+**Fix**: Use a trigram index or a prefix (`LIKE 'john%'`)
 
 ---
 
 ### Pattern 5: Sort Without Index
 
-```javascript
-// Sort field not indexed
-db.customers.find({}).sort({ createdAt: -1 });
+```sql
+-- Sort column not indexed
+SELECT * FROM customers ORDER BY updated_at DESC LIMIT 30;
 
-// Stage: COLLSCAN + in-memory sort
+-- Seq Scan + Sort
 ```
 
-**Fix**: Add index on `createdAt` with correct order
+**Fix**: Add an index on `(tenant_id, updated_at, id)`. It works for both sort directions
 
 ---
 
@@ -344,13 +291,13 @@ final class CustomerSearchPerformanceTest extends ApiTestCase
     {
         // Arrange: Create realistic dataset
         for ($i = 0; $i < 1000; $i++) {
-            $this->createCustomer(['name' => "Customer $i"]);
+            $this->createCustomer(['initials' => "Customer $i"]);
         }
 
         // Act: Measure search performance
         $start = microtime(true);
         $response = $this->client->request('GET', '/api/customers', [
-            'query' => ['search' => 'Customer']
+            'query' => ['initials' => 'Customer 1']
         ]);
         $duration = (microtime(true) - $start) * 1000;
 
@@ -361,22 +308,23 @@ final class CustomerSearchPerformanceTest extends ApiTestCase
         );
     }
 
-    public function testSearchUsesTextIndex(): void
+    public function testSearchUsesIndex(): void
     {
-        $this->createCustomer(['name' => 'John Doe']);
-        $this->createCustomer(['name' => 'Jane Smith']);
+        for ($i = 0; $i < 1000; $i++) {
+            $this->createCustomer(['initials' => "Customer $i"]);
+        }
 
         $this->enableQueryAnalysis();
 
         $this->client->request('GET', '/api/customers', [
-            'query' => ['search' => 'John']
+            'query' => ['initials' => 'Customer 1']
         ]);
 
-        $explain = $this->getLastQueryExplain();
+        $explain = $this->getLastQueryExplain();  // EXPLAIN (ANALYZE, FORMAT JSON)
 
-        // Assert: Uses text index
-        $this->assertEquals('TEXT', $explain['executionStats']['executionStages']['stage']);
-        $this->assertLessThan(100, $explain['executionStats']['executionTimeMillis']);
+        // Assert: Reads no whole table (a small table is always a Seq Scan)
+        $this->assertStringNotContainsString('Seq Scan', json_encode($explain, JSON_THROW_ON_ERROR));
+        $this->assertLessThan(100, $explain[0]['Execution Time']);
     }
 }
 ```
@@ -394,11 +342,11 @@ final class CustomerSearchPerformanceTest extends ApiTestCase
 - Suspecting index isn't being used
 - Optimizing existing queries
 
-### Q: What if IXSCAN shows high `docsExamined`?
+### Q: What if an Index Scan shows high `Rows Removed by Filter`?
 
 **A**: Index isn't selective enough. Consider:
 
-- Compound index with better field order
+- Multi-column index with better column order
 - More specific query filters
 - Different index strategy
 
@@ -406,20 +354,20 @@ final class CustomerSearchPerformanceTest extends ApiTestCase
 
 **A**: Yes, but:
 
-- Use `explain("executionStats")` (doesn't execute query)
+- `EXPLAIN (ANALYZE)` executes the query; plain `EXPLAIN` shows only the plan
+- Wrap a write in `BEGIN` and `ROLLBACK`, or use plain `EXPLAIN`
 - Don't run on every request (performance overhead)
 - Use selectively for debugging
 
 ### Q: How do I find ALL slow queries?
 
-**A**: Use profiler:
+**A**: Use `pg_stat_statements` (setup in the [profiling guide](../reference/postgresql-profiling-guide.md)):
 
-```javascript
-db.system.profile
-  .find({
-    millis: { $gt: 100 },
-  })
-  .sort({ millis: -1 });
+```sql
+SELECT calls, mean_exec_time, max_exec_time, query
+FROM pg_stat_statements
+WHERE mean_exec_time > 100
+ORDER BY mean_exec_time DESC;
 ```
 
 ---
@@ -427,5 +375,5 @@ db.system.profile
 ## Next Steps
 
 1. **Check for N+1 queries**: [n-plus-one-detection.md](n-plus-one-detection.md)
-2. **Add missing indexes**: [missing-index-detection.md](missing-index-detection.md)
-3. **Deploy safely**: [safe-index-migration.md](safe-index-migration.md)
+2. **Add missing indexes**: [index-strategies.md](../reference/index-strategies.md)
+3. **Deploy safely**: [Safe Index Migrations](../SKILL.md#safe-index-migrations)

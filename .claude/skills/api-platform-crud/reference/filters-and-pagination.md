@@ -1,19 +1,19 @@
 # API Platform Filters and Pagination Reference
 
-## MongoDB ODM Filters
+## Doctrine ORM Filters
 
 ### Search Filter (Exact Match)
 
 ```yaml
 # config/services.yaml
-app.entity.mongodb.search_filter:
-  parent: 'api_platform.doctrine_mongodb.odm.search_filter'
+app.entity.orm.search_filter:
+  parent: 'api_platform.doctrine.orm.search_filter'
   arguments:
     - name: 'exact'
       email: 'exact'
       status.value: 'exact' # Nested property
   tags:
-    - { name: 'api_platform.filter', id: 'entity.mongodb.search' }
+    - { name: 'api_platform.filter', id: 'entity.orm.search' }
 ```
 
 **Usage**: `GET /api/entities?name=value&email=test@example.com`
@@ -21,14 +21,14 @@ app.entity.mongodb.search_filter:
 ### Order Filter (Sorting)
 
 ```yaml
-app.entity.mongodb.order_filter:
-  parent: 'api_platform.doctrine_mongodb.odm.order_filter'
+app.entity.orm.order_filter:
+  parent: 'api_platform.doctrine.orm.order_filter'
   arguments:
     - ulid: 'desc'
       createdAt: 'desc'
       name: 'asc'
   tags:
-    - { name: 'api_platform.filter', id: 'entity.mongodb.order' }
+    - { name: 'api_platform.filter', id: 'entity.orm.order' }
 ```
 
 **Usage**: `GET /api/entities?order[name]=asc&order[createdAt]=desc`
@@ -36,12 +36,12 @@ app.entity.mongodb.order_filter:
 ### Date Filter
 
 ```yaml
-app.entity.mongodb.date_filter:
-  parent: 'api_platform.doctrine_mongodb.odm.date_filter'
+app.entity.orm.date_filter:
+  parent: 'api_platform.doctrine.orm.date_filter'
   arguments:
     - { 'createdAt': ~, 'updatedAt': ~ }
   tags:
-    - { name: 'api_platform.filter', id: 'entity.mongodb.date' }
+    - { name: 'api_platform.filter', id: 'entity.orm.date' }
 ```
 
 **Usage**:
@@ -53,12 +53,12 @@ app.entity.mongodb.date_filter:
 ### Boolean Filter
 
 ```yaml
-app.entity.mongodb.boolean_filter:
-  parent: 'api_platform.doctrine_mongodb.odm.boolean_filter'
+app.entity.orm.boolean_filter:
+  parent: 'api_platform.doctrine.orm.boolean_filter'
   arguments:
     - { 'confirmed': ~, 'active': ~ }
   tags:
-    - { name: 'api_platform.filter', id: 'entity.mongodb.boolean' }
+    - { name: 'api_platform.filter', id: 'entity.orm.boolean' }
 ```
 
 **Usage**: `GET /api/entities?confirmed=true&active=false`
@@ -66,18 +66,21 @@ app.entity.mongodb.boolean_filter:
 ### Range Filter
 
 ```yaml
-app.mongodb.range_filter:
-  parent: 'api_platform.doctrine_mongodb.odm.range_filter'
+app.entity.orm.range_filter:
+  parent: 'api_platform.doctrine.orm.range_filter'
   arguments:
     - { 'price': ~, 'quantity': ~ }
   tags:
-    - { name: 'api_platform.filter', id: 'mongodb.range' }
+    - { name: 'api_platform.filter', id: 'entity.orm.range' }
 ```
 
 **Usage**:
 
 - `GET /api/entities?price[gt]=100&price[lt]=500`
 - `GET /api/entities?quantity[gte]=10&quantity[lte]=100`
+
+For a range on `ulid`, add `class: App\Shared\Infrastructure\Filter\UlidRangeFilter` to the definition: it
+converts the ULIDs to `uuid` values. See `app.customer.orm.range_filter` in `config/services.yaml`.
 
 ## Applying Filters to Resources
 
@@ -87,16 +90,16 @@ App\Core\Context\Domain\Entity\Entity:
   operations:
     ApiPlatform\Metadata\GetCollection:
       filters:
-        - entity.mongodb.search
-        - entity.mongodb.order
-        - entity.mongodb.date
-        - entity.mongodb.boolean
-        - mongodb.range
+        - entity.orm.search
+        - entity.orm.order
+        - entity.orm.date
+        - entity.orm.boolean
+        - entity.orm.range
 ```
 
 ## Pagination Configuration
 
-### Cursor-Based Pagination (Recommended for MongoDB)
+### Cursor-Based Pagination (Recommended)
 
 ```yaml
 App\Core\Context\Domain\Entity\Entity:
@@ -139,7 +142,7 @@ App\Core\Context\Domain\Entity\Entity:
   paginationMaximumItemsPerPage: 100
 ```
 
-**Usage**: `GET /api/entities?page=2&itemsPerPage=50`
+**Usage**: `GET /api/entities?page=2&itemsPerPage=30`
 
 ### Partial Pagination
 
@@ -154,7 +157,7 @@ Improves performance by not computing total count. Suitable when total count is 
 ### Filter on Nested Properties
 
 ```yaml
-app.customer.mongodb.search_filter:
+app.customer.orm.search_filter:
   arguments:
     - type.value: 'exact' # Customer → CustomerType.value
       status.value: 'exact' # Customer → CustomerStatus.value
@@ -163,7 +166,7 @@ app.customer.mongodb.search_filter:
 ### Multiple Strategies
 
 ```yaml
-app.entity.mongodb.search_filter:
+app.entity.orm.search_filter:
   arguments:
     - name: 'partial' # Contains
       email: 'exact' # Exact match
@@ -178,10 +181,10 @@ app.entity.mongodb.search_filter:
 graphQlOperations:
   ApiPlatform\Metadata\GraphQl\QueryCollection:
     filters:
-      - entity.mongodb.search
-      - entity.mongodb.order
-      - entity.mongodb.date
-      - entity.mongodb.boolean
+      - entity.orm.search
+      - entity.orm.order
+      - entity.orm.date
+      - entity.orm.boolean
     paginationType: cursor
 ```
 
@@ -197,7 +200,7 @@ api_platform:
 
 ## Performance Considerations
 
-1. **Always index filtered fields** in MongoDB
+1. **Always index filtered fields** in PostgreSQL: `tenant_id` first, `id` last
 2. Use **cursor pagination** for large collections
 3. Enable **partial pagination** when total count isn't needed
 4. Filter on **indexed fields** first (ulid, createdAt)
@@ -211,4 +214,4 @@ Check available filters in OpenAPI documentation:
 make generate-openapi-spec
 ```
 
-View filter parameters in Swagger UI at `https://localhost/api/docs`.
+View filter parameters in Swagger UI at `http://localhost/api/docs`.

@@ -181,3 +181,29 @@ Feature: GraphQL CustomerStatus CRUD Operations
     """
     Then the GraphQL response status code should be 200
     And the GraphQL response should have errors
+
+  Scenario: Fail to delete a customer status that a customer still uses
+    Given create customer with type value "In use" and status value "In use" and id "01JKX8XGHVDZ46MWYMZT94YER4"
+    When I send the following GraphQL mutation:
+    """
+    mutation {
+      deleteCustomerStatus(input: {
+        id: "/api/customer_statuses/01JKX8XGHVDZ46MWYMZT94YER4"
+      }) {
+        customerStatus {
+          id
+        }
+      }
+    }
+    """
+    Then the GraphQL response should have errors
+    When I send the following GraphQL query:
+    """
+    {
+      customerStatus(id: "/api/customer_statuses/01JKX8XGHVDZ46MWYMZT94YER4") {
+        id
+      }
+    }
+    """
+    Then the GraphQL response should not have errors
+    And the GraphQL response should contain "data.customerStatus.id"

@@ -12,7 +12,10 @@ export const options = scenarioUtils.getOptions();
 
 export function setup() {
   // Fetch existing customer statuses created by prepareCustomers script
-  const response = http.get(`${utils.getBaseUrl()}/customer_statuses?itemsPerPage=100`);
+  const response = http.get(
+    `${utils.getBaseUrl()}/customer_statuses?itemsPerPage=30`,
+    utils.getAuthorizedHeader()
+  );
 
   if (response.status !== 200) {
     throw new Error('Failed to fetch customer statuses for get customer status load test.');
@@ -35,7 +38,10 @@ export default function getCustomerStatus(data) {
   // Use counter to select different status for each iteration
   const status = data.statuses[counter.up() % data.totalStatuses];
 
-  const response = http.get(`${utils.getBaseDomain()}${status['@id']}`);
+  const response = http.get(
+    `${utils.getBaseDomain()}${status['@id']}`,
+    utils.getAuthorizedHeader()
+  );
 
   utils.checkResponse(response, 'is status 200', res => res.status === 200);
 }

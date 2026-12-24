@@ -50,7 +50,7 @@ src/Shared/Infrastructure/
 ├── Filter/          → Data filtering
 │   └── DataFilter.php
 ├── DoctrineType/    → Doctrine custom types
-│   └── UlidType.php
+│   └── UlidDbalType.php
 └── Bus/             → Message bus implementations
     └── CommandBus.php
 ```

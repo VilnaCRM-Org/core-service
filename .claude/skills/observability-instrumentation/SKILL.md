@@ -1,25 +1,25 @@
 ---
 name: observability-instrumentation
-description: Add business metrics using AWS EMF (Embedded Metric Format) to API endpoints. Focus on domain-specific metrics only - AWS AppRunner provides default SLO/SLA metrics. Use when implementing new endpoints, adding command handlers, or instrumenting business events.
+description: Add business metrics as Prometheus series to API endpoints. Focus on domain-specific metrics only - Caddy provides the request and latency metrics. Use when implementing new endpoints, adding command handlers, or instrumenting business events.
 ---
 
-# Business Metrics with AWS EMF
+# Business Metrics for Prometheus
 
-Instrument API endpoints with **business metrics** using AWS CloudWatch Embedded Metric Format (EMF). This skill focuses exclusively on domain-specific metrics - AWS AppRunner already provides infrastructure SLO/SLA metrics automatically.
+Instrument API endpoints with **business metrics** that Prometheus scrapes. This skill focuses exclusively on domain-specific metrics - Caddy already provides infrastructure SLO/SLA metrics automatically.
 
 ## What This Skill Covers
 
 - **Business metrics** - Domain events (customers created, orders placed, payments processed)
-- **AWS EMF format** - Logs that automatically become CloudWatch metrics
+- **Prometheus series** - Counters in the memory of the pod, scraped from `/metrics/app` on port 9090
 - **Event subscribers** - Metrics emitted via domain event subscribers (not in handlers)
 - **Type-safe metrics** - Concrete metric classes instead of arrays
 - **SOLID principles** - Single Responsibility (subscribers) + Open/Closed (new metric classes)
 
 ## What This Skill Does NOT Cover
 
-- **Infrastructure metrics** - Latency, error rates, RPS (AWS AppRunner provides these)
-- **SLO/SLA metrics** - Availability, response times (AWS AppRunner provides these)
-- **Distributed tracing** - Use AWS X-Ray integration instead
+- **Infrastructure metrics** - Latency, error rates, RPS (Caddy already provides these)
+- **SLO/SLA metrics** - Availability, response times (Caddy already provides these)
+- **Distributed tracing** - Use a tracing backend instead
 
 ## When to Use This Skill
 
@@ -38,7 +38,7 @@ Business metrics follow these patterns:
 
 1. **Metric classes** - Each metric type is a concrete class extending `BusinessMetric`
 2. **Event subscribers** - Metrics are emitted via domain event subscribers (not hardcoded in handlers)
-3. **Symfony logger** - EMF output goes through Monolog with a custom EMF formatter
+3. **Prometheus store** - The emitter adds each metric to a counter that all PHP workers of the pod share
 4. **No arrays** - All metric configuration uses typed objects, not arrays
 5. **Collections** - Multiple metrics use `MetricCollection`, not arrays
 
@@ -54,7 +54,7 @@ Each class has ONE responsibility:
 | ---------------------------------- | ---------------------------------------- |
 | `CustomersCreatedMetric`           | Define metric name, value, dimensions    |
 | `CustomerCreatedMetricsSubscriber` | Listen to event, emit metric             |
-| `AwsEmfBusinessMetricsEmitter`     | Format and write EMF logs                |
+| `PrometheusBusinessMetricsEmitter` | Add the metric to the shared counters    |
 | `MetricCollection`                 | Hold multiple metrics for batch emission |
 
 **Anti-pattern**: Metrics emitted directly in command handlers (violates SRP - handler should only handle commands)
@@ -234,35 +234,21 @@ final readonly class CustomerCreatedMetricsSubscriber implements DomainEventSubs
 
 ---
 
-## AWS EMF Format
+## Prometheus Format
 
-AWS Embedded Metric Format allows you to embed custom metrics in structured log events. CloudWatch automatically extracts metrics from EMF-formatted logs.
+`PrometheusSampleFactory` turns the name of the metric into snake case with the suffix `_total`, and each dimension into a label. A gauge, such as `messaging_broker_up`, has no suffix.
 
-### EMF Log Structure
+- `MetricUnit::COUNT` becomes a counter, `MetricUnit::NONE` a gauge without the suffix. Other units are refused.
+- A dimension must be in `PrometheusSampleFactory::LABELS`. Add a new one there first, or the metric is not recorded and an error is logged.
 
-```json
-{
-  "_aws": {
-    "Timestamp": 1702425600000,
-    "CloudWatchMetrics": [
-      {
-        "Namespace": "CCore/BusinessMetrics",
-        "Dimensions": [["Endpoint", "Operation"]],
-        "Metrics": [{ "Name": "CustomersCreated", "Unit": "Count" }]
-      }
-    ]
-  },
-  "Endpoint": "Customer",
-  "Operation": "create",
-  "CustomersCreated": 1
-}
+### Exposed Series
+
+```text
+# TYPE customers_created_total counter
+customers_created_total{endpoint="Customer",operation="create"} 1
 ```
 
-When this log is written to stdout via the EMF Monolog channel, CloudWatch automatically:
-
-1. Extracts `CustomersCreated` as a metric
-2. Associates it with the `CCore/BusinessMetrics` namespace
-3. Applies dimensions `Endpoint` and `Operation`
+The counters start at zero with each new pod, so queries use `rate()` or `increase()`.
 
 ---
 
@@ -389,7 +375,7 @@ $this->metricsEmitter->emitCollection(new MetricCollection(
 - Session IDs
 - Timestamps
 
-These create too many unique metric streams and increase CloudWatch costs.
+These create too many unique metric streams and fill the memory of the pod and of Prometheus.
 
 ---
 
@@ -476,27 +462,23 @@ App\Tests\Unit\Shared\Infrastructure\Observability\BusinessMetricsEmitterSpy:
 
 ---
 
-## CloudWatch Queries
+## Queries
 
 After deploying, query your business metrics:
 
-```sql
--- Total endpoint invocations by resource
-SELECT SUM(EndpointInvocations)
-FROM "CCore/BusinessMetrics"
-GROUP BY Endpoint
+```promql
+# Requests by resource
+sum by (endpoint) (rate(endpoint_invocations_total[5m]))
 
--- Customers created over time
-SELECT SUM(CustomersCreated)
-FROM "CCore/BusinessMetrics"
-WHERE Endpoint = 'Customer'
+# Customers created in a day
+sum(increase(customers_created_total[1d]))
 ```
 
 ---
 
 ## What NOT to Track
 
-Remember: AWS AppRunner already provides infrastructure metrics.
+Caddy already provides infrastructure metrics.
 
 **Don't track:**
 
@@ -524,7 +506,7 @@ After implementing business metrics:
 - Metrics are emitted via event subscribers (not hardcoded in handlers)
 - Dimensions provide meaningful segmentation
 - Unit tests verify metric emission
-- No infrastructure metrics (AppRunner handles those)
+- No infrastructure metrics (Caddy handles those)
 
 ### SOLID Compliance Checklist
 
@@ -563,8 +545,8 @@ After implementing business metrics:
 ### Infrastructure
 
 - `src/Shared/Application/Observability/Emitter/BusinessMetricsEmitterInterface.php` - Interface
-- `src/Shared/Infrastructure/Observability/AwsEmfBusinessMetricsEmitter.php` - EMF implementation
-- `src/Shared/Infrastructure/Observability/EmfLogFormatter.php` - Monolog formatter
+- `src/Shared/Infrastructure/Observability/Emitter/PrometheusBusinessMetricsEmitter.php` - Prometheus implementation
+- `src/Shared/Infrastructure/Observability/Storage/ApcuPrometheusStorage.php` - Shared counters
 
 ### Event Subscribers
 
@@ -575,13 +557,11 @@ After implementing business metrics:
 
 ### Configuration
 
-- `config/packages/monolog.yaml` - EMF channel configuration
 - `config/services.yaml` - Production wiring
 - `config/services_test.yaml` - Test spy wiring
 
 ---
 
-## AWS Documentation
+## Prometheus Documentation
 
-- [CloudWatch Embedded Metric Format](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch_Embedded_Metric_Format_Specification.html)
-- [AWS App Runner Metrics](https://docs.aws.amazon.com/apprunner/latest/dg/monitor-cw.html)
+- [Metric and label naming](https://prometheus.io/docs/practices/naming/)

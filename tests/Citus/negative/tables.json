@@ -1,0 +1,5 @@
+{
+  "reference": ["good_reference"],
+  "distributed": ["good_tenant_table", "without_tenant", "unique_without_tenant"],
+  "local": ["doctrine_migration_versions"]
+}

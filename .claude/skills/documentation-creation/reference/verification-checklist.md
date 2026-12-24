@@ -47,13 +47,13 @@ grep -i "symfony/framework-bundle" composer.json
 
 ```bash
 # Check docker-compose.yml
-grep -i "mongo\|postgres\|mysql" docker-compose.yml
+grep -i "image:" docker-compose.yml
 
 # Check environment variables
-grep -i "DB_\|DATABASE_" .env.example
+grep -i "DB_\|DATABASE_" .env
 ```
 
-- [ ] Database type correctly identified (MongoDB vs PostgreSQL vs MySQL)
+- [ ] Database type correctly identified (this service: PostgreSQL 19)
 - [ ] Connection configuration examples match actual environment vars
 - [ ] No references to incorrect database driver
 
@@ -315,7 +315,7 @@ For VilnaCRM ecosystem projects:
 echo "=== Technology Stack ==="
 grep -i "php:" Dockerfile
 grep -i "symfony" composer.json
-grep -i "mongo\|postgres" docker-compose.yml
+grep -i "image:" docker-compose.yml
 
 echo "=== Directory Structure ==="
 ls -la src/

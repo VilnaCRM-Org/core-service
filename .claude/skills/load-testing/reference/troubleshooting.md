@@ -144,14 +144,22 @@ export function teardown(data) {
 
   // Clean up dependencies
   if (data.dependency) {
-    const response = http.del(`${utils.getBaseHttpUrl()}${data.dependency['@id']}`);
+    const response = http.del(
+      `${utils.getBaseHttpUrl()}${data.dependency['@id']}`,
+      null,
+      utils.getAuthorizedHeader()
+    );
     console.log(`Cleanup dependency: ${response.status}`);
   }
 
   // Clean up created resources
   if (data.createdResources && Array.isArray(data.createdResources)) {
     data.createdResources.forEach(iri => {
-      const response = http.del(`${utils.getBaseHttpUrl()}${iri}`);
+      const response = http.del(
+        `${utils.getBaseHttpUrl()}${iri}`,
+        null,
+        utils.getAuthorizedHeader()
+      );
       console.log(`Cleanup resource ${iri}: ${response.status}`);
     });
   }
@@ -213,12 +221,14 @@ console.log('Request payload:', payload);
 
    ```bash
    # Check if endpoint requires authentication (REST API)
-   curl -X POST https://localhost/api/customers \
+   curl -X POST http://localhost/api/customers \
+     -H "Authorization: Bearer $(make --silent dev-token)" \
      -H "Content-Type: application/ld+json" \
      -d '{"email":"test@example.com"}'
 
    # For GraphQL endpoint
-   curl -X POST https://localhost/api/graphql \
+   curl -X POST http://localhost/api/graphql \
+     -H "Authorization: Bearer $(make --silent dev-token)" \
      -H "Content-Type: application/json" \
      -d '{"query":"{ customers { collection { id } } }"}'
    ```
@@ -538,7 +548,7 @@ iterations....................: 100
 **Symptoms**:
 
 ```text
-Error: connect ECONNREFUSED 127.0.0.1:27017
+Error: connect ECONNREFUSED 127.0.0.1:5432
 ```
 
 **Solutions**:
@@ -546,20 +556,20 @@ Error: connect ECONNREFUSED 127.0.0.1:27017
 1. Verify database is running:
 
    ```bash
-   docker compose ps mongodb
+   docker compose ps database
    ```
 
 2. Check connection string:
 
    ```bash
-   echo $DB_URL
-   # Should be: mongodb://localhost:27017/test
+   docker compose exec php printenv DATABASE_URL
+   # Should be: postgresql://core:secret@database:5432/core?serverVersion=19&charset=utf8
    ```
 
 3. Test database connectivity:
 
    ```bash
-   docker compose exec php vendor/bin/doctrine mongodb:schema:validate
+   docker compose exec php bin/console doctrine:schema:validate
    ```
 
 #### Issue: Database Fills Up
@@ -594,7 +604,7 @@ Error: connect ECONNREFUSED 127.0.0.1:27017
      // Clean up all created resources
      if (data.createdResources) {
        data.createdResources.forEach(iri => {
-         http.del(`${utils.getBaseHttpUrl()}${iri}`);
+         http.del(`${utils.getBaseHttpUrl()}${iri}`, null, utils.getAuthorizedHeader());
        });
      }
    }
@@ -707,12 +717,14 @@ export default function (data) {
 
 ```bash
 # REST API request (uses application/ld+json)
-curl -X POST https://localhost/api/customers \
+curl -X POST http://localhost/api/customers \
+  -H "Authorization: Bearer $(make --silent dev-token)" \
   -H "Content-Type: application/ld+json" \
   -d '{"email":"test@example.com","type":"/api/customer_types/01234"}'
 
 # GraphQL request (uses application/json)
-curl -X POST https://localhost/api/graphql \
+curl -X POST http://localhost/api/graphql \
+  -H "Authorization: Bearer $(make --silent dev-token)" \
   -H "Content-Type: application/json" \
   -d '{"query":"mutation { createCustomer(input: {email:\"test@example.com\"}) { customer { id } } }"}'
 ```

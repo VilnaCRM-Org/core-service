@@ -3,6 +3,7 @@ App\Core\Customer\Application\DTO\TypePatch:
     value:
       - Length:
           max: 255
+      - App\Shared\Application\Validator\StorableText: ~
 
 App\Core\Customer\Application\DTO\TypePut:
   properties:
@@ -10,6 +11,7 @@ App\Core\Customer\Application\DTO\TypePut:
       - NotBlank: { message: 'not.blank' }
       - Length:
           max: 255
+      - App\Shared\Application\Validator\StorableText: ~
 
 App\Core\Customer\Application\DTO\TypeCreate:
   properties:
@@ -17,6 +19,7 @@ App\Core\Customer\Application\DTO\TypeCreate:
       - NotBlank: { message: 'not.blank' }
       - Length:
           max: 255
+      - App\Shared\Application\Validator\StorableText: ~
 
 App\Core\Customer\Application\MutationInput\CreateTypeMutationInput:
   properties:
@@ -24,6 +27,7 @@ App\Core\Customer\Application\MutationInput\CreateTypeMutationInput:
       - NotBlank: { message: 'not.blank' }
       - Length:
           max: 255
+      - App\Shared\Application\Validator\StorableText: ~
 
 App\Core\Customer\Application\MutationInput\UpdateTypeMutationInput:
   properties:
@@ -31,3 +35,4 @@ App\Core\Customer\Application\MutationInput\UpdateTypeMutationInput:
       - NotBlank: { message: 'not.blank' }
       - Length:
           max: 255
+      - App\Shared\Application\Validator\StorableText: ~

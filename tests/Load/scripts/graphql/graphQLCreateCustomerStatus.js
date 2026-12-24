@@ -62,7 +62,7 @@ export function teardown(data) {
   // Clean up created statuses
   if (data.createdStatuses) {
     data.createdStatuses.forEach(statusId => {
-      http.del(`${utils.getBaseDomain()}${statusId}`);
+      http.del(`${utils.getBaseDomain()}${statusId}`, null, utils.getAuthorizedHeader());
     });
   }
 }

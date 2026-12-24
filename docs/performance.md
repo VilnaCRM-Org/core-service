@@ -25,18 +25,18 @@ We run performance tests locally using the repository Docker Compose setup (not 
 - **Core Service Version:** 0.8.0
 - **PHP Version:** 8.4
 - **Symfony Version:** 7.2
-- **Database:** MongoDB 6.0
-- **Cache:** Redis (docker-compose service `redis`, image `redis:8.0.0-alpine`)
+- **Database:** MongoDB 6.0 for the [benchmarks](#benchmarks) below; the first numbers for PostgreSQL 19 are in [PostgreSQL Baseline](#postgresql-baseline)
+- **Cache:** Valkey (docker-compose service `redis`, image `valkey/valkey:9.2.1-alpine`)
 
 ## Layered Cache Invalidation Performance
 
-Customer reads use a tag-aware Redis cache through the cached repository. Writes do not synchronously recompute cache entries. Instead, the write path emits domain events and Doctrine ODM change-set notifications that resolve affected tags, invalidate them on a best-effort basis, and enqueue `CacheRefreshCommand` messages on the `cache-refresh` Messenger transport.
+Customer reads use a tag-aware Redis cache through the cached repository. Writes do not synchronously recompute cache entries. Instead, the write path emits domain events and Doctrine ORM change-set notifications that resolve affected tags, invalidate them on a best-effort basis, and enqueue `CacheRefreshCommand` messages on the `cache-refresh` Messenger transport.
 
 This keeps create, update, replace, and delete latency bounded by the write itself plus tag invalidation and message dispatch. Cache warmup runs later in a Messenger worker:
 
 - detail and lookup entries are recomputed asynchronously by `CustomerCacheRefreshCommandHandler`;
 - collection and reference entries are invalidated and repopulated by later reads;
-- delete refresh commands use `invalidate_only`, so deleted documents are not read back into cache;
+- delete refresh commands use `invalidate_only`, so deleted rows are not read back into cache;
 - invalidation and refresh failures are logged and emitted as cache refresh metrics, but they do not fail the originating write.
 
 Customer REST reads keep `Cache-Control` private because the local/runtime stack does not include a purge-capable shared HTTP cache. Redis repository caching provides the server-side performance gain, while private HTTP headers prevent an external CDN or reverse proxy from serving stale customer responses after writes.
@@ -65,11 +65,11 @@ make worker-mode-verification
 make export-memory-coverage   # test-environment job only
 ```
 
-The test-environment job sets `COMPOSE_FILE=docker-compose.yml:docker-compose.override.yml:docker-compose.load_test.override.yml`, `APP_ENV=test`, `FRANKENPHP_LOOP_MAX=500`, and `SOAK_ITERATIONS=3`. The dev-environment job uses the same Docker stack with `APP_ENV=dev`, but it forces `APP_DEBUG=0` and disables the `hot_reload` and `watch` helper snippets during the leak gate so the RSS guardrail measures the Symfony application worker rather than profiler/debug or file-watcher/live-reload helpers. The prod-environment job switches to `COMPOSE_FILE=docker-compose.yml:docker-compose.load_test.override.yml:docker-compose.prod.yml` so the soak runs against the production image and settings. In all three cases, API traffic is served by FrankenPHP worker mode over the default local HTTPS listener.
+The test-environment job sets `COMPOSE_FILE=docker-compose.yml:docker-compose.override.yml:docker-compose.load_test.override.yml`, `APP_ENV=test`, `FRANKENPHP_LOOP_MAX=500`, and `SOAK_ITERATIONS=3`. The dev-environment job uses the same Docker stack with `APP_ENV=dev`, but it forces `APP_DEBUG=0` and disables the `watch` helper snippet during the leak gate so the RSS guardrail measures the Symfony application worker rather than profiler/debug or file-watcher helpers. The prod-environment job switches to `COMPOSE_FILE=docker-compose.yml:docker-compose.load_test.override.yml:docker-compose.prod.yml` so the soak runs against the production image and settings. In all three cases, API traffic is served by FrankenPHP worker mode over plain HTTP.
 
-The same principle now applies to local benchmark runs: `make start-load-test-stack` composes in `docker-compose.load_test.override.yml`, forces `APP_DEBUG=0`, and disables the dev-only `hot_reload`/`watch` FrankenPHP helpers before running K6. That keeps local before/after latency measurements focused on the application worker rather than live-reload overhead.
+The same principle now applies to local benchmark runs: `make start-load-test-stack` composes in `docker-compose.load_test.override.yml`, forces `APP_DEBUG=0`, and disables the dev-only `watch` FrankenPHP helper before running K6. That keeps local before/after latency measurements focused on the application worker rather than live-reload overhead.
 
-That distinction is intentional. `hot_reload` and `watch` remain the default developer ergonomics for local interactive work, but they are not part of the request-lifecycle memory contract that this workflow enforces. The memory workflow therefore validates:
+That distinction is intentional. `watch` remains the default for local interactive work, but it is not part of the request-lifecycle memory contract that this workflow enforces. The memory workflow therefore validates:
 
 - `dev`: Symfony development kernel under FrankenPHP worker mode, with debug collectors disabled for the leak gate.
 - `test`: same-kernel retained-object checks plus the full endpoint soak under FrankenPHP worker mode.
@@ -81,9 +81,53 @@ During the repeated smoke-load soak, the K6 scripts still execute the endpoint c
 
 For hard cases that CI cannot explain, `arnaud-lb/memprof` remains the manual escalation path for local or staging forensics. It is intentionally not part of mandatory CI in the current phase.
 
+## Scale-Out Path
+
+The database grows in five steps. Each step has a trigger; do not take it earlier. The limits are starting values: replace them after the first load test in the production cluster.
+
+| Step                                                        | Trigger metric                                                                                                                                                   |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Add CloudNativePG replicas for availability              | One instance is left without a standby, or the replication lag (`cnpg_pg_replication_lag`) stays above 5 seconds for 15 minutes                                  |
+| 2. Send reads to a replica (`PrimaryReadReplicaConnection`) | The CPU of the primary stays above 60 % for a week, more than 80 % of the time in `pg_stat_statements` is spent on reads, and the p95 of reads misses its target |
+| 3. Use a bigger instance                                    | The CPU stays above 70 % for a week after step 2, the cache hit ratio falls below 99 %, or storage reaches 70 % of the volume                                    |
+| 4. Move Core Service to a database cluster of its own       | Another service in the shared cluster uses more than 30 % of the CPU or I/O while the p95 of Core Service misses its target                                      |
+| 5. Split the writes by tenant with Citus                    | The biggest instance is above 70 % CPU on writes for a week, or the estimated time to copy (rebalance) the largest table is longer than a maintenance window     |
+
+- Step 2 needs code: reads that follow a write in the same request must use the primary, and the replication lag must stay below the time that clients accept. The repositories already have `findFresh()` for reads that must not be stale.
+- Only step 5 needs Citus. Until then production runs plain PostgreSQL.
+- Step 5 needs no change of the schema or the queries, because the [shard-ready rules](shard-ready-rules.md) already hold. `make citus-guard` proves it for every change.
+- Before step 5, a Citus release has to support the PostgreSQL version of production.
+
 ## Runtime Comparison
 
 For the local three-way runtime benchmark between php-fpm, FrankenPHP without worker mode, and FrankenPHP with worker mode, see [FrankenPHP Worker Mode Runtime Comparison](frankenphp-worker-mode-comparison.md).
+
+## PostgreSQL Baseline
+
+Smoke load on PostgreSQL 19 on 2026-12-23, after the move from MongoDB and before the service checked access tokens. All 35 scenarios met their limit. The machine was a shared container with 4 cores and 15 GB of memory. Compare these numbers only with runs on the same machine: the tables under [Benchmarks](#benchmarks) were measured on another one, with MongoDB. The GraphQL value of "Get customers" was measured again on 2026-12-24, with 30 customers per page.
+
+| Operation (P(99) in ms) | REST | REST limit | GraphQL | GraphQL limit |
+| ----------------------- | ---- | ---------- | ------- | ------------- |
+| Get customer            | 14   | 200        | 16      | 200           |
+| Get customers           | 34   | 100        | 24      | 200           |
+| Create customer         | 41   | 500        | 76      | 500           |
+| Update customer         | 27   | 400        | 32      | 400           |
+| Replace customer        | 33   | 400        | -       | -             |
+| Delete customer         | 18   | 300        | 25      | 300           |
+| Get type                | 10   | 200        | 14      | 200           |
+| Get types               | 20   | 200        | 16      | 200           |
+| Create type             | 13   | 300        | 20      | 300           |
+| Update type             | 19   | 300        | 20      | 400           |
+| Delete type             | 15   | 300        | 14      | 300           |
+| Get status              | 12   | 200        | 16      | 200           |
+| Get statuses            | 32   | 200        | 34      | 200           |
+| Create status           | 12   | 300        | 24      | 300           |
+| Update status           | 22   | 300        | 20      | 400           |
+| Delete status           | 15   | 300        | 16      | 300           |
+
+A collection request also counts all matching customers. With 200,000 customers in one tenant this count takes 117 to 254 ms, while the page itself takes about 0.1 ms. MongoDB needed 201 to 303 ms for both.
+
+The order decides what the page costs. With the same number of customers, the first page ordered by e-mail takes 0.2 ms from its index, and the first page ordered by `type.value` takes 17 to 22 ms, because it sorts all customers of the tenant. Measured in PostgreSQL 19 on 2026-12-24.
 
 ## Benchmarks
 
@@ -91,7 +135,7 @@ Here you will find the results of load tests for each Core Service endpoint, wit
 
 Reference-data GraphQL collection benchmarks should use matching selection sets when compared against each other. The current load scripts standardize `customerTypes(first: 10)` and `customerStatuses(first: 10)` on `edges.node { id value ulid }` so the results are not skewed by `pageInfo`/`totalCount` overhead on only one query.
 
-Recent write-path tuning also avoids re-resolving unchanged `type` and `status` relations during customer PATCH/update flows, resolves create/PUT relation IRIs through typed repositories by ULID, and adds compound `(value, ulid)` indexes for `customer_types` and `customer_statuses` collection ordering.
+Recent write-path tuning also avoids re-resolving unchanged `type` and `status` relations during customer PATCH/update flows, resolves create/PUT relation IRIs through typed repositories by ULID, and adds compound `(value, id)` indexes for `customer_types` and `customer_statuses` collection ordering.
 
 Each endpoint was tested for smoke, average, stress, and spike load scenarios. You can learn more about them [here](https://grafana.com/docs/k6/latest/testing-guides/test-types/).
 Also, you can find HTML files with load test reports [here](https://github.com/VilnaCRM-Org/core-service/tree/main/tests/Load/results)

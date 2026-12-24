@@ -17,7 +17,7 @@ This document provides an overview of the testing strategies employed in the Cor
 
 ## Prerequisites
 
-Before executing tests, run `make setup-test-db`. This command will create a separate database for testing purposes.
+Before executing tests, run `make setup-test-db`. It recreates the schema of the local database, so it deletes your local data. The coverage targets run it for you.
 
 ## Unit Testing
 
@@ -56,13 +56,14 @@ Integration tests are located in the `/tests/Integration` directory. This organi
 
 ### Tools:
 
-For integration testing, we use PHPUnit in conjunction with real database connections (MongoDB) and external services. This approach allows us to test the application in an environment that closely resembles production.
+For integration testing, we use PHPUnit in conjunction with real database connections (PostgreSQL) and external services. This approach allows us to test the application in an environment that closely resembles production.
 
 ### Best Practices:
 
 - **Test Real Interactions**: Unlike unit tests, integration tests should use real instances of classes and services to ensure that their interactions are tested accurately.
 - **Use Database Cleanup**: To maintain a consistent state and avoid polluting the database, clean up data after each test. This ensures that each test starts in a clean state.
 - **Focus on Critical Paths**: Given the potentially large scope of integration testing, focus on critical paths through the application. This includes customer creation, update flows, and data processing tasks.
+- **Run Through the Pooler**: `make integration-tests-pooler` runs the same tests through PgBouncer in transaction mode, as in production.
 - **Monitor Performance**: Integration tests can be slower than unit tests due to their reliance on external services and databases. Monitor performance to ensure that the test suite remains efficient and manageable.
 
 ### Execution:
@@ -94,7 +95,6 @@ FrankenPHP worker mode keeps the Symfony kernel and container alive across reque
 
 - The application now runs through FrankenPHP worker mode in the default Docker stack, but the PHPUnit suite itself remains the primary retained-object detector because it can pinpoint specific leaked objects and reset failures.
 - The current PHPUnit stack is `10.5`, while the upstream `ObjectDeallocationCheckerKernelTestCaseTrait` from `shipmonk/memory-scanner` targets PHPUnit 11+. The repository therefore uses a local manual bridge around `ObjectDeallocationChecker` until PHPUnit is upgraded.
-- The committed repository still lacks a real authenticated route and firewall configuration, so authenticated same-kernel memory coverage remains blocked on a follow-up implementation.
 
 ### Execution
 
@@ -107,7 +107,7 @@ make ci
 
 GitHub Actions runs this suite through `.github/workflows/memory-tests.yml` as separate `Memory leak tests (dev env)`, `Memory leak tests (test env)`, and `Memory leak tests (prod env)` checks. The workflow boots the FrankenPHP worker stack for each environment using only `make` entrypoints, executes the object-level PHPUnit memory suite in the test-environment job, reruns the K6 smoke suite against the live worker in every environment, and fails if the memory-support helper coverage drops below 100% or if the worker memory guardrail detects sustained growth across the soak loop. The guardrail smooths each checkpoint with multiple `docker stats` reads so borderline failures are driven by real sustained growth instead of a single noisy sample, and it allows the workflow to require extra warmup passes before the measured baseline in environments that still finish lazy dev-only initialization after the first endpoint sweep.
 
-The development-environment row intentionally uses `APP_ENV=dev` with `APP_DEBUG=0` and disables the `hot_reload` and `watch` helper snippets during the leak gate. Symfony allows `APP_ENV` and `APP_DEBUG` to vary independently, and this keeps the gate focused on the long-running worker contract instead of profiler/debug collectors or live-reload watchers. The workflow still covers the dev kernel and full endpoint inventory, but it does so without the development-only diagnostics that intentionally retain extra request metadata.
+The development-environment row intentionally uses `APP_ENV=dev` with `APP_DEBUG=0` and disables the `watch` helper snippet during the leak gate. Symfony allows `APP_ENV` and `APP_DEBUG` to vary independently, and this keeps the gate focused on the long-running worker contract instead of profiler/debug collectors or file watchers. The workflow still covers the dev kernel and full endpoint inventory, but it does so without the development-only diagnostics that intentionally retain extra request metadata.
 
 ## API Contract Validation
 
@@ -131,10 +131,10 @@ Use the following commands for local validation:
 
 ```bash
 make start
-make schemathesis-validate
+make schemathesis-validate SCHEMATHESIS_MAX_EXAMPLES=10
 ```
 
-In GitHub Actions, the dedicated Schemathesis workflow follows the same Docker-first path by starting the application with `make start` before invoking the validation target.
+In GitHub Actions, the dedicated Schemathesis workflow follows the same Docker-first path by starting the application with `make start` before invoking the validation target. It also uses 10 generated inputs per operation: with the default of 5, an operation can miss every existing id by chance, and Schemathesis then reports a warning that fails the run.
 
 ## Mutation Testing
 
@@ -176,7 +176,7 @@ There is a wide range of customizable options, starting with a global setting fo
 {
   "apiHost": "localhost",
   "apiPort": "443",
-  "apiScheme": "https",
+  "apiScheme": "http",
   "delayBetweenScenarios": 60,
   "batchSize": 50,
   "resultsDirectory": "results",
@@ -185,7 +185,7 @@ There is a wide range of customizable options, starting with a global setting fo
 }
 ```
 
-**Note:** Update `apiHost` with your actual domain when running load tests against production or staging environments. Local FrankenPHP runs use HTTPS with the self-signed development certificate, so the bundled K6 scenarios keep TLS verification disabled for that local-only path.
+**Note:** Update `apiHost` with your actual domain when running load tests against production or staging environments. Local runs use plain HTTP.
 
 Also, you can customize plenty of options for each separate script, and even for each load type. Here is an example:
 

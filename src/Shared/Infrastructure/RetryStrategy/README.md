@@ -13,7 +13,7 @@
 
 Transient failures continue to retry indefinitely with the configured delay. Examples:
 
-- SQS or network transport failures
+- message broker or network transport failures
 - Service unavailable responses
 - Timeout-like infrastructure failures
 - Unknown runtime exceptions without a permanent root cause
@@ -43,8 +43,8 @@ Wrapped failures are inspected through the exception chain, so a `HandlerFailedE
 
 The strategy emits business metrics through `BusinessMetricsEmitterInterface`:
 
-- `MessengerRetryAttempts` for retryable failures
-- `MessengerDlqRoutings` for permanent failures routed to DLQ
+- `RetryAttempts` for retryable failures
+- `DlqRouted` for permanent failures routed to DLQ
 
 Metric dimensions:
 

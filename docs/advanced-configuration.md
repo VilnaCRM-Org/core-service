@@ -10,22 +10,30 @@ The Core Service utilizes environment variables for configuration to ensure that
 
 - `APP_ENV`: Specifies the environment in which the application is running.
 - `APP_SECRET`: A secret key used for cryptographic purposes, such as generating CSRF tokens or signing cookies.
-- `DB_USER`: The username for the MongoDB database.
-- `DB_PASSWORD`: The password for the MongoDB database.
-- `DB_PORT`: The port on which the MongoDB database is running.
-- `DB_VERSION`: The MongoDB version.
-- `DB_URL`: The URL for connecting to the MongoDB database, including the username, password, host, and port.
+- `DATABASE_URL`: The URL for connecting to PostgreSQL, including the username, password, host, port, database name and `serverVersion`.
+- `DB_USER`: The username for the local PostgreSQL database.
+- `DB_PASSWORD`: The password for the local PostgreSQL database.
+- `DB_NAME`: The name of the local PostgreSQL database.
+- `DB_PORT`: The port on the host at which the local PostgreSQL database is reachable. Inside the Docker network it is always 5432.
+- `DB_VERSION`: The major version of PostgreSQL.
+- `CORE_TENANCY_MODE`: `single` puts all data under one tenant. `multi` rejects business requests with 401 until a trusted source of the tenant exists. See [shard-ready-rules.md](shard-ready-rules.md).
+- `CORE_DEFAULT_TENANT_ID`: The ULID of the tenant in `single` mode. Do not change it once data exists.
 - `EMAIL_QUEUE_NAME`: The name of the queue for sending emails.
-- `AWS_SQS_VERSION`: The AWS SQS API version.
 - `AWS_SQS_REGION`: The AWS region for SQS.
 - `AWS_EMULATOR_HOST`: The Docker hostname for the local AWS emulator (defaults to `aws-emulator`).
 - `AWS_EMULATOR_PORT`: The host and container port for the local AWS emulator.
-- `AWS_SQS_ENDPOINT`: The HTTP endpoint used by AWS SDK clients for local SQS.
+- `AWS_SQS_ENDPOINT`: The HTTP endpoint of the local SQS, for the `.env` files only; the application does not read it.
 - `AWS_SQS_KEY`: The AWS access key.
 - `AWS_SQS_SECRET`: The AWS secret key.
 - `MESSENGER_RETRY_DELAY_MS`: The default retry delay, in milliseconds, used by Messenger retry-aware scripts and local configuration.
+- `CUSTOMER_CACHE_DETAIL_TTL`: The lifetime of one cached customer, in seconds (`600` in `.env`).
+- `CUSTOMER_CACHE_LOOKUP_TTL`: The lifetime of a cached lookup by e-mail, in seconds (`300`).
+- `CUSTOMER_CACHE_COLLECTION_TTL`: The lifetime of a cached collection, in seconds (`300`).
+- `CUSTOMER_CACHE_REFERENCE_TTL`: The lifetime of cached types and statuses, in seconds (`1800`).
+- `CUSTOMER_CACHE_NEGATIVE_LOOKUP_TTL`: The lifetime of a cached "no such customer", in seconds (`60`).
 - `DOMAIN_EVENTS_QUEUE_NAME`: The SQS queue name for asynchronous domain events.
 - `FAILED_DOMAIN_EVENTS_QUEUE_NAME`: The SQS queue name for failed domain-event messages.
+- `DEAD_DOMAIN_EVENTS_QUEUE_NAME`: The SQS queue name for domain events that failed for good.
 - `CACHE_REFRESH_QUEUE_NAME`: The SQS queue name for asynchronous cache refresh work.
 - `FAILED_CACHE_REFRESH_QUEUE_NAME`: The SQS queue name for failed cache refresh messages.
 - `DOMAIN_EVENTS_TRANSPORT_DSN`: The Messenger DSN for the `domain-events` transport.
@@ -33,11 +41,20 @@ The Core Service utilizes environment variables for configuration to ensure that
 - `CACHE_REFRESH_TRANSPORT_DSN`: The Messenger DSN for the `cache-refresh` transport.
 - `FAILED_CACHE_REFRESH_TRANSPORT_DSN`: The Messenger DSN for the `failed-cache-refresh` transport.
 - `STRUCTURIZR_PORT`: The port on which Structurizr is running (for architecture diagrams).
-- `CADDY_MERCURE_JWT_SECRET`: The JWT secret for the FrankenPHP/Caddy Mercure integration.
-- `SERVER_NAME`: The server name for the application.
-- `DEFAULT_URI`: The default absolute base URI used by Symfony components when the embedded Caddy listener terminates HTTPS locally.
+- `REDIS_URL`: The Valkey server of the cache pools, see [Valkey](#valkey).
+- `MESSAGE_BROKER_ADDRESS`: `host:port` of the message broker for the metric `messaging_broker_up`. Empty: there is no broker to check.
+- `DEAD_DOMAIN_EVENTS_TRANSPORT_DSN`: The Messenger DSN for domain events that failed for good.
+- `LOG_LEVEL`: The lowest level that the production log shows.
+- `TRUSTED_PROXIES`: The networks whose `X-Forwarded-*` headers count, for Caddy and Symfony. Empty: nobody is trusted.
+- `JWT_ISSUER`: The `iss` of the access tokens that the service accepts.
+- `JWT_AUDIENCE`: The `aud` of these tokens.
+- `JWT_PUBLIC_KEYSET`: The public RSA keys of user-service as a JSON Web Key Set, in the production environment. With `{"keys":[]}` every request gets 401.
+- `JWT_PUBLIC_KEYSET_FILE`: A file with this set, in the dev and test environments: `.jwt/keyset.json` by default. `make start` writes it.
+- `BUILD_DIGEST`: The release that `/ping` names in `X-Build-Digest`.
+- `SERVER_NAME`: The listen address of the API, `:8080` by default. The container never serves TLS.
+- `METRICS_ADDRESS`: The listen address of the metrics, `:9090` by default. Do not publish it.
 - `FRANKENPHP_LOOP_MAX`: Caps how many requests a single Symfony worker loop handles before FrankenPHP restarts it. This is a worker-mode safety fuse, not a substitute for fixing leaks.
-- `FRANKENPHP_SITE_CONFIG`: Passes site-level FrankenPHP directives such as `hot_reload` in local development.
+- `FRANKENPHP_SITE_CONFIG`: Passes site-level FrankenPHP directives. Empty by default; `hot_reload` is gone, because it needs the removed Mercure hub.
 - `FRANKENPHP_WORKER_CONFIG`: Passes worker-block directives such as `watch` for local development hot reload.
 
 Learn more about [Symfony Environment Variables](https://symfony.com/doc/current/configuration.html#configuring-environment-variables-in-env-files)
@@ -50,6 +67,18 @@ The repository now follows the official FrankenPHP + Symfony Docker layout:
 - the embedded Caddy server is configured through `frankenphp/Caddyfile`,
 - the default Docker stack serves the application through FrankenPHP worker mode,
 - Symfony `7.4` native worker support is used through `symfony/runtime`, so no legacy `runtime/frankenphp-symfony` bridge package or custom worker bootstrap is required.
+
+## Valkey
+
+The cache pools use one Valkey (or Redis) server, given by `REDIS_URL`. Every key starts with `cs:`, so the server can limit the login of this service to `~cs:*`.
+
+| Form                                                                                                   | Use                                                      |
+| ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------- |
+| `redis://host:6379/0?timeout=0.5&read_timeout=1`                                                       | One server, without TLS                                  |
+| `rediss://user:password@host:6379/0?timeout=0.5&read_timeout=1`                                        | One server with TLS and an ACL user                      |
+| `redis:?host[sentinel-1:26379]&host[sentinel-2:26379]&redis_sentinel=<set>&timeout=0.5&read_timeout=1` | Sentinel. Not tested here: the platform plans one server |
+
+Keep both timeouts. Without them a server that does not answer blocks a request for the default of PHP, 60 seconds. When the server is gone, reads go to the database.
 
 ### Managing different environments
 

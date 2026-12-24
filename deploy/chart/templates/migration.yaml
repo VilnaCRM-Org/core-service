@@ -1,0 +1,97 @@
+{{- if .Values.migration.enabled }}
+{{- $m := .Values.migration }}
+{{- $v := index .Values "vilna-service" }}
+{{- $name := printf "%s-migrate" $v.name }}
+{{- if eq $m.secretName .Values.credentials.secretName }}
+{{- if .Values.sealedSecret.enabled }}
+{{- fail "migration.secretName must not be credentials.secretName: the pods of the service would share the direct URL" }}
+{{- end }}
+{{- end }}
+{{- if .Values.sealedSecret.enabled }}
+apiVersion: bitnami.com/v1alpha1
+kind: SealedSecret
+metadata:
+  name: {{ $m.secretName | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "core-service.labels" . | nindent 4 }}
+  annotations:
+    # Before the Job that reads it.
+    argocd.argoproj.io/sync-wave: '-2'
+spec:
+  encryptedData:
+    DATABASE_URL: {{ required "migration.encryptedDatabaseUrl is missing" $m.encryptedDatabaseUrl | quote }}
+  template:
+    metadata:
+      name: {{ $m.secretName | quote }}
+      namespace: {{ .Release.Namespace | quote }}
+    type: Opaque
+---
+{{- end }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "core-service.labels" . | nindent 4 }}
+  annotations:
+    # A Sync hook and not a PreSync one: Argo CD creates the SealedSecret above in the Sync phase, so
+    # a PreSync Job of the first deploy would wait for it without end. The Rollout is in wave 0: it
+    # changes only after this Job has succeeded, and a failure leaves the old version serving.
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: '-1'
+spec:
+  # Each migration runs in its own transaction, so a second try starts from a clean state.
+  backoffLimit: 2
+  activeDeadlineSeconds: {{ $m.deadlineSeconds }}
+  template:
+    metadata:
+      # Not the labels of the service, which would route requests to this pod.
+      labels:
+        app.kubernetes.io/name: {{ $name | quote }}
+        app.kubernetes.io/part-of: vilnacrm
+        vilna.io/egress-databases: 'true'
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- with $v.priorityClassName }}
+      priorityClassName: {{ . | quote }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 33
+        runAsGroup: 33
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: migrate
+          image: {{ printf "%s@%s" $v.image.repository (required "vilna-service.image.digest is missing" $v.image.digest) | quote }}
+          imagePullPolicy: IfNotPresent
+          args: [php, bin/console, 'doctrine:migrations:migrate', --no-interaction, --allow-no-migration]
+          # The ConfigMap of the service belongs to wave 0, so its values are repeated here.
+          env:
+            {{- range $key, $value := $v.config }}
+            - name: {{ $key | quote }}
+              value: {{ $value | quote }}
+            {{- end }}
+            # The primary itself, never the pooler (docs/database.md, "Migrations").
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $m.secretName | quote }}
+                  key: DATABASE_URL
+          resources:
+            {{- toYaml $v.resources | nindent 12 }}
+          securityContext:
+            {{- include "vilna-service.containerSecurityContext" . | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+{{- end }}

@@ -1,27 +1,18 @@
 framework:
   cache:
-    # Unique name of your app: used to compute stable namespaces for cache keys.
-    #prefix_seed: your_vendor_name/app_name
-
-    # The "app" cache stores to the filesystem by default.
-    # The data in this cache should persist between deploys.
-    # Other options include:
-
-    # Redis (recommended for production)
-    app: cache.adapter.redis
+    # The Valkey server is shared: the access rule of this service covers only the keys `cs:*`.
+    # The adapter puts that prefix before every key of every pool. A cache outage is not fatal,
+    # see docs/advanced-configuration.md for the forms of REDIS_URL.
+    app: app.cache.adapter.valkey
     default_redis_provider: '%env(resolve:REDIS_URL)%'
 
-    # APCu (not recommended with heavy random-write workloads as memory fragmentation can cause perf issues)
-    #app: cache.adapter.apcu
-
-    # Namespaced pools use the above "app" backend by default
     pools:
       app:
-        adapter: cache.adapter.redis
+        adapter: app.cache.adapter.valkey
         default_lifetime: 86400 # 24 hours
         provider: '%env(resolve:REDIS_URL)%'
       cache.customer:
-        adapter: cache.adapter.redis
+        adapter: app.cache.adapter.valkey
         default_lifetime: 600
         provider: '%env(resolve:REDIS_URL)%'
         tags: true

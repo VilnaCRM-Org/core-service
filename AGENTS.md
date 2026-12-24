@@ -111,7 +111,7 @@ This project enforces **strict quality thresholds** that MUST NOT be lowered:
 
 | Category         | Command                      | Description             | Related Skill              |
 | ---------------- | ---------------------------- | ----------------------- | -------------------------- |
-| **Docker**       | `make start`                 | Start containers        | -                          |
+| **Docker**       | `make start`                 | Start, migrate database | -                          |
 |                  | `make sh`                    | Access PHP container    | -                          |
 |                  | `make build`                 | Build containers        | -                          |
 | **Quality**      | `make phpcsfixer`            | Fix code style          | -                          |
@@ -126,8 +126,14 @@ This project enforces **strict quality thresholds** that MUST NOT be lowered:
 |                  | `make infection`             | Mutation testing        | `testing-workflow`         |
 | **Load Testing** | `make smoke-load-tests`      | Minimal load test       | `load-testing`             |
 |                  | `make load-tests`            | All load tests          | `load-testing`             |
+| **Kubernetes**   | `make chart-test`            | Check the Helm chart    | -                          |
+|                  | `make alerts-test`           | Test alerts, runbooks   | -                          |
+|                  | `make helper-tests`          | Test `scripts/` helpers | -                          |
 | **CI**           | `make ci`                    | Run all CI checks       | `ci-workflow`              |
-| **Database**     | `make setup-test-db`         | Reset test MongoDB      | `database-migrations`      |
+| **Database**     | `make setup-test-db`         | Reset test PostgreSQL   | `database-migrations`      |
+|                  | `make migrations-diff-check` | Compare mapping, schema | `database-migrations`      |
+|                  | `make shard-rules`           | Check shard-ready rules | `database-migrations`      |
+|                  | `make citus-guard`           | Test schema on Citus    | `database-migrations`      |
 | **API Docs**     | `make generate-openapi-spec` | Export OpenAPI          | `developing-openapi-specs` |
 | **Code Review**  | `make pr-comments`           | Fetch PR comments       | `code-review`              |
 
@@ -182,7 +188,7 @@ This project follows **Hexagonal Architecture** with **DDD** and **CQRS** patter
 
 ## Technology Stack
 
-PHP 8.4+, Symfony 7, API Platform 4, MongoDB, GraphQL. See project documentation for complete technical details.
+PHP 8.4+, Symfony 7, API Platform 4, PostgreSQL 19 (Doctrine ORM), GraphQL. See project documentation for complete technical details.
 
 ---
 

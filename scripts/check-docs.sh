@@ -14,6 +14,7 @@ required_docs=(
   "testing.md"
   "deployment.md"
   "database.md"
+  "shard-ready-rules.md"
   "troubleshooting.md"
   "security.md"
   "operational.md"

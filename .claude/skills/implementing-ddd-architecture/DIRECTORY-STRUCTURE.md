@@ -179,8 +179,8 @@ src/
         │   └── Event/
         │       └── SymfonyEventBus.php
         ├── DoctrineType/
-        │   ├── UlidType.php
-        │   └── DomainUuidType.php
+        │   ├── UlidDbalType.php
+        │   └── TenantIdDbalType.php
         └── Persistence/
             └── Doctrine/
 ```
@@ -234,7 +234,7 @@ src/
 │   │
 │   └── Infrastructure/             # Technical implementations
 │       ├── Repository/             # Repository implementations
-│       │   └── MongoDBCustomerRepository.php
+│       │   └── OrmCustomerRepository.php
 │       └── Service/                # External service implementations
 │           └── StripePaymentService.php
 │
@@ -278,8 +278,8 @@ src/
         │   └── Event/
         │       └── SymfonyEventBus.php
         ├── DoctrineType/
-        │   ├── UlidType.php
-        │   └── DomainUuidType.php
+        │   ├── UlidDbalType.php
+        │   └── TenantIdDbalType.php
         └── Transformer/
 ```
 
@@ -309,12 +309,12 @@ src/
 
 ### Infrastructure Layer
 
-| Type               | Naming Pattern                       | Example                         |
-| ------------------ | ------------------------------------ | ------------------------------- |
-| Repository         | `{Technology}{Entity}Repository.php` | `MongoDBCustomerRepository.php` |
-| Doctrine Type      | `{ConceptName}Type.php`              | `UlidType.php`                  |
-| External Service   | `{Provider}{Service}.php`            | `StripePaymentService.php`      |
-| Bus Implementation | `{Framework}{Type}Bus.php`           | `SymfonyCommandBus.php`         |
+| Type               | Naming Pattern                       | Example                     |
+| ------------------ | ------------------------------------ | --------------------------- |
+| Repository         | `{Technology}{Entity}Repository.php` | `OrmCustomerRepository.php` |
+| Doctrine Type      | `{ConceptName}DbalType.php`          | `UlidDbalType.php`          |
+| External Service   | `{Provider}{Service}.php`            | `StripePaymentService.php`  |
+| Bus Implementation | `{Framework}{Type}Bus.php`           | `SymfonyCommandBus.php`     |
 
 ## Creating New Files: Step-by-Step
 
@@ -348,8 +348,8 @@ src/Order/
 3. **Repository Interface** (Domain): `src/Order/Domain/Repository/OrderRepositoryInterface.php`
 4. **Domain Events** (Domain): `src/Order/Domain/Event/OrderPlaced.php`
 5. **Exceptions** (Domain): `src/Order/Domain/Exception/InvalidOrderException.php`
-6. **Doctrine Mapping** (Config): `config/doctrine/Order.mongodb.xml`
-7. **Repository Implementation** (Infrastructure): `src/Order/Infrastructure/Repository/MongoDBOrderRepository.php`
+6. **Doctrine Mapping** (Config): `config/doctrine/Order.orm.xml`, plus a migration in `migrations/`
+7. **Repository Implementation** (Infrastructure): `src/Order/Infrastructure/Repository/OrmOrderRepository.php`
 8. **Command** (Application): `src/Order/Application/Command/PlaceOrderCommand.php`
 9. **Handler** (Application): `src/Order/Application/CommandHandler/PlaceOrderHandler.php`
 
@@ -386,10 +386,10 @@ src/Customer/Infrastructure/Service/CustomerValidator.php
 
 ```
 src/Customer/Domain/Entity/Customer.php
-use Doctrine\ODM\MongoDB\Mapping\Annotations as ODM;
+use Doctrine\ORM\Mapping as ORM;
 ```
 
-**Fix**: Use XML mappings in `config/doctrine/Customer.mongodb.xml`
+**Fix**: Use XML mappings in `config/doctrine/Customer.orm.xml`
 
 ### WRONG: Use case logic in Entity
 

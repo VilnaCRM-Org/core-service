@@ -12,10 +12,13 @@ This directory is the maintained documentation hub for VilnaCRM Core Service. St
 | Architecture    | [design-and-architecture.md](design-and-architecture.md) | DDD, CQRS, hexagonal architecture, and bounded contexts         |
 | Development     | [developer-guide.md](developer-guide.md)                 | Code layout, implementation patterns, and Deptrac usage         |
 | API             | [api-endpoints.md](api-endpoints.md)                     | REST, GraphQL, OpenAPI, and request examples                    |
-| Database        | [database.md](database.md)                               | MongoDB collections, indexes, schema ownership, and migrations  |
+| Database        | [database.md](database.md)                               | PostgreSQL tables, indexes, schema ownership, and migrations    |
+| Tenancy         | [shard-ready-rules.md](shard-ready-rules.md)             | Rules that every table and query must follow                    |
 | Testing         | [testing.md](testing.md)                                 | Unit, integration, Behat, mutation, load, and API tests         |
 | Deployment      | [deployment.md](deployment.md)                           | Environment setup, release steps, and runtime dependencies      |
-| Operations      | [operational.md](operational.md)                         | Runtime checks, security posture, and support operations        |
+| Platform        | [platform.md](platform.md)                               | Kubernetes clusters: chart, prerequisites, first deploy         |
+| Blockers        | [security-blockers.md](security-blockers.md)             | Findings that keep production closed                            |
+| Operations      | [operational.md](operational.md)                         | Probes, metrics, alerts and runbooks                            |
 | Troubleshooting | [troubleshooting.md](troubleshooting.md)                 | Common local, CI, database, queue, and API issues               |
 | Configuration   | [advanced-configuration.md](advanced-configuration.md)   | Environment variables and load-test configuration               |
 | Security        | [security.md](security.md)                               | Secure development and dependency practices                     |
@@ -44,8 +47,8 @@ make docs
 
 When the local stack is running, API Platform exposes interactive documentation at:
 
-- REST/OpenAPI: `https://localhost/api/docs`
-- GraphQL: `https://localhost/api/graphql`
+- REST/OpenAPI: `http://localhost/api/docs`
+- GraphQL: `http://localhost/api/graphql`
 
 Static API contract files used by CI live under `.github/openapi-spec/` and `.github/graphql-spec/`.
 
