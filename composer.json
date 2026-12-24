@@ -11,16 +11,16 @@
     "ext-dom": "*",
     "ext-iconv": "*",
     "ext-mbstring": "*",
-    "ext-mongodb": "^2.3",
+    "ext-pdo_pgsql": "*",
     "ext-simplexml": "*",
     "ext-xml": "*",
     "api-platform/core": "4.3.*",
-    "aws/aws-sdk-php": "^3.317.1",
     "cfpinto/graphql": "^2.0",
-    "doctrine/mongodb-odm": "^2.10",
-    "doctrine/mongodb-odm-bundle": "^5.3",
+    "doctrine/dbal": "^4.4",
+    "doctrine/doctrine-bundle": "^3.0",
+    "doctrine/doctrine-migrations-bundle": "^4.0",
+    "doctrine/orm": "^3.6",
     "dpauli/graphql-request-builder": "^1.8",
-    "mongodb/mongodb": "~2.3.0",
     "phpmailer/phpmailer": "^7.0",
     "symfony/amazon-sqs-messenger": "8.0.*",
     "symfony/asset": "8.1.*",
@@ -57,8 +57,7 @@
     },
     "sort-packages": true,
     "platform": {
-      "php": "8.4.3",
-      "ext-mongodb": "2.3.0"
+      "php": "8.4.3"
     }
   },
   "autoload": {

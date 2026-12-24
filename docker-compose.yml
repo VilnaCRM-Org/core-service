@@ -15,7 +15,7 @@ services:
     environment:
       SERVER_NAME: ':8080'
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-private_ranges}
-      DB_URL: mongodb://${DB_USER}:${DB_PASSWORD}@database:27017
+      DATABASE_URL: postgresql://${DB_USER}:${DB_PASSWORD}@database:5432/${DB_NAME}?serverVersion=${DB_VERSION}&charset=utf8
       REDIS_URL: redis://redis:6379/0?timeout=0.5&read_timeout=1
       FRANKENPHP_LOOP_MAX: ${FRANKENPHP_LOOP_MAX:-500}
     ports:
@@ -25,23 +25,22 @@ services:
         protocol: tcp
 
   database:
-    image: mongo:6.0
-    ulimits:
-      nofile:
-        soft: 65536
-        hard: 65536
+    image: postgres:19
     environment:
-      MONGO_INITDB_ROOT_USERNAME: ${DB_USER}
-      MONGO_INITDB_ROOT_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME}
     ports:
-      - '${DB_PORT}:27017'
+      - '${DB_PORT}:5432'
     volumes:
-      - db_data:/data/db
+      # The image keeps its data in a version directory below this path.
+      - db_data:/var/lib/postgresql
     healthcheck:
-      test: ['CMD', 'mongosh', '--eval', 'db.runCommand({ ping: 1 }).ok']
-      interval: 10s
+      # Over TCP: the socket already answers while the image still initialises.
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 10
 
   redis:
     image: valkey/valkey:9.2.1-alpine@sha256:89a978dab433c98ba6dfcd06cb94a8adb57ccc465306d35e4e03bd3ce5083b66

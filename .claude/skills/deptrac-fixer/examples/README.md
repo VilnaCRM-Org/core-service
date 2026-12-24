@@ -27,7 +27,7 @@ These examples follow the **actual patterns** used in `src/Core/Customer/`:
 
 ### 2. [02-domain-doctrine-annotations.php](02-domain-doctrine-annotations.php)
 
-**Removing Doctrine ODM annotations from domain entities**
+**Removing Doctrine ORM attributes from domain entities**
 
 **Key Patterns:**
 

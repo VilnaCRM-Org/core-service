@@ -10,6 +10,7 @@ use App\Core\Customer\Domain\Entity\CustomerType;
 use App\Core\Customer\Domain\Factory\CustomerFactoryInterface;
 use App\Core\Customer\Domain\Repository\CustomerRepositoryInterface;
 use App\Shared\Application\Fixture\SchemathesisFixtures;
+use App\Shared\Application\Resolver\TenantIdResolverInterface;
 use App\Shared\Infrastructure\Factory\UlidFactory;
 
 final readonly class SchemathesisCustomerSeeder
@@ -61,6 +62,7 @@ final readonly class SchemathesisCustomerSeeder
         private CustomerRepositoryInterface $customerRepository,
         private UlidFactory $ulidFactory,
         private CustomerFactoryInterface $customerFactory,
+        private TenantIdResolverInterface $tenantIdResolver,
     ) {
     }
 
@@ -123,7 +125,8 @@ final readonly class SchemathesisCustomerSeeder
             $type,
             $status,
             $definition['confirmed'],
-            $ulid
+            $ulid,
+            $this->tenantIdResolver->resolve()
         );
 
         $this->customerRepository->save($customer);

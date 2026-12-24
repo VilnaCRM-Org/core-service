@@ -23,8 +23,8 @@ Acceptable performance limits for database operations.
 | Find by ID                   | <10ms  | 50ms           | >100ms     |
 | Find by indexed field        | <20ms  | 100ms          | >200ms     |
 | Find by non-indexed field    | N/A    | N/A            | Add index! |
-| Collection scan (<1000 docs) | <50ms  | 100ms          | >200ms     |
-| Collection scan (>1000 docs) | N/A    | N/A            | Add index! |
+| Sequential scan (<1000 rows) | <50ms  | 100ms          | >200ms     |
+| Sequential scan (>1000 rows) | N/A    | N/A            | Add index! |
 | Aggregation (simple)         | <100ms | 200ms          | >500ms     |
 | Aggregation (complex)        | <300ms | 500ms          | >1000ms    |
 | Text search                  | <50ms  | 150ms          | >300ms     |
@@ -40,9 +40,9 @@ Acceptable performance limits for database operations.
 
 **Note**: More than 10 queries usually indicates N+1 problem!
 
-## Documents Examined Ratio
+## Rows Read Ratio
 
-**Formula**: `totalDocsExamined / nReturned`
+**Formula**: `(rows + Rows Removed by Filter) / rows` of the scan node in `EXPLAIN (ANALYZE)`
 
 | Ratio   | Performance     | Action                           |
 | ------- | --------------- | -------------------------------- |
@@ -55,8 +55,8 @@ Acceptable performance limits for database operations.
 **Example**:
 
 ```
-nReturned: 10
-totalDocsExamined: 100
+rows: 10
+Rows Removed by Filter: 90
 Ratio: 100/10 = 10:1 (Poor - review index)
 ```
 
@@ -66,46 +66,47 @@ Ratio: 100/10 = 10:1 (Poor - review index)
 
 **Target**: >95% of queries should use indexes
 
-```javascript
-// Check index usage
-db.customers.aggregate([
-  {
-    $indexStats: {},
-  },
-]);
+```sql
+-- Check index usage
+SELECT relname, seq_scan, idx_scan,
+       round(100.0 * idx_scan / nullif(seq_scan + idx_scan, 0), 1) AS index_percent
+FROM pg_stat_user_tables
+ORDER BY relname;
 ```
 
 ### Ideal Index Characteristics
 
-| Metric            | Target                  | Notes                                 |
-| ----------------- | ----------------------- | ------------------------------------- |
-| Index size        | <10% of collection size | Compact indexes are efficient         |
-| Index selectivity | >10% unique values      | High cardinality = better selectivity |
-| Index usage count | High                    | Unused indexes should be dropped      |
+| Metric            | Target             | Notes                                 |
+| ----------------- | ------------------ | ------------------------------------- |
+| Index size        | <10% of table size | Compact indexes are efficient         |
+| Index selectivity | >10% unique values | High cardinality = better selectivity |
+| Index usage count | High               | Unused indexes should be dropped      |
 
-## Collection Size Guidelines
+## Table Size Guidelines
 
-| Collection Size     | Max Query Time | Strategy                                   |
+| Table Size          | Max Query Time | Strategy                                   |
 | ------------------- | -------------- | ------------------------------------------ |
-| <1,000 docs         | 50ms           | Indexes optional                           |
-| 1,000-10,000 docs   | 100ms          | Index frequently queried fields            |
-| 10,000-100,000 docs | 200ms          | Compound indexes, careful query design     |
-| 100,000-1M docs     | 300ms          | Aggressive indexing, aggregation pipelines |
-| >1M docs            | 500ms          | Sharding consideration, caching layer      |
+| <1,000 rows         | 50ms           | Indexes optional                           |
+| 1,000-10,000 rows   | 100ms          | Index frequently queried fields            |
+| 10,000-100,000 rows | 200ms          | Multi-column indexes, careful query design |
+| 100,000-1M rows     | 300ms          | Aggressive indexing, projection queries    |
+| >1M rows            | 500ms          | Sharding consideration, caching layer      |
 
-## MongoDB-Specific Thresholds
+## PostgreSQL-Specific Thresholds
 
-### Profiler Slow Query Threshold
+### Slow Statement Threshold
 
-```javascript
-// Development (all operations for thorough analysis)
-db.setProfilingLevel(2, { slowms: 100 }); // Level 2: all operations, 100ms threshold
+`log_min_duration_statement` logs statements that take at least this many milliseconds. The value `0` logs all of them.
 
-// Staging (all operations with tighter threshold)
-db.setProfilingLevel(2, { slowms: 50 }); // Level 2: all operations, 50ms threshold
+```sql
+-- Development: 100ms threshold; use 0 for a short, thorough analysis
+ALTER DATABASE core SET log_min_duration_statement = 100;
 
-// Production (slow queries only to minimize overhead)
-db.setProfilingLevel(1, { slowms: 200 }); // Level 1: slow queries only, 200ms threshold
+-- Staging: tighter 50ms threshold
+ALTER DATABASE core SET log_min_duration_statement = 50;
+
+-- Production: slow statements only, 200ms threshold, to minimize overhead
+ALTER DATABASE core SET log_min_duration_statement = 200;
 ```
 
 ### Connection Pool
@@ -128,9 +129,9 @@ Investigate when:
 
 - Query time increases >50% from baseline
 - Query count doubles for same operation
-- Document examination ratio exceeds 10:1
+- Rows read ratio exceeds 10:1
 - Any query takes >1 second
-- Collection scan on collection >1000 documents
+- Sequential scan on table >1000 rows
 
 ## Load Testing Thresholds
 
@@ -161,34 +162,34 @@ Investigate when:
 
 - Query time >200ms
 - Query count >10 per request
-- Document examination ratio >10:1
-- Collection scans on collections >10,000 docs
+- Rows read ratio >10:1
+- Sequential scans on tables >10,000 rows
 
 **Critical** (immediate action):
 
 - Query time >1000ms
 - Query count >20 per request
-- Document examination ratio >100:1
-- Any collection scan on collections >100,000 docs
+- Rows read ratio >100:1
+- Any sequential scan on tables >100,000 rows
 
 ## Environment-Specific Thresholds
 
 ### Development
 
 - More lenient thresholds
-- Enable aggressive profiling (slowms: 50)
-- Log all queries for analysis
+- Log aggressively (`log_min_duration_statement = 50`)
+- Log all statements during an analysis
 
 ### Staging
 
 - Production-like thresholds
-- Moderate profiling (slowms: 100)
+- Moderate logging (`log_min_duration_statement = 100`)
 - Performance testing focus
 
 ### Production
 
 - Strict thresholds
-- Conservative profiling (slowms: 200)
+- Conservative logging (`log_min_duration_statement = 200`)
 - Alerting on degradation
 
 ## How to Use These Thresholds
@@ -238,7 +239,7 @@ Some operations may exceed thresholds justifiably:
 **Always document exceptions** in code comments!
 
 ```php
-// NOTE: This report aggregates 1M+ documents.
+// NOTE: This report aggregates 1M+ rows.
 // Expected execution time: 5-10 seconds.
 // Runs asynchronously via job queue.
 public function generateAnnualReport(): void
@@ -249,5 +250,5 @@ public function generateAnnualReport(): void
 
 ## References
 
-- **[MongoDB Performance Best Practices](https://docs.mongodb.com/manual/administration/analyzing-mongodb-performance/)**
+- **[PostgreSQL Performance Tips](https://www.postgresql.org/docs/current/performance-tips.html)**
 - **[Web Performance Budgets](https://web.dev/performance-budgets-101/)**

@@ -7,6 +7,16 @@
 	persist_config off
 	grace_period {$CADDY_GRACE_PERIOD:20s}
 
+	# The access log has the same filter below. Caddy writes its own errors here, with the request.
+	log default {
+		format filter {
+			request>uri regexp \?.* ?REDACTED
+			request>headers>Referer delete
+			request>headers>X-Forwarded-Uri delete
+			request>headers>X-Original-Uri delete
+		}
+	}
+
 	# Request counters and latencies, served on the management port below.
 	metrics
 
@@ -32,6 +42,10 @@
 			# A query can hold the e-mail or phone filter of a customer.
 			request>uri regexp \?.* ?REDACTED
 			request>headers>Referer delete
+			request>headers>X-Forwarded-Uri delete
+			request>headers>X-Original-Uri delete
+			# The redirect of a trailing slash repeats the query.
+			resp_headers>Location regexp \?.* ?REDACTED
 		}
 	}
 

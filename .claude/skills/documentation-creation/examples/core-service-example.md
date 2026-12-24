@@ -21,8 +21,8 @@ grep -i "symfony" composer.json
 # Result: symfony/framework-bundle ^7.2
 
 # Database check
-grep -i "mongo" docker-compose.yml
-# Result: mongo:6.0
+grep -i "postgres:" docker-compose.yml
+# Result: postgres:19
 ```
 
 **Technology Stack Identified**:
@@ -32,7 +32,7 @@ grep -i "mongo" docker-compose.yml
 | Language   | PHP        | 8.3     |
 | Runtime    | PHP-FPM    | Alpine  |
 | Framework  | Symfony    | 7.2     |
-| Database   | MongoDB    | 6.0     |
+| Database   | PostgreSQL | 19      |
 | Web Server | Caddy      | -       |
 
 ### 2. Bounded Context Analysis

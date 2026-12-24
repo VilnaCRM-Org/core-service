@@ -182,3 +182,14 @@ Feature: CustomerType Collection and Resource Endpoints with Detailed JSON Valid
     And the response should be valid according to the operation id "api_customer_types_ulid_delete"
     And the JSON node "title" should contain "An error occurred"
     And the JSON node "detail" should contain "Not Found"
+
+  Scenario: Fail to delete a customer type that a customer still uses
+    Given create customer with type value "In use" and status value "In use" and id "01JKX8XGHVDZ46MWYMZT94YER4"
+    When I send a DELETE request to "/api/customer_types/01JKX8XGHVDZ46MWYMZT94YER4"
+    Then the response status code should be equal to 409
+    And the response should be in JSON
+    And the header "Content-Type" should be equal to "application/problem+json; charset=utf-8"
+    And the response should be valid according to the operation id "api_customer_types_ulid_delete"
+    And the JSON node "detail" should contain "still used by at least one customer"
+    When I send a GET request to "/api/customer_types/01JKX8XGHVDZ46MWYMZT94YER4"
+    Then the response status code should be equal to 200

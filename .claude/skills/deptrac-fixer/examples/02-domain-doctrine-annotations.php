@@ -3,47 +3,49 @@
 declare(strict_types=1);
 
 /**
- * Example 2: Fixing Domain → Doctrine ODM Annotation Violations
+ * Example 2: Fixing Domain → Doctrine ORM Attribute Violations
  *
  * VIOLATION:
  * Domain must not depend on Doctrine
  *   src/Product/Domain/Entity/Product.php:10
- *     uses Doctrine\ODM\MongoDB\Mapping\Annotations as ODM
+ *     uses Doctrine\ORM\Mapping as ORM
  */
 
 // ============================================================================
-// BEFORE (WRONG) - Domain entity with Doctrine ODM annotations
+// BEFORE (WRONG) - Domain entity with Doctrine ORM attributes
 // ============================================================================
 
 namespace App\Product\Domain\Entity;
 
-use Doctrine\ODM\MongoDB\Mapping\Annotations as ODM;  // VIOLATION!
+use App\Shared\Domain\ValueObject\Ulid;  // VIOLATION!
 use Doctrine\Common\Collections\ArrayCollection;      // VIOLATION!
 use Doctrine\Common\Collections\Collection;           // VIOLATION!
-use App\Shared\Domain\ValueObject\Ulid;
+use Doctrine\ORM\Mapping as ORM;
 
-#[ODM\Document(collection: 'products')]  // VIOLATION!
+#[ORM\Entity]
+#[ORM\Table(name: 'products')]  // VIOLATION!
 class ProductBefore
 {
-    #[ODM\Id(type: 'ulid', strategy: 'NONE')]  // VIOLATION!
+    #[ORM\Id]
+    #[ORM\Column(type: 'ulid')]  // VIOLATION!
     private Ulid $id;
 
-    #[ODM\Field(type: 'string')]  // VIOLATION!
+    #[ORM\Column(type: 'string')]  // VIOLATION!
     private string $name;
 
-    #[ODM\Field(type: 'string', nullable: true)]
+    #[ORM\Column(type: 'string', nullable: true)]
     private ?string $description;
 
-    #[ODM\EmbedOne(targetDocument: Money::class)]  // VIOLATION!
+    #[ORM\Embedded(class: Money::class)]  // VIOLATION!
     private Money $price;
 
-    #[ODM\Field(type: 'boolean')]
+    #[ORM\Column(type: 'boolean')]
     private bool $active;
 
-    #[ODM\Field(type: 'date_immutable')]
+    #[ORM\Column(type: 'datetimetz_immutable')]
     private \DateTimeImmutable $createdAt;
 
-    #[ODM\ReferenceMany(targetDocument: Tag::class)]  // VIOLATION!
+    #[ORM\ManyToMany(targetEntity: Tag::class)]  // VIOLATION!
     private Collection $tags;
 
     public function __construct()
@@ -63,16 +65,19 @@ class ProductBefore
  * - No static factory methods - use injectable Factory instead
  * - Entity constructor is public to allow Factory to instantiate
  */
+
 namespace App\Product\Domain\Entity;
 
-use App\Product\Domain\ValueObject\Money;  // ✅ VO - has operations (add, subtract)
-use App\Product\Domain\Collection\TagCollection;  // ✅ Domain collection
-use App\Product\Domain\Event\ProductCreated;
+use App\Product\Domain\Collection\TagCollection;  // ✅ VO - has operations (add, subtract)
+use App\Product\Domain\Event\ProductCreated;  // ✅ Domain collection
+use App\Product\Domain\ValueObject\Money;
 use App\Shared\Domain\Aggregate\AggregateRoot;
+use App\Shared\Domain\ValueObject\TenantId;
 use App\Shared\Domain\ValueObject\Ulid;
 
 final class Product extends AggregateRoot
 {
+    private TenantId $tenantId;                // ✅ Part of every key (shard-ready rules)
     private Ulid $id;
     private string $name;                      // ✅ Primitive - validated in YAML
     private ?string $description;              // ✅ Primitive - just text
@@ -90,6 +95,7 @@ final class Product extends AggregateRoot
      * @see ProductFactoryInterface
      */
     public function __construct(
+        TenantId $tenantId,
         Ulid $id,
         string $name,
         ?string $description,
@@ -97,6 +103,7 @@ final class Product extends AggregateRoot
         bool $active,
         \DateTimeImmutable $createdAt
     ) {
+        $this->tenantId = $tenantId;
         $this->id = $id;
         $this->name = $name;
         $this->description = $description;
@@ -170,11 +177,13 @@ namespace App\Product\Domain\Factory;
 
 use App\Product\Domain\Entity\Product;
 use App\Product\Domain\ValueObject\Money;
+use App\Shared\Domain\ValueObject\TenantId;
 use App\Shared\Domain\ValueObject\Ulid;
 
 interface ProductFactoryInterface
 {
     public function create(
+        TenantId $tenantId,
         Ulid $id,
         string $name,
         ?string $description,
@@ -185,6 +194,7 @@ interface ProductFactoryInterface
 final readonly class ProductFactory implements ProductFactoryInterface
 {
     public function create(
+        TenantId $tenantId,
         Ulid $id,
         string $name,
         ?string $description,
@@ -192,6 +202,7 @@ final readonly class ProductFactory implements ProductFactoryInterface
     ): Product {
         // Factory encapsulates the 'new' keyword
         return new Product(
+            $tenantId,
             $id,
             $name,
             $description,
@@ -203,21 +214,26 @@ final readonly class ProductFactory implements ProductFactoryInterface
 }
 
 // Usage in Command Handler
+
 namespace App\Product\Application\CommandHandler;
 
 use App\Product\Domain\Factory\ProductFactoryInterface;
+use App\Shared\Application\Resolver\TenantIdResolverInterface;
 
 final readonly class CreateProductHandler implements CommandHandlerInterface
 {
     public function __construct(
         private ProductRepositoryInterface $repository,
-        private ProductFactoryInterface $productFactory  // ✅ Inject factory
-    ) {}
+        private ProductFactoryInterface $productFactory,  // ✅ Inject factory
+        private TenantIdResolverInterface $tenantIdResolver
+    ) {
+    }
 
     public function __invoke(CreateProductCommand $command): void
     {
         // ✅ Use factory instead of static method or 'new'
         $product = $this->productFactory->create(
+            $this->tenantIdResolver->resolve(),
             $command->id,
             $command->name,
             $command->description,
@@ -252,7 +268,7 @@ final class TagCollection
     {
         $this->items = array_filter(
             $this->items,
-            fn(Tag $item) => !$item->equals($tag)
+            fn (Tag $item) => !$item->equals($tag)
         );
     }
 
@@ -284,7 +300,7 @@ final class TagCollection
 }
 
 // ============================================================================
-// VALUE OBJECT - Money (embedded document)
+// VALUE OBJECT - Money (embeddable)
 // ============================================================================
 
 namespace App\Product\Domain\ValueObject;
@@ -380,28 +396,35 @@ final readonly class Money
 // ============================================================================
 
 /*
-File: config/doctrine/Product.mongodb.xml
+File: config/doctrine/Product.orm.xml (the matching migration goes to migrations/)
 
-<?xml version="1.0" encoding="UTF-8"?>
-<doctrine-mongo-mapping xmlns="http://doctrine-project.org/schemas/odm/doctrine-mongo-mapping"
-                        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-                        xsi:schemaLocation="http://doctrine-project.org/schemas/odm/doctrine-mongo-mapping
-                        http://doctrine-project.org/schemas/odm/doctrine-mongo-mapping.xsd">
+<?xml version="1.0" encoding="UTF-8" ?>
+<doctrine-mapping
+  xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://doctrine-project.org/schemas/orm/doctrine-mapping
+                      https://www.doctrine-project.org/schemas/orm/doctrine-mapping.xsd"
+>
+    <entity name="App\Product\Domain\Entity\Product" table="products">
+        <id name="tenantId" type="tenant_id" column="tenant_id">
+            <generator strategy="NONE" />
+        </id>
+        <id name="id" type="ulid" column="id">
+            <generator strategy="NONE" />
+        </id>
 
-    <document name="App\Product\Domain\Entity\Product" collection="products">
-        <field name="id" type="ulid" id="true" strategy="NONE"/>
-        <field name="name" type="string"/>
-        <field name="description" type="string" nullable="true"/>
-        <field name="active" type="boolean"/>
-        <field name="createdAt" type="date_immutable"/>
+        <field name="name" type="string" length="255" />
+        <field name="description" type="text" nullable="true" />
+        <field name="active" type="boolean" />
+        <field name="createdAt" type="datetimetz_immutable" column="created_at" />
 
-        <!-- Embedded Value Object -->
-        <embed-one field="price" target-document="App\Product\Domain\ValueObject\Money"/>
+        <!-- Embedded Value Object: columns price_amount_in_cents and price_currency -->
+        <embedded name="price" class="App\Product\Domain\ValueObject\Money" />
 
-        <!-- Reference to other documents -->
-        <reference-many field="tags" target-document="App\Product\Domain\Entity\Tag"/>
-    </document>
-</doctrine-mongo-mapping>
+        <!-- A to-many association needs a Doctrine Collection in the entity.
+             So map the many-to-one on the Tag side; its join columns include tenant_id. -->
+    </entity>
+</doctrine-mapping>
 */
 
 // ============================================================================
@@ -409,16 +432,21 @@ File: config/doctrine/Product.mongodb.xml
 // ============================================================================
 
 /*
-File: config/doctrine/Money.mongodb.xml
+File: Money.orm.xml, in a directory of its own. The namespace differs from the entity
+namespace, so it needs its own mapping entry (dir + prefix) in config/packages/doctrine.yaml.
 
-<?xml version="1.0" encoding="UTF-8"?>
-<doctrine-mongo-mapping xmlns="http://doctrine-project.org/schemas/odm/doctrine-mongo-mapping">
-
-    <embedded-document name="App\Product\Domain\ValueObject\Money">
-        <field name="amountInCents" type="int"/>
-        <field name="currency" type="string"/>
-    </embedded-document>
-</doctrine-mongo-mapping>
+<?xml version="1.0" encoding="UTF-8" ?>
+<doctrine-mapping
+  xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://doctrine-project.org/schemas/orm/doctrine-mapping
+                      https://www.doctrine-project.org/schemas/orm/doctrine-mapping.xsd"
+>
+    <embeddable name="App\Product\Domain\ValueObject\Money">
+        <field name="amountInCents" type="integer" column="amount_in_cents" />
+        <field name="currency" type="string" length="3" />
+    </embeddable>
+</doctrine-mapping>
 */
 
 // ============================================================================
@@ -427,39 +455,55 @@ File: config/doctrine/Money.mongodb.xml
 
 namespace App\Product\Infrastructure\Repository;
 
+use App\Core\Customer\Infrastructure\Repository\BaseRepository;
 use App\Product\Domain\Entity\Product;
 use App\Product\Domain\Repository\ProductRepositoryInterface;
+use App\Shared\Application\Resolver\TenantIdResolverInterface;
 use App\Shared\Domain\ValueObject\Ulid;
-use Doctrine\ODM\MongoDB\DocumentManager;
+use App\Shared\Infrastructure\Transformer\UlidTransformer;
+use App\Shared\Infrastructure\Validator\UlidValidator;
+use Doctrine\DBAL\Exception\ConstraintViolationException;
+use Doctrine\Persistence\ManagerRegistry;
+use Throwable;
 
-final class MongoDBProductRepository implements ProductRepositoryInterface
+/** @extends BaseRepository<Product> */
+final class OrmProductRepository extends BaseRepository implements ProductRepositoryInterface
 {
     public function __construct(
-        private DocumentManager $documentManager
+        ManagerRegistry $registry,
+        UlidValidator $ulidValidator,
+        UlidTransformer $ulidTransformer,
+        private readonly TenantIdResolverInterface $tenantIdResolver
     ) {
+        parent::__construct($registry, Product::class, $ulidValidator, $ulidTransformer);
     }
 
-    public function save(Product $product): void
-    {
-        $this->documentManager->persist($product);
-        $this->documentManager->flush();
-    }
+    // BaseRepository gives save() and delete(): persist or remove, then flush
 
     public function findById(Ulid $id): ?Product
     {
-        return $this->documentManager->find(Product::class, $id);
+        return $this->find($id);
     }
 
     public function findByName(string $name): ?Product
     {
-        return $this->documentManager->getRepository(Product::class)
-            ->findOneBy(['name' => $name]);
+        return $this->findOneByCriteria(['name' => $name]);
     }
 
     public function findActive(): array
     {
-        return $this->documentManager->getRepository(Product::class)
-            ->findBy(['active' => true]);
+        return $this->findBy(['active' => true]);
+    }
+
+    /** @return array<string, object> */
+    protected function identifier(Ulid $ulid): array
+    {
+        return ['tenantId' => $this->tenantIdResolver->resolve(), 'id' => $ulid];
+    }
+
+    protected function constraintException(ConstraintViolationException $exception): Throwable
+    {
+        return $exception;
     }
 }
 
@@ -472,7 +516,7 @@ final class MongoDBProductRepository implements ProductRepositoryInterface
 // 5. Use FACTORY PATTERN (ProductFactoryInterface) not static methods
 // 6. Constructor is PUBLIC to allow factory instantiation
 // 7. Custom domain collections replace Doctrine Collections
-// 8. Value Objects with operations are mapped as embedded documents
+// 8. Value Objects with operations are mapped as embeddables
 // 9. Repository implementation (Infrastructure) uses Doctrine internally
 // 10. Follow actual codebase patterns (see src/Core/Customer/Domain/Entity/)
 // ============================================================================

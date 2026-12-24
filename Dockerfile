@@ -25,9 +25,9 @@ RUN <<-EOF
 		@composer \
 		apcu \
 		intl \
-		mongodb-2.3.0 \
 		opcache \
-		redis \
+		pdo_pgsql \
+		redis-6.4.0 \
 		xsl \
 		zip
 	rm -rf /var/lib/apt/lists/*
@@ -91,8 +91,9 @@ RUN <<-EOF
 	# --empty: the image holds no value of an .env file, only APP_ENV. Every setting comes
 	# from the environment of the container.
 	composer dump-env prod --empty
-	# The cache warm-up reads these two but opens no connection; they are not kept.
-	TRUSTED_PROXIES=private_ranges DB_URL=mongodb://build.invalid composer run-script --no-dev post-install-cmd
+	# The cache warm-up reads these four but opens no connection; they are not kept.
+	TRUSTED_PROXIES=private_ranges DATABASE_URL="postgresql://build.invalid/core?serverVersion=19" \
+		CORE_TENANCY_MODE=single CORE_DEFAULT_TENANT_ID=01JKX8XGHV0000000000000000 composer run-script --no-dev post-install-cmd
 	chmod +x bin/console
 	sync
 EOF

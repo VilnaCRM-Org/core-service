@@ -9,6 +9,7 @@ use App\Core\Customer\Domain\Entity\Customer;
 use App\Core\Customer\Domain\Entity\CustomerStatus;
 use App\Core\Customer\Domain\Entity\CustomerType;
 use App\Shared\Domain\ValueObject\Ulid;
+use App\Tests\Support\TestTenant;
 use Symfony\Component\Uid\Ulid as SymfonyUlid;
 
 /**
@@ -76,7 +77,7 @@ final class CustomerHttpCacheTest extends ApiTestCase
     private function createTestCustomer(): Customer
     {
         $container = self::getContainer();
-        $em = $container->get('doctrine_mongodb.odm.document_manager');
+        $em = $container->get('doctrine.orm.entity_manager');
 
         // Create and persist type and status
         $type = new CustomerType('individual', $this->generateUlid());
@@ -94,7 +95,8 @@ final class CustomerHttpCacheTest extends ApiTestCase
             type: $type,
             status: $status,
             confirmed: true,
-            ulid: $this->generateUlid()
+            ulid: $this->generateUlid(),
+            tenantId: (new TestTenant())->id()
         );
 
         $em->persist($customer);

@@ -172,7 +172,7 @@ group "Infrastructure" {
 Show all external systems:
 
 ```dsl
-database = component "Database" "Stores application data" "MongoDB" {
+database = component "Database" "Stores application data" "PostgreSQL 19" {
     tags "Database"
 }
 ```

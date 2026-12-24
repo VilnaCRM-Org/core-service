@@ -11,14 +11,14 @@ use App\Shared\Application\DTO\CacheInvalidationRule;
 use App\Shared\Application\Factory\CacheChangeSetFactory;
 use App\Shared\Infrastructure\Resolver\CacheInvalidationTagResolver;
 use ArrayIterator;
-use Doctrine\ODM\MongoDB\Event\OnFlushEventArgs;
-use Doctrine\ODM\MongoDB\Event\PostFlushEventArgs;
-use Doctrine\ODM\MongoDB\UnitOfWork;
+use Doctrine\ORM\Event\OnFlushEventArgs;
+use Doctrine\ORM\Event\PostFlushEventArgs;
+use Doctrine\ORM\UnitOfWork;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
 /**
- * @psalm-suppress UnusedClass Wired through Doctrine ODM event listener tags.
+ * @psalm-suppress UnusedClass Wired through Doctrine ORM event listener tags.
  */
 final class CacheInvalidationDoctrineEventListener
 {
@@ -38,15 +38,15 @@ final class CacheInvalidationDoctrineEventListener
     {
         $this->pendingCommands = new ArrayIterator();
 
-        $unitOfWork = $args->getDocumentManager()->getUnitOfWork();
+        $unitOfWork = $args->getObjectManager()->getUnitOfWork();
 
-        $this->queueCreatedDocuments($unitOfWork);
-        $this->queueUpdatedDocuments($unitOfWork);
-        $this->queueDeletedDocuments($unitOfWork);
+        $this->queueCreatedEntities($unitOfWork);
+        $this->queueUpdatedEntities($unitOfWork);
+        $this->queueDeletedEntities($unitOfWork);
     }
 
     /**
-     * @psalm-suppress UnusedParam Signature required by Doctrine ODM.
+     * @psalm-suppress UnusedParam Signature required by Doctrine ORM.
      */
     public function postFlush(PostFlushEventArgs $args): void
     {
@@ -59,61 +59,58 @@ final class CacheInvalidationDoctrineEventListener
     }
 
     /**
-     * @psalm-suppress MixedArgument Doctrine ODM returns managed documents as objects.
+     * @psalm-suppress MixedArgument Doctrine ORM returns managed entities as objects.
      */
-    private function queueCreatedDocuments(UnitOfWork $unitOfWork): void
+    private function queueCreatedEntities(UnitOfWork $unitOfWork): void
     {
-        $this->queueCreatedDocumentBatch(
-            $unitOfWork->getScheduledDocumentInsertions()
-        );
-        $this->queueCreatedDocumentBatch(
-            $unitOfWork->getScheduledDocumentUpserts()
+        $this->queueCreatedEntityBatch(
+            $unitOfWork->getScheduledEntityInsertions()
         );
     }
 
     /**
-     * @psalm-suppress MixedArgument Doctrine ODM returns managed documents as objects.
+     * @psalm-suppress MixedArgument Doctrine ORM returns managed entities as objects.
      */
-    private function queueUpdatedDocuments(UnitOfWork $unitOfWork): void
+    private function queueUpdatedEntities(UnitOfWork $unitOfWork): void
     {
-        foreach ($unitOfWork->getScheduledDocumentUpdates() as $document) {
-            $this->queueDocumentChange(
-                $document,
+        foreach ($unitOfWork->getScheduledEntityUpdates() as $entity) {
+            $this->queueEntityChange(
+                $entity,
                 CacheInvalidationRule::OPERATION_UPDATED,
                 $this->changeSetFactory->fromDoctrineChangeSet(
-                    $unitOfWork->getDocumentChangeSet($document)
+                    $unitOfWork->getEntityChangeSet($entity)
                 )
             );
         }
     }
 
     /**
-     * @psalm-suppress MixedArgument Doctrine ODM returns managed documents as objects.
+     * @psalm-suppress MixedArgument Doctrine ORM returns managed entities as objects.
      */
-    private function queueDeletedDocuments(UnitOfWork $unitOfWork): void
+    private function queueDeletedEntities(UnitOfWork $unitOfWork): void
     {
-        foreach ($unitOfWork->getScheduledDocumentDeletions() as $document) {
-            $this->queueDocumentChange(
-                $document,
+        foreach ($unitOfWork->getScheduledEntityDeletions() as $entity) {
+            $this->queueEntityChange(
+                $entity,
                 CacheInvalidationRule::OPERATION_DELETED,
                 $this->changeSetFactory->empty()
             );
         }
     }
 
-    private function queueDocumentChange(
-        object $document,
+    private function queueEntityChange(
+        object $entity,
         string $operation,
         CacheChangeSet $changeSet
     ): void {
         try {
-            $command = $this->resolver->resolveForDocumentChange(
-                $document,
+            $command = $this->resolver->resolveForEntityChange(
+                $entity,
                 $operation,
                 $changeSet
             );
         } catch (Throwable $e) {
-            $this->logQueueFailure($document, $operation, $e);
+            $this->logQueueFailure($entity, $operation, $e);
 
             return;
         }
@@ -125,26 +122,26 @@ final class CacheInvalidationDoctrineEventListener
         $this->pendingCommands->append($command);
     }
 
-    private function logQueueFailure(object $document, string $operation, Throwable $e): void
+    private function logQueueFailure(object $entity, string $operation, Throwable $e): void
     {
         $this->logger->warning('On-flush cache invalidation command resolution failed', [
             'operation' => 'cache.invalidation.error',
-            'source' => 'odm_change_set',
+            'source' => 'orm_change_set',
             'cache_operation' => $operation,
-            'document_class' => $document::class,
+            'entity_class' => $entity::class,
             'error' => $e->getMessage(),
             'exception' => $e,
         ]);
     }
 
     /**
-     * @param iterable<object> $documents
+     * @param iterable<object> $entities
      */
-    private function queueCreatedDocumentBatch(iterable $documents): void
+    private function queueCreatedEntityBatch(iterable $entities): void
     {
-        foreach ($documents as $document) {
-            $this->queueDocumentChange(
-                $document,
+        foreach ($entities as $entity) {
+            $this->queueEntityChange(
+                $entity,
                 CacheInvalidationRule::OPERATION_CREATED,
                 $this->changeSetFactory->empty()
             );
@@ -158,7 +155,7 @@ final class CacheInvalidationDoctrineEventListener
         } catch (Throwable $e) {
             $this->logger->warning('Post-flush cache invalidation failed', [
                 'operation' => 'cache.invalidation.error',
-                'source' => 'odm_change_set',
+                'source' => 'orm_change_set',
                 'dedupe_key' => $command->dedupeKey(),
                 'error' => $e->getMessage(),
                 'exception' => $e,

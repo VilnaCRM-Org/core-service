@@ -46,7 +46,7 @@ Our CI pipeline incorporates security checks to ensure the ongoing security of t
 - **Secrets:** none in the image or in Git. The cluster opens a `SealedSecret` for one namespace.
 - **Network:** plain HTTP inside the cluster, TLS at the edge. Metrics are on a port of their own. Only listed proxies may name the address of a client.
 - **Logs:** query strings, referrers and e-mail addresses are taken out of the access log and the application log. A phone number in an error message is not recognised.
-- **Limits:** 30 items per page, 5 mutations per GraphQL request.
+- **Limits:** 30 items per page, 5 mutations and 10 queries per GraphQL request.
 
 ## Authentication and Authorization
 

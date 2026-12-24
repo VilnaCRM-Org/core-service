@@ -546,7 +546,7 @@ iterations....................: 100
 **Symptoms**:
 
 ```text
-Error: connect ECONNREFUSED 127.0.0.1:27017
+Error: connect ECONNREFUSED 127.0.0.1:5432
 ```
 
 **Solutions**:
@@ -554,20 +554,20 @@ Error: connect ECONNREFUSED 127.0.0.1:27017
 1. Verify database is running:
 
    ```bash
-   docker compose ps mongodb
+   docker compose ps database
    ```
 
 2. Check connection string:
 
    ```bash
-   echo $DB_URL
-   # Should be: mongodb://localhost:27017/test
+   docker compose exec php printenv DATABASE_URL
+   # Should be: postgresql://core:secret@database:5432/core?serverVersion=19&charset=utf8
    ```
 
 3. Test database connectivity:
 
    ```bash
-   docker compose exec php vendor/bin/doctrine mongodb:schema:validate
+   docker compose exec php bin/console doctrine:schema:validate
    ```
 
 #### Issue: Database Fills Up

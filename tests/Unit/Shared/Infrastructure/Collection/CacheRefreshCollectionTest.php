@@ -22,7 +22,7 @@ final class CacheRefreshCollectionTest extends UnitTestCase
     {
         $rule = new CacheInvalidationRule(
             'customer',
-            'odm_change_set',
+            'orm_change_set',
             self::class,
             CacheInvalidationRule::OPERATION_UPDATED,
             CacheRefreshPolicy::SOURCE_REPOSITORY_REFRESH

@@ -2,7 +2,7 @@
 
 ## Database Schema Changes
 
-**Update if**: you add or modify collections, fields, indexes, or entity relationships.
+**Update if**: you add or modify tables, fields, indexes, or entity relationships.
 
 **Update**: [`AGENTS.md`](../../../../AGENTS.md) (Architecture overview section)
 
@@ -17,8 +17,8 @@
 
 - `id`: ULID (primary key)
 - `email`: Unique, indexed
-- `type`: Reference to CustomerType (IRI)
-- `status`: Reference to CustomerStatus (IRI)
+- `type`: Foreign key to `customer_types` (IRI in the API)
+- `status`: Foreign key to `customer_statuses` (IRI in the API)
 ```
 
 **Update**: [`README.md`](../../../../README.md) with repository usage patterns

@@ -16,7 +16,7 @@ This glossary page aims to explain the naming conventions used for classes withi
 
 - **Interface**: Prefix or suffix used to name interfaces, indicating a contract that classes must adhere to. Interfaces are named based on the role they play in the domain. Example: `CustomerInterface`, `CustomerTypeInterface`, `CustomerStatusInterface`.
 
-- **Repository**: Suffix indicating classes that provide a collection-like interface for accessing domain objects. Repositories abstract the underlying storage mechanism. Example: `MongoStatusRepository`, `MongoTypeRepository`.
+- **Repository**: Suffix indicating classes that provide a collection-like interface for accessing domain objects. Repositories abstract the underlying storage mechanism. Example: `OrmStatusRepository`, `OrmTypeRepository`.
 
 - **ValueObject**: Indicates classes that represent descriptive aspects of the domain with no conceptual identity. Value Objects are named based on what they describe. Example: `CustomerUpdate`, `CustomerTypeUpdate`, `CustomerStatusUpdate`.
 

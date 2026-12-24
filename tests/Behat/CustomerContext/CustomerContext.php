@@ -392,8 +392,8 @@ final class CustomerContext implements Context, SnippetAcceptingContext
     private function createCustomerWithDefaults(string $id): void
     {
         [$type, $status] = $this->entityFactory->createTypeAndStatus($id);
-        $this->entityManager->saveType($type);
-        $this->entityManager->saveStatus($status);
+        $type = $this->entityManager->saveType($type);
+        $status = $this->entityManager->saveStatus($status);
         $this->dataCleaner->trackType($id);
         $this->dataCleaner->trackStatus($id);
 
@@ -414,8 +414,8 @@ final class CustomerContext implements Context, SnippetAcceptingContext
     private function createCustomerWithBuilder(string $id, Closure $configurator): void
     {
         [$type, $status] = $this->entityFactory->createTypeAndStatus($id);
-        $this->entityManager->saveType($type);
-        $this->entityManager->saveStatus($status);
+        $type = $this->entityManager->saveType($type);
+        $status = $this->entityManager->saveStatus($status);
         $this->dataCleaner->trackType($id);
         $this->dataCleaner->trackStatus($id);
 
@@ -441,8 +441,8 @@ final class CustomerContext implements Context, SnippetAcceptingContext
             $typeValue,
             $statusValue
         );
-        $this->entityManager->saveType($type);
-        $this->entityManager->saveStatus($status);
+        $type = $this->entityManager->saveType($type);
+        $status = $this->entityManager->saveStatus($status);
         $this->dataCleaner->trackType($id);
         $this->dataCleaner->trackStatus($id);
 

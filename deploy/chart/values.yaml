@@ -4,12 +4,19 @@
 # Each key becomes an environment variable of the pod, read from the Secret of that name.
 credentials:
   secretName: core-service
-  keys: [APP_SECRET, DB_URL, REDIS_URL]
+  keys: [APP_SECRET, DATABASE_URL, REDIS_URL]
 
 # The same Secret, sealed for one cluster and namespace (docs/platform.md, "Credentials").
 sealedSecret:
   enabled: false
   encryptedData: {}
+
+# A Job that applies the database migrations before the Rollout changes. It connects to the primary,
+# not to the pooler, so its URL has a Secret of its own that no pod of the service reads.
+migration:
+  enabled: true
+  secretName: core-db-migrate
+  deadlineSeconds: 600
 
 # The analysis steps of the canary: queries on the pods of the new version only.
 canaryHealth:
@@ -100,6 +107,9 @@ vilna-service:
     CACHE_REFRESH_TRANSPORT_DSN: sync://
     FAILED_CACHE_REFRESH_TRANSPORT_DSN: sync://
     MESSENGER_RETRY_DELAY_MS: '60000'
+    # Every row belongs to the default tenant until the gateway proves a tenant (docs/shard-ready-rules.md).
+    CORE_TENANCY_MODE: single
+    CORE_DEFAULT_TENANT_ID: 01JKX8XGHV0000000000000000
     CUSTOMER_CACHE_DETAIL_TTL: '600'
     CUSTOMER_CACHE_LOOKUP_TTL: '300'
     CUSTOMER_CACHE_COLLECTION_TTL: '300'

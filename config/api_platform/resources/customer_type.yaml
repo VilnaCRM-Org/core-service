@@ -1,6 +1,7 @@
 App\Core\Customer\Domain\Entity\CustomerType:
   exceptionToStatus:
     'App\Core\Customer\Domain\Exception\CustomerTypeNotFoundException': 404
+    'App\Core\Customer\Domain\Exception\CustomerReferenceInUseException': 409
   normalizationContext:
     groups: ['output']
   paginationViaCursor:
@@ -10,9 +11,9 @@ App\Core\Customer\Domain\Entity\CustomerType:
   operations:
     ApiPlatform\Metadata\GetCollection:
       filters:
-        - customer.mongodb.type.order
-        - customer.mongodb.type.partial_search
-        - mongodb.range
+        - customer.orm.type.order
+        - customer.orm.type.partial_search
+        - customer.orm.range
     ApiPlatform\Metadata\Get: ~
     ApiPlatform\Metadata\Put:
       security: "is_granted('ROLE_ADMIN')"
@@ -28,6 +29,7 @@ App\Core\Customer\Domain\Entity\CustomerType:
         allow_extra_attributes: true
     ApiPlatform\Metadata\Delete:
       security: "is_granted('ROLE_ADMIN')"
+      processor: App\Core\Customer\Application\Processor\CustomerReferenceDeleteProcessor
     ApiPlatform\Metadata\Post:
       security: "is_granted('ROLE_ADMIN')"
       input: App\Core\Customer\Application\DTO\TypeCreate
@@ -39,14 +41,14 @@ App\Core\Customer\Domain\Entity\CustomerType:
   graphQlOperations:
     ApiPlatform\Metadata\GraphQl\Query:
       filters:
-        - customer.mongodb.type.order
-        - customer.mongodb.type.partial_search
-        - mongodb.range
+        - customer.orm.type.order
+        - customer.orm.type.partial_search
+        - customer.orm.range
     ApiPlatform\Metadata\GraphQl\QueryCollection:
       filters:
-        - customer.mongodb.type.order
-        - customer.mongodb.type.partial_search
-        - mongodb.range
+        - customer.orm.type.order
+        - customer.orm.type.partial_search
+        - customer.orm.range
       paginationType: cursor
     ApiPlatform\Metadata\GraphQl\Mutation:
       name: create
@@ -66,5 +68,6 @@ App\Core\Customer\Domain\Entity\CustomerType:
     ApiPlatform\Metadata\GraphQl\DeleteMutation:
       name: delete
       security: "is_granted('ROLE_ADMIN')"
+      processor: App\Core\Customer\Application\Processor\CustomerReferenceDeleteProcessor
       normalizationContext:
         groups: ['deleteMutationOutput']

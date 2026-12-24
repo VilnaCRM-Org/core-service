@@ -40,14 +40,10 @@
     "source=${localEnv:HOME}/.openclaw-host-secrets,target=/run/openclaw-host-secrets,type=bind,readonly",
     "source=${localEnv:HOME}/.openclaw-host-codex,target=/run/openclaw-host-codex,type=bind,readonly"
   ],
-  "forwardPorts": [80, 443, 6379, 8080, 4566, 27017],
+  "forwardPorts": [80, 6379, 8080, 4566, 5432],
   "portsAttributes": {
     "80": {
       "label": "Core Service HTTP",
-      "onAutoForward": "notify"
-    },
-    "443": {
-      "label": "Core Service HTTPS",
       "onAutoForward": "notify"
     },
     "8080": {

@@ -14,7 +14,8 @@ use Symfony\Component\Console\Output\OutputInterface;
 
 final class SeedSchemathesisDataCommand extends Command
 {
-    private const COLLECTIONS_TO_DROP = [
+    private const PRODUCTION = 'prod';
+    private const ENTITIES_TO_TRUNCATE = [
         Customer::class,
         CustomerType::class,
         CustomerStatus::class,
@@ -25,6 +26,7 @@ final class SeedSchemathesisDataCommand extends Command
         private readonly SchemathesisCustomerStatusSeeder $statusSeeder,
         private readonly SchemathesisCustomerSeeder $customerSeeder,
         private readonly DatabaseCleaner $databaseCleaner,
+        private readonly string $environment,
     ) {
         parent::__construct();
     }
@@ -35,7 +37,13 @@ final class SeedSchemathesisDataCommand extends Command
     ): int {
         unset($input);
 
-        $this->databaseCleaner->dropCollections(...self::COLLECTIONS_TO_DROP);
+        if ($this->environment === self::PRODUCTION) {
+            $output->writeln('<error>This command cannot run in "prod".</error>');
+
+            return Command::FAILURE;
+        }
+
+        $this->databaseCleaner->truncate(...self::ENTITIES_TO_TRUNCATE);
 
         // Seed types and statuses first
         $types = $this->typeSeeder->seedTypes();

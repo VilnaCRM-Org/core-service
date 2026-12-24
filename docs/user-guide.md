@@ -31,6 +31,16 @@ The Core Service provides two primary API interfaces for managing customers:
 
 Both interfaces provide full CRUD (Create, Read, Update, Delete) operations for all resources.
 
+## Signing in
+
+Every request needs an access token. Changing customer types and statuses also needs the role `ROLE_ADMIN`. The examples below read the token from a variable; on the local stack, `make dev-token` prints one:
+
+```bash
+TOKEN="$(make --silent dev-token)"
+```
+
+[API Endpoints](api-endpoints.md#access-token) has the details.
+
 ## Working with Customers
 
 ### Creating a Customer
@@ -40,6 +50,7 @@ Both interfaces provide full CRUD (Create, Read, Update, Delete) operations for 
 ```bash
 curl -X POST \
   http://localhost/api/customers \
+  -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{
     "initials": "John Doe",
@@ -84,7 +95,8 @@ mutation {
 
 ```bash
 curl -X GET \
-  http://localhost/api/customers/{id}
+  http://localhost/api/customers/{id} \
+  -H "Authorization: Bearer $TOKEN"
 ```
 
 **Note:** Replace `localhost` with your actual domain when deployed in production.
@@ -93,7 +105,8 @@ curl -X GET \
 
 ```bash
 curl -X GET \
-  'http://localhost/api/customers?page=1&itemsPerPage=10'
+  'http://localhost/api/customers?page=1&itemsPerPage=10' \
+  -H "Authorization: Bearer $TOKEN"
 ```
 
 **Note:** Replace `localhost` with your actual domain when deployed in production.
@@ -127,6 +140,7 @@ query {
 ```bash
 curl -X PATCH \
   http://localhost/api/customers/{id} \
+  -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/merge-patch+json' \
   -d '{
     "phone": "+1987654321"
@@ -140,6 +154,7 @@ curl -X PATCH \
 ```bash
 curl -X PUT \
   http://localhost/api/customers/{id} \
+  -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{
     "initials": "John Doe",
@@ -173,7 +188,8 @@ mutation {
 
 ```bash
 curl -X DELETE \
-  http://localhost/api/customers/{id}
+  http://localhost/api/customers/{id} \
+  -H "Authorization: Bearer $TOKEN"
 ```
 
 **Note:** Replace `localhost` with your actual domain when deployed in production.
@@ -199,6 +215,7 @@ Customer types categorize your customers (e.g., "Individual", "Business", "Enter
 ```bash
 curl -X POST \
   http://localhost/api/customer_types \
+  -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{
     "value": "Enterprise"
@@ -211,7 +228,8 @@ curl -X POST \
 
 ```bash
 curl -X GET \
-  http://localhost/api/customer_types
+  http://localhost/api/customer_types \
+  -H "Authorization: Bearer $TOKEN"
 ```
 
 **Note:** Replace `localhost` with your actual domain when deployed in production.
@@ -225,6 +243,7 @@ Customer statuses track the lifecycle stage (e.g., "Lead", "Active", "Inactive")
 ```bash
 curl -X POST \
   http://localhost/api/customer_statuses \
+  -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{
     "value": "Active"
@@ -237,7 +256,8 @@ curl -X POST \
 
 ```bash
 curl -X GET \
-  http://localhost/api/customer_statuses
+  http://localhost/api/customer_statuses \
+  -H "Authorization: Bearer $TOKEN"
 ```
 
 **Note:** Replace `localhost` with your actual domain when deployed in production.

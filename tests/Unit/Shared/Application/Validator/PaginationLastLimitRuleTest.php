@@ -61,6 +61,11 @@ final class PaginationLastLimitRuleTest extends UnitTestCase
         yield 'default of another variable' => [self::QUERY . '{ a(last: $n) }', [], false];
         yield 'variable without a value' => ['query Q($n: Int) { a(last: $n) }', [], false];
         yield 'default used in a fragment' => [$fragment . self::QUERY . '{ ...F }', [], true];
+        yield 'the highest default comes first' => [
+            self::QUERY . '{ a(last: $m) } query B($m: Int = 1) { a }',
+            [],
+            true,
+        ];
         yield 'several operations' => [
             'query A($m: Int = 1) { a } ' . self::QUERY . '{ a(last: $m) }',
             [],

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Shared\Infrastructure\Validator;
 
+use Psr\Log\LoggerInterface;
 use Symfony\Component\Security\Core\Exception\AuthenticationException;
 use Symfony\Component\Security\Core\Exception\BadCredentialsException;
 use Symfony\Component\Security\Http\AccessToken\AccessTokenHandlerInterface;
@@ -16,8 +17,10 @@ use Throwable;
  */
 final readonly class StrictAccessTokenValidator implements AccessTokenHandlerInterface
 {
-    public function __construct(private AccessTokenHandlerInterface $inner)
-    {
+    public function __construct(
+        private AccessTokenHandlerInterface $inner,
+        private LoggerInterface $logger
+    ) {
     }
 
     public function getUserBadgeFrom(string $accessToken): UserBadge
@@ -29,14 +32,24 @@ final readonly class StrictAccessTokenValidator implements AccessTokenHandlerInt
         } catch (AuthenticationException $exception) {
             throw $exception;
         } catch (Throwable $error) {
-            throw new BadCredentialsException('Malformed token.', 0, $error);
+            throw $this->refusal('Malformed token.', $error);
         }
 
         if (! $this->namesRoles($accessToken)) {
-            throw new BadCredentialsException('The token names no roles.');
+            throw $this->refusal('The token names no roles.');
         }
 
         return $badge;
+    }
+
+    /**
+     * Symfony logs its own refusals only.
+     */
+    private function refusal(string $reason, ?Throwable $error = null): BadCredentialsException
+    {
+        $this->logger->warning('The token was refused', ['reason' => $reason, 'cause' => $error]);
+
+        return new BadCredentialsException($reason, 0, $error);
     }
 
     private function namesRoles(string $verifiedToken): bool

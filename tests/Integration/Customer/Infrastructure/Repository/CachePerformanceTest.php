@@ -8,11 +8,12 @@ use App\Core\Customer\Domain\Entity\Customer;
 use App\Core\Customer\Domain\Entity\CustomerStatus;
 use App\Core\Customer\Domain\Entity\CustomerType;
 use App\Core\Customer\Domain\Repository\CustomerRepositoryInterface;
-use App\Core\Customer\Infrastructure\Repository\MongoStatusRepository;
-use App\Core\Customer\Infrastructure\Repository\MongoTypeRepository;
+use App\Core\Customer\Infrastructure\Repository\OrmStatusRepository;
+use App\Core\Customer\Infrastructure\Repository\OrmTypeRepository;
 use App\Shared\Application\Command\CacheRefreshCommand;
 use App\Shared\Application\CommandHandler\CacheRefreshCommandHandler;
 use App\Shared\Domain\ValueObject\Ulid;
+use App\Tests\Support\TestTenant;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Messenger\Envelope;
@@ -34,8 +35,8 @@ final class CachePerformanceTest extends KernelTestCase
     private const MIN_SPEEDUP_FACTOR = 2.0;
 
     private CustomerRepositoryInterface $repository;
-    private MongoTypeRepository $typeRepository;
-    private MongoStatusRepository $statusRepository;
+    private OrmTypeRepository $typeRepository;
+    private OrmStatusRepository $statusRepository;
     private CacheItemPoolInterface $cachePool;
     private InMemoryTransport $cacheRefreshTransport;
     private CacheRefreshCommandHandler $cacheRefreshHandler;
@@ -47,8 +48,8 @@ final class CachePerformanceTest extends KernelTestCase
         self::bootKernel();
 
         $this->repository = self::getContainer()->get(CustomerRepositoryInterface::class);
-        $this->typeRepository = self::getContainer()->get(MongoTypeRepository::class);
-        $this->statusRepository = self::getContainer()->get(MongoStatusRepository::class);
+        $this->typeRepository = self::getContainer()->get(OrmTypeRepository::class);
+        $this->statusRepository = self::getContainer()->get(OrmStatusRepository::class);
         $this->cachePool = self::getContainer()->get('cache.customer');
         $this->cacheRefreshTransport = self::getContainer()->get(
             'messenger.transport.cache-refresh'
@@ -369,7 +370,8 @@ final class CachePerformanceTest extends KernelTestCase
             type: $this->defaultType,
             status: $this->defaultStatus,
             confirmed: true,
-            ulid: $this->generateUlid()
+            ulid: $this->generateUlid(),
+            tenantId: (new TestTenant())->id()
         );
 
         $this->repository->save($customer);

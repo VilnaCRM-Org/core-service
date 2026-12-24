@@ -17,7 +17,7 @@
 ```
 Domain must not depend on Doctrine
   src/Customer/Domain/Entity/Customer.php:8
-    uses Doctrine\ODM\MongoDB\Mapping\Annotations as ODM
+    uses Doctrine\ORM\Mapping as ORM
 ```
 
 ### Violation Types
@@ -115,30 +115,32 @@ final class CustomerCreate
 }
 ```
 
-#### 1.2 Domain → Doctrine ODM Annotations
+#### 1.2 Domain → Doctrine ORM Attributes
 
 **Violation**:
 
 ```php
 namespace App\Product\Domain\Entity;
 
-use Doctrine\ODM\MongoDB\Mapping\Annotations as ODM;
+use Doctrine\ORM\Mapping as ORM;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 
-#[ODM\Document(collection: 'products')]
+#[ORM\Entity]
+#[ORM\Table(name: 'products')]
 class Product
 {
-    #[ODM\Id(type: 'ulid', strategy: 'NONE')]
+    #[ORM\Id]
+    #[ORM\Column(type: 'ulid')]
     private Ulid $id;
 
-    #[ODM\Field(type: 'string')]
+    #[ORM\Column(type: 'string')]
     private string $name;
 
-    #[ODM\EmbedOne(targetDocument: Money::class)]
+    #[ORM\Embedded(class: Money::class)]
     private Money $price;
 
-    #[ODM\ReferenceMany(targetDocument: Category::class)]
+    #[ORM\ManyToMany(targetEntity: Category::class)]
     private Collection $categories;
 }
 ```
@@ -151,36 +153,46 @@ class Product
 namespace App\Product\Domain\Entity;
 
 use App\Product\Domain\ValueObject\Money;
+use App\Shared\Domain\ValueObject\TenantId;
 use App\Shared\Domain\ValueObject\Ulid;
 
 class Product
 {
+    private TenantId $tenantId;
     private Ulid $id;
     private string $name;
     private Money $price;
-    private array $categories;
 
     // Pure PHP, no Doctrine imports
 }
 
 // Step 2: Create XML Mapping
-// config/doctrine/Product.mongodb.xml
+// config/doctrine/Product.orm.xml, plus a migration in migrations/
 ```
 
 ```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<doctrine-mongo-mapping xmlns="http://doctrine-project.org/schemas/odm/doctrine-mongo-mapping"
-                        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-                        xsi:schemaLocation="http://doctrine-project.org/schemas/odm/doctrine-mongo-mapping
-                        http://doctrine-project.org/schemas/odm/doctrine-mongo-mapping.xsd">
+<?xml version="1.0" encoding="UTF-8" ?>
+<doctrine-mapping
+  xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://doctrine-project.org/schemas/orm/doctrine-mapping
+                      https://www.doctrine-project.org/schemas/orm/doctrine-mapping.xsd"
+>
+    <entity name="App\Product\Domain\Entity\Product" table="products">
+        <id name="tenantId" type="tenant_id" column="tenant_id">
+            <generator strategy="NONE" />
+        </id>
+        <id name="id" type="ulid" column="id">
+            <generator strategy="NONE" />
+        </id>
 
-    <document name="App\Product\Domain\Entity\Product" collection="products">
-        <field name="id" type="ulid" id="true" strategy="NONE"/>
-        <field name="name" type="string"/>
-        <embed-one field="price" target-document="App\Product\Domain\ValueObject\Money"/>
-        <reference-many field="categories" target-document="App\Category\Domain\Entity\Category"/>
-    </document>
-</doctrine-mongo-mapping>
+        <field name="name" type="string" length="255" />
+
+        <embedded name="price" class="App\Product\Domain\ValueObject\Money" />
+        <!-- A to-many association needs a Doctrine Collection in the entity.
+             Map the many-to-one side in a ProductCategory entity instead. -->
+    </entity>
+</doctrine-mapping>
 ```
 
 ```php

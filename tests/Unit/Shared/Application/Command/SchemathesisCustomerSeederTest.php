@@ -10,8 +10,10 @@ use App\Core\Customer\Domain\Entity\CustomerType;
 use App\Core\Customer\Domain\Factory\CustomerFactoryInterface;
 use App\Core\Customer\Domain\Repository\CustomerRepositoryInterface;
 use App\Shared\Application\Command\SchemathesisCustomerSeeder;
+use App\Shared\Application\Resolver\TenantIdResolverInterface;
 use App\Shared\Domain\ValueObject\Ulid;
 use App\Shared\Infrastructure\Factory\UlidFactory;
+use App\Tests\Support\TestTenant;
 use App\Tests\Unit\UnitTestCase;
 
 final class SchemathesisCustomerSeederTest extends UnitTestCase
@@ -27,10 +29,13 @@ final class SchemathesisCustomerSeederTest extends UnitTestCase
         $this->customerRepository = $this->createMock(CustomerRepositoryInterface::class);
         $this->ulidFactory = $this->createMock(UlidFactory::class);
         $this->customerFactory = $this->createMock(CustomerFactoryInterface::class);
+        $tenantIdResolver = $this->createMock(TenantIdResolverInterface::class);
+        $tenantIdResolver->method('resolve')->willReturn((new TestTenant())->id());
         $this->seeder = new SchemathesisCustomerSeeder(
             $this->customerRepository,
             $this->ulidFactory,
-            $this->customerFactory
+            $this->customerFactory,
+            $tenantIdResolver
         );
     }
 

@@ -8,7 +8,7 @@ This document outlines the operational security practices adopted by our team to
 
 #### Customer Data
 
-Customer data in the Core Service is handled with care to ensure privacy and security. All customer information (initials, email, phone, lead source) is validated and stored securely in MongoDB.
+Customer data in the Core Service is handled with care to ensure privacy and security. All customer information (initials, email, phone, lead source) is validated and stored securely in PostgreSQL.
 
 Data validation is performed using the [Symfony Validator Component](https://symfony.com/doc/current/validation.html), which ensures that all input data meets the required criteria before being processed.
 
@@ -25,13 +25,13 @@ You can find our ULID factory implementation in the `src/Shared/Domain/Factory/`
 
 #### Database Security
 
-MongoDB is configured with proper authentication and access controls:
+PostgreSQL is configured with proper authentication and access controls:
 
 - **Authentication:** All database connections require authentication.
 - **Environment Variables:** Database credentials are stored in environment variables and never committed to version control.
 - **Connection Encryption:** Supports encrypted connections for production environments.
 
-You can find our MongoDB configuration in the `config/packages/doctrine.yaml` file.
+You can find our database configuration in the `config/packages/doctrine.yaml` file.
 
 ### Data Validation
 
@@ -80,7 +80,7 @@ kubectl -n core-service logs -l app.kubernetes.io/name=core-service --tail=100 -
 
 ### Promote
 
-The workflow `promote.yml` of bootstrap-infrastructure promotes a release and watches it; its rules are in `docs/service-release.md` there. It knows only the website today ([platform.md](platform.md#tenant)).
+The workflow `promote.yml` of bootstrap-infrastructure promotes a release and watches it; its rules are in `docs/service-release.md` there. It does not know core-service yet ([platform.md](platform.md#tenant)).
 
 1. Run `make security-blockers-guard` and `make chart-readiness CHART_ENV=prod`. Both must pass. The promotion does not run them by itself: keep a `hold-prod` issue open until they do.
 2. Check that the gate in test is green for the same digest.
@@ -110,7 +110,7 @@ The Job `core-service-gate` failed after a sync. **The new version already serve
 1. Read the cause: `kubectl -n core-service logs job/core-service-gate`.
 2. `the service runs …, expected …`: the rollout did not finish or was aborted. Look at its analysis: `kubectl -n core-service get analysisrun`.
 3. A failed check names the endpoint. If users are affected, do a [rollback](#rollback).
-4. `… needs a token` failed: the service answers a request without a token. Treat it as an incident, and do a [rollback](#rollback) at once.
+4. `… needs a token` failed: the answer without a token was not 401. Send such a request by hand. If it returns data, treat it as an incident and do a [rollback](#rollback) at once. A 500 on every path except the health check means that `JWT_PUBLIC_KEYSET` is missing or no valid JSON; the service then refuses everybody.
 5. Only the limit for the p95 latency failed: compare with `CoreServiceLatencyHigh`, and sync again when the load is normal.
 
 ### Out of sync
@@ -124,8 +124,18 @@ No alert reports this, because 401 is not an error of the service. The gate cann
 1. `kubectl -n core-service get configmap -o yaml` shows `JWT_ISSUER`, `JWT_AUDIENCE` and `JWT_PUBLIC_KEYSET`. An empty key set refuses everybody.
 2. user-service signs with a new key: add its public half to `JWT_PUBLIC_KEYSET` in the values file and keep the old one. The pods restart by themselves.
 3. The gateway does not pass the token on: its upstream needs `forwardCredentials: true` ([platform.md](platform.md#who-may-call-the-service)).
-4. The log says why a token was refused: `An error occurred while decoding and validating the token`, with the reason in `context.error` and never the token. An expired token gives the same line, so single lines are normal.
+4. The log says why a token was refused, and never holds the token: `An error occurred while decoding and validating the token` with the reason in `context.error`, or `The token was refused` with the reason in `context.reason`, for example a token without roles. An expired token gives the same line, so single lines are normal.
 5. The clocks of the nodes differ: the service accepts no token from the future.
+
+### Failed migration
+
+The Job `core-service-migrate` failed, and the sync stopped before the Rollout changed. The old version keeps serving.
+
+1. Read the cause: `kubectl -n core-service logs job/core-service-migrate`.
+2. `CreateContainerConfigError`: the Secret `core-db-migrate` is missing, so its `SealedSecret` was not opened.
+3. No connection: check that the URL names the primary and that the database accepts connections.
+4. A failed statement: its migration was rolled back, the earlier ones stay. Correct it with a new release. Never edit a migration that has succeeded anywhere.
+5. A failed `CREATE INDEX CONCURRENTLY` leaves an invalid index behind. Drop it before the next sync.
 
 ### CoreServiceDown
 
@@ -142,7 +152,7 @@ More than 1 percent of the requests end in a 5xx.
 
 1. Find the error in the logs. Lines of a request that came with a `traceparent` header share its `trace_id`. The access log and requests without that header have none.
 2. After a new release: do a [rollback](#rollback).
-3. `/api/health` answers 500: the database is not reachable. Check the pooler and the cluster in the namespace of the databases. The pods are not restarted by this, and recover without help.
+3. `/api/health` answers 500: the database is not reachable. Check the pooler and the cluster in the namespace of the databases. The pods are not restarted by this. They recover without help when the database closed the connections: a connection attempt fails after 3 seconds, and a worker drops a dead connection after one failed request. When a node vanished without closing them, a worker can wait for many minutes. Restart the Rollout if pods stay unready after the database is back.
 
 ### CoreServiceLatencyHigh
 
@@ -175,5 +185,13 @@ An event was not sent, or its handler failed. The request of the user succeeded.
 ### Valkey outage
 
 No alert and no failed request: the service reads from the database and logs a warning. Expect a higher latency. An outage costs each cache call up to 0.5 seconds for the connection. Changes that happen during the outage cannot remove old entries, so an entry can be old for up to its lifetime, 30 minutes at most, after Valkey is back.
+
+### Database Capacity
+
+Watch the metrics of the [scale-out path](performance.md#scale-out-path) and take the next step only when its trigger is met. When a trigger is met:
+
+1. Look for a slow query first: `pg_stat_statements` shows the statements with the highest total time.
+2. Check that the query uses an index of its tenant (`EXPLAIN (ANALYZE, BUFFERS)`).
+3. If the load itself has grown, record the metric in an issue and plan the step.
 
 Learn more about [Security Documentation](security.md).

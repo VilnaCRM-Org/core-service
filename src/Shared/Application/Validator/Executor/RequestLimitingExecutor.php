@@ -5,20 +5,21 @@ declare(strict_types=1);
 namespace App\Shared\Application\Validator\Executor;
 
 use ApiPlatform\GraphQl\ExecutorInterface;
-use App\Shared\Application\Validator\MutationFieldLimitRule;
+use App\Shared\Application\Validator\OperationFieldLimitRule;
 use App\Shared\Application\Validator\PaginationLastLimitRule;
 use GraphQL\Executor\ExecutionResult;
 use GraphQL\Type\Schema;
 use GraphQL\Validator\DocumentValidator;
 
 /**
- * Adds the limits of mutations and of the page size to the rules of every GraphQL request.
+ * Adds the limits of mutations, of queries and of the page size to the rules of every GraphQL request.
  */
 final readonly class RequestLimitingExecutor implements ExecutorInterface
 {
     public function __construct(
         private ExecutorInterface $inner,
         private int $maxMutationFields,
+        private int $maxQueryFields,
         private int $maxPageItems
     ) {
     }
@@ -46,7 +47,8 @@ final readonly class RequestLimitingExecutor implements ExecutorInterface
             $fieldResolver,
             [
                 ...($validationRules ?? DocumentValidator::allRules()),
-                new MutationFieldLimitRule($this->maxMutationFields),
+                new OperationFieldLimitRule('mutation', 'mutations', $this->maxMutationFields),
+                new OperationFieldLimitRule('query', 'queries', $this->maxQueryFields),
                 new PaginationLastLimitRule($this->maxPageItems, $variableValues ?? []),
             ]
         );

@@ -12,6 +12,7 @@ use App\Core\Customer\Domain\Repository\StatusRepositoryInterface;
 use App\Core\Customer\Domain\Repository\TypeRepositoryInterface;
 use App\Shared\Application\Validator\Guard\PatchPayloadGuard;
 use App\Shared\Infrastructure\Factory\UlidFactory;
+use App\Tests\Support\TestTenant;
 
 final class CustomerApiValidationTest extends BaseApiCase
 {
@@ -340,7 +341,8 @@ final class CustomerApiValidationTest extends BaseApiCase
             $type,
             $status,
             true,
-            $ulidFactory->create($customerId)
+            $ulidFactory->create($customerId),
+            (new TestTenant())->id()
         );
         $customerRepository->save($customer);
 

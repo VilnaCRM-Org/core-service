@@ -12,12 +12,14 @@ use App\Core\Customer\Application\DTO\StatusPatch;
 use App\Core\Customer\Application\Resolver\CustomerStatusResolver;
 use App\Core\Customer\Domain\Entity\CustomerStatus;
 use App\Core\Customer\Domain\Exception\CustomerStatusNotFoundException;
+use App\Core\Customer\Domain\Repository\StatusRepositoryInterface;
 use App\Tests\Unit\UnitTestCase;
 use PHPUnit\Framework\MockObject\MockObject;
 
 final class CustomerStatusResolverTest extends UnitTestCase
 {
     private IriConverterInterface|MockObject $iriConverter;
+    private StatusRepositoryInterface|MockObject $repository;
     private CustomerStatusResolver $resolver;
 
     protected function setUp(): void
@@ -25,24 +27,50 @@ final class CustomerStatusResolverTest extends UnitTestCase
         parent::setUp();
 
         $this->iriConverter = $this->createMock(IriConverterInterface::class);
-        $this->resolver = new CustomerStatusResolver($this->iriConverter);
+        $this->repository = $this->createMock(StatusRepositoryInterface::class);
+        $this->resolver = new CustomerStatusResolver(
+            $this->iriConverter,
+            $this->repository
+        );
     }
 
-    public function testResolveReturnsPreviousDataFromContext(): void
+    public function testResolveReloadsTheManagedEntityOfPreviousData(): void
     {
         $dto = new StatusPatch($this->faker->word(), null);
         $operation = $this->createMock(Operation::class);
-        $customerStatus = $this->createMock(CustomerStatus::class);
+        $ulid = (string) $this->faker->ulid();
+        $previous = $this->createMock(CustomerStatus::class);
+        $previous->method('getUlid')->willReturn($ulid);
+        $managed = $this->createMock(CustomerStatus::class);
 
         $this->iriConverter->expects($this->never())->method('getResourceFromIri');
+        $this->repository->expects($this->once())
+            ->method('find')
+            ->with($ulid)
+            ->willReturn($managed);
 
         $result = $this->resolver->resolve(
             $dto,
-            ['previous_data' => $customerStatus],
+            ['previous_data' => $previous],
             $operation
         );
 
-        $this->assertSame($customerStatus, $result);
+        $this->assertSame($managed, $result);
+    }
+
+    public function testResolveThrowsWhenPreviousDataWasDeletedMeanwhile(): void
+    {
+        $previous = $this->createMock(CustomerStatus::class);
+        $previous->method('getUlid')->willReturn((string) $this->faker->ulid());
+        $this->repository->method('find')->willReturn(null);
+
+        $this->expectException(CustomerStatusNotFoundException::class);
+
+        $this->resolver->resolve(
+            new StatusPatch($this->faker->word(), null),
+            ['previous_data' => $previous],
+            $this->createMock(Operation::class)
+        );
     }
 
     public function testResolveLoadsEntityFromIri(): void

@@ -51,7 +51,8 @@ if [ -z "$RESULTS_DIR" ]; then
 fi
 
 # The test changes types and statuses too, so it signs in as an administrator.
-export LOAD_TEST_ACCESS_TOKEN=${LOAD_TEST_ACCESS_TOKEN:-$(scripts/dev_token.py)}
+LOAD_TEST_ACCESS_TOKEN="${LOAD_TEST_ACCESS_TOKEN:-$(scripts/dev_token.py)}"
+export LOAD_TEST_ACCESS_TOKEN
 
 K6=(
     docker run

@@ -209,7 +209,7 @@ Skills are automatically discovered and invoked when relevant. You don't need to
 
 ### 8. Database Migrations (`database-migrations/`)
 
-**Purpose**: Create and manage database migrations using Doctrine ODM for MongoDB
+**Purpose**: Create and manage database migrations using Doctrine ORM for PostgreSQL
 
 **When activated**:
 
@@ -221,19 +221,19 @@ Skills are automatically discovered and invoked when relevant. You don't need to
 **What it does**:
 
 - Guides entity creation (Domain layer, XML mapping, API Platform config)
-- Documents MongoDB-specific features (custom types, indexes, embedded docs)
+- Documents PostgreSQL features (custom types, indexes, embeddables) and the shard-ready rules
 - Provides repository implementation patterns
 - Explains migration best practices
 - Covers testing with database
 
-**Key commands**: `make doctrine-migrations-migrate`, `make doctrine-migrations-generate`, `make setup-test-db`
+**Key commands**: `make migrations-migrate`, `make migrations-diff-check`, `make shard-rules`, `make setup-test-db`
 
 **Structure**: Multi-file with supporting guides:
 
 - `entity-creation-guide.md` - Complete entity workflow
 - `entity-modification-guide.md` - Modifying entities safely
 - `repository-patterns.md` - Repository implementation
-- `mongodb-specifics.md` - MongoDB features
+- `postgresql-specifics.md` - PostgreSQL features
 - `reference/troubleshooting.md` - Database issues
 
 ---
@@ -502,13 +502,13 @@ Skills are automatically discovered and invoked when relevant. You don't need to
 - Profiler shows many database queries for single operation
 - Need to detect N+1 query problems
 - Query execution time is high
-- Missing index warnings in MongoDB logs
+- Sequential scans on large tables
 - Performance regression after code changes
 - Planning safe index migrations for production
 
 **What it does**:
 
-- Detects N+1 query patterns using MongoDB profiler
+- Detects N+1 query patterns using the PostgreSQL statement log
 - Analyzes slow queries with EXPLAIN execution plans
 - Identifies missing or inefficient indexes
 - Provides safe online index migration strategies
@@ -520,7 +520,7 @@ Skills are automatically discovered and invoked when relevant. You don't need to
 - N+1 query detection and fixing
 - EXPLAIN analysis for slow queries
 - Index strategy selection (single field, compound, covered queries)
-- Safe background index builds for production
+- Safe index builds for production (`CREATE INDEX CONCURRENTLY`)
 - Performance threshold enforcement (<100ms reads, <500ms writes)
 - Integration with load-testing for regression prevention
 
@@ -529,7 +529,7 @@ Skills are automatically discovered and invoked when relevant. You don't need to
 - `SKILL.md` (Core workflow and performance checklist)
 - `examples/n-plus-one-detection.md` (N+1 detection and fixing example)
 - `examples/slow-query-analysis.md` (EXPLAIN analysis walkthrough)
-- `reference/mongodb-profiler-guide.md` (Profiler setup and usage)
+- `reference/postgresql-profiling-guide.md` (Statement log and `pg_stat_statements`)
 - `reference/index-strategies.md` (When to use which index type)
 - `reference/performance-thresholds.md` (Acceptable performance limits)
 

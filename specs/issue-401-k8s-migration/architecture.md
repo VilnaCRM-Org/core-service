@@ -1,7 +1,8 @@
 # Architecture: core-service on the Kubernetes-Native Platform
 
 Date: 2026-12-06; amended 2026-12-07 for the parity re-check (CD test gate, operability, owner decisions C1 to C4 and OQ-3, parity decisions P-D1 to P-D10 of the org plan);
-amended 2026-12-12 for the hosting decision of the org plan v1.3 (strategy section 10.6 and sections 3.2 to 3.9).
+amended 2026-12-12 for the hosting decision of the org plan v1.3 (strategy section 10.6 and sections 3.2 to 3.9);
+amended 2026-12-23 with what E32 and E34 shipped (section 3, CS-1, CS-6, CS-7).
 Inputs: `research.md`, `prd.md`, and the org ADRs ADR-2, ADR-4, ADR-7, ADR-9, ADR-10, ADR-14, ADR-17, ADR-18, ADR-23, ADR-24 in `specs/issue-307-k8s-native-platform/architecture.md` (VilnaCRM-Org/bootstrap-infrastructure#311).
 
 ## 1. Current State (legacy, before the migration)
@@ -154,6 +155,7 @@ CREATE INDEX idx_customers_type        ON customers (tenant_id, type_id,     id)
 - Foreign keys from a distributed table to a reference table are allowed by Citus. No foreign key from a reference table to a distributed table. No foreign key between tenants.
 - Reference-table deletes are blocked by the foreign key (`ON DELETE RESTRICT`), which closes #334 (dangling references) and is mapped to a 409 problem response.
 - Column names are snake_case; the Domain property names do not change (XML mapping carries the translation).
+- Amendment 2026-12-23, as shipped by #421: `value` of both reference tables has a normal index `(value, id)`, not a unique one, because the API accepts duplicate values today and the contract must not change. The text columns use the "C" collation, which keeps the byte order that clients saw with MongoDB. `customers` has two more indexes, `(status_id)` and `(type_id)`: deleting a reference row checks the customers of all tenants, and the tenant indexes cannot serve that check. `confirmed` is NOT NULL, and the two time columns are `timestamp(3) with time zone`, because the API returns milliseconds.
 - E35 adds `customers.attributes jsonb`, `field_definitions`, `customer_sort_keys` later (section 7).
 
 ### 3.1 Mapping from ODM to ORM
@@ -205,6 +207,7 @@ deploy/
 ```
 
 - `values.yaml` keys: image (digest from `release.yaml`), `env` (non-secret), `secrets` (names only; values are SealedSecrets `core-db` with the `core` login URL through the Pooler, `core-db-migrate` with the same login against the CNPG `-rw` service for the PreSync Job, `app-secret`, `kafka-scram`, `valkey-acl`, `verify-principal` in test only, `smoke-principal` in prod once OQ-8 is answered), `rollout.strategy` (`blueGreen` with `activeService: <api Service>`, `previewService`, `previewMetadata`, `previewReplicaCount: 1` and `prePromotionAnalysis`, or `canary` with `stableService`, `canaryService`, `canaryMetadata` and `steps`; the `vilna-service` library chart renders `spec.strategy` from this key, the values schema allows only `blueGreen` in `values-test.yaml` and only `canary` in `values-prod.yaml` and requires `activeService` for `blueGreen`, values-test sets `blueGreen` and values-prod sets `canary`), `verify` (with `verify.prod` for the prod smoke Job), `probes`, `tenancy` (`mode` single or multi, `testSignerEnabled`; env `CORE_TENANCY_MODE`, `CORE_TEST_SIGNER_ENABLED`), `alerts`, `labels`, `workers[]`, `migrations.enabled`, `kafka.topics[]`, `probes`, `resources`, `hpa`, `networkPolicy` (default deny; egress for api, workers and CronJobs to the Pooler, Kafka, Valkey, the flag relay and DNS; for the PreSync migration Job to the CNPG `-rw` service only; for the verify and smoke Jobs as in section 6.1).
+- Amendment 2026-12-24: `core-db-migrate` gets a login of its own, which owns the schema. The login of the service may only read and write rows, so a break-in into the service cannot change the schema (`docs/platform.md`, "Data services").
 - `release.yaml` is written only by the org GitHub App; the `service-ci.yml` required workflow and the branch ruleset protect it (strategy 4.3; core-service has no CODEOWNERS file today, so nothing relies on one). Existing `autorelease.yml` and `tempate-sync-pat.yml` interplay is reviewed in S15.6 (template-sync must not overwrite `deploy/`).
 - Test environment deploys `main`; prod deploys `deploy/prod`, promoted only after canary analysis, soak and a green `deploy/verify` in test (ADR-9, CS-13). The publish workflow runs `make ci-release` on the exact commit first (CS-14).
 - Local: `deploy/Tiltfile` fragment builds the image, installs the chart with `values-local.yaml` (one replica, dev secret, `*.localhost`), port-forwards 8080.
@@ -253,6 +256,7 @@ Writes validate `attributes` against a JSON Schema compiled from `field_definiti
 - Status: Proposed (needs OQ-1 answer from api-gateway-service; assumption recorded).
 - Context: no tenant concept exists; the shard-ready rules and the single filter need one from the first migration.
 - Decision: `TenantContext` (Application port) returns a ULID. `RequestTenantContext` is selected only when `CORE_TENANCY_MODE=multi` (chart value `tenancy.mode`), otherwise the default tenant applies. A test-only signer key for the TEST verify Jobs (`verify-principal`) is accepted only when `CORE_TEST_SIGNER_ENABLED=true` (chart value `tenancy.testSignerEnabled`, enabled in the TEST values); the prod values schema rejects `testSignerEnabled: true` and rejects `mode: multi` while `verify.prod` has no principal (OQ-8). Production implementation reads the identity context forwarded by the gateway after authentication (header or claim name fixed by the gateway contract, trusted only from the gateway through NetworkPolicy and a signature; the client address is the `X-Forwarded-For` value that the gateway writes, and `TRUSTED_PROXIES` is the pod CIDR, section 2.3). Until that contract exists the implementation returns `CORE_DEFAULT_TENANT_ID` from configuration (single-tenant mode). The filter, keys and Citus guard behave identically in both modes.
+- Amendment 2026-12-23, as shipped by #427: the port is `TenantIdResolverInterface` (this document calls it `TenantContext`). `ConfiguredTenantIdResolver` returns the default tenant in `single` mode and nothing in `multi` mode, and `ScopedTenantIdResolver` returns the tenant of the current message. Still open until the gateway contract exists: the trusted request source (`RequestTenantContext`) and `CORE_TEST_SIGNER_ENABLED`. Until then `multi` mode answers every business request with 401. Later stories add an implementation of the shipped port, not a second one.
 - Consequences: no schema change when real tenants arrive; a request without tenant context in multi-tenant mode is rejected with 401 before the repository is reached.
 - Rejected: deriving tenant from a request body field (client-controlled); adding `tenant_id` later (violates rule 1 and costs 1 to 2 months at the Citus step).
 
@@ -286,12 +290,14 @@ Writes validate `attributes` against a JSON Schema compiled from `field_definiti
 - Status: Accepted (OQ-3 decided 2026-12-06, option A, confirmed by the product owner).
 - Context: today `UlidFilterProcessor` ignores a malformed ULID or an unknown operator and the request succeeds with an unfiltered result, which silently returns the wrong page. The org acceptance criteria require a 400 problem response.
 - Decision: S21.4 proves the 400 on the slice branch and updates the contract snapshots and the changelog there, as the org story requires. Pin today's behaviour in S32.1 as a characterization test marked `@group behaviour-delta`, change it in S32.3 with a Behat scenario that expects 400 `application/problem+json`, document the change in `docs/api-endpoints.md` and `CHANGELOG.md`, and regenerate the OpenAPI snapshot (the filter description gains a 400 response).
+- Amendment 2026-12-23: a number is malformed too. API Platform used to write numbers (for example `ulid[lt]=-29`) into the page links of an empty collection, and its `next` link led back to the first page. `EmptyPageLinkNormalizer` now keeps the cursor of the request in these links, so a client can follow every link that the API returns. The operators stay `lt` and `gt`, so neither page includes the item of the cursor.
 - Rejected: keeping silent ignore (data-correctness hazard once clients paginate through large tenants).
 
 ### CS-7 Cache semantics survive the ORM move unchanged
 
 - Status: Accepted.
 - Decision: keys, tags, TTLs, SWR and refresh policy classes (`CustomerCachePolicyCollection`, `CustomerCacheTagResolver`, `CacheKeyBuilder`) do not change; only the change-set source changes (CS listener port). Tags and keys gain no tenant segment in single-tenant mode; the tenant segment is added in S34.2 behind `TenantContext` so a multi-tenant deployment never shares cache entries.
+- Amendment 2026-12-23: with `CORE_TENANCY_MODE=multi` the keys hold the tenant, but the tags stay global, except the email tag, whose hash depends on the tenant. A key decides what a tenant can read, so isolation does not depend on tags. A global tag can only invalidate too much: a change of one tenant also drops the collection entries of the others. Scope the tags when a multi-tenant deployment shows a low hit ratio.
 - Consequence: a one-time cache flush at cut-over is acceptable (Valkey starts empty by plan).
 
 ### CS-8 Idempotency store

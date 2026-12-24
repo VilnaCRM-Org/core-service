@@ -110,7 +110,7 @@ In general, we use **PSR-12**. Check the specific repository's documentation.
 
 ### State Management
 
-- Currently, we are using **MongoDB** for document-based storage.
+- Currently, we are using **PostgreSQL** through Doctrine ORM.
 
 ### Security & Performance
 

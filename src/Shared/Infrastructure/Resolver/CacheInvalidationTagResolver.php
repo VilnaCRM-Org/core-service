@@ -7,12 +7,12 @@ namespace App\Shared\Infrastructure\Resolver;
 use App\Shared\Application\Command\CacheInvalidationCommand;
 use App\Shared\Application\DTO\CacheChangeSet;
 use App\Shared\Application\Factory\CacheInvalidationCommandFactory;
-use App\Shared\Application\Resolver\DocumentCacheInvalidationResolverInterface;
+use App\Shared\Application\Resolver\EntityCacheInvalidationResolverInterface;
 
 final readonly class CacheInvalidationTagResolver
 {
     /**
-     * @param iterable<DocumentCacheInvalidationResolverInterface> $resolvers
+     * @param iterable<EntityCacheInvalidationResolverInterface> $resolvers
      */
     public function __construct(
         private iterable $resolvers,
@@ -20,22 +20,22 @@ final readonly class CacheInvalidationTagResolver
     ) {
     }
 
-    public function resolveForDocumentChange(
-        object $document,
+    public function resolveForEntityChange(
+        object $entity,
         string $operation,
         CacheChangeSet $changeSet
     ): ?CacheInvalidationCommand {
         foreach ($this->resolvers as $resolver) {
-            if (! $resolver->supports($document, $operation)) {
+            if (! $resolver->supports($entity, $operation)) {
                 continue;
             }
 
             return $this->commandFactory->create(
-                $resolver->context($document, $operation),
-                'odm_change_set',
+                $resolver->context($entity, $operation),
+                'orm_change_set',
                 $operation,
-                $resolver->resolveTags($document, $operation, $changeSet),
-                $resolver->resolveRefreshCommands($document, $operation, $changeSet)
+                $resolver->resolveTags($entity, $operation, $changeSet),
+                $resolver->resolveRefreshCommands($entity, $operation, $changeSet)
             );
         }
 

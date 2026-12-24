@@ -34,9 +34,10 @@ def ensure_key(directory):
     """
     private = directory / "private.pem"
     if not private.exists():
+        pem = openssl("genrsa", "2048")
         directory.mkdir(parents=True, exist_ok=True)
         with os.fdopen(os.open(private, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as file:
-            file.write(openssl("genrsa", "2048"))
+            file.write(pem)
     keyset, environment = directory / "keyset.json", directory / "keyset.env"
     if not (keyset.exists() and environment.exists()):
         modulus = openssl("rsa", "-in", str(private), "-noout", "-modulus").decode().strip().split("=")[1]

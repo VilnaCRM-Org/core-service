@@ -36,13 +36,17 @@ final class PaginationLastLimitRule extends ValidationRule
      */
     public function getVisitor(QueryValidationContext $context): array
     {
+        $defaults = $this->defaults($context);
+
         return [
-            NodeKind::ARGUMENT => function (ArgumentNode $argument) use ($context): void {
+            NodeKind::ARGUMENT => function (
+                ArgumentNode $argument
+            ) use ($context, $defaults): void {
                 if ($argument->name->value !== 'last') {
                     return;
                 }
 
-                if ($this->requested($argument, $context) > $this->maxItems) {
+                if ($this->requested($argument, $defaults) > $this->maxItems) {
                     $context->reportError(new Error(sprintf(
                         'The argument "last" can be at most %d.',
                         $this->maxItems
@@ -52,12 +56,15 @@ final class PaginationLastLimitRule extends ValidationRule
         ];
     }
 
-    private function requested(ArgumentNode $argument, QueryValidationContext $context): ?int
+    /**
+     * @param array<string, int> $defaults
+     */
+    private function requested(ArgumentNode $argument, array $defaults): ?int
     {
         $value = $argument->value;
         if ($value instanceof VariableNode) {
             $name = $value->name->value;
-            $requested = $this->variables[$name] ?? $this->defaultOf($name, $context);
+            $requested = $this->variables[$name] ?? $defaults[$name] ?? null;
 
             return $requested === null ? null : (int) $requested;
         }
@@ -65,17 +72,23 @@ final class PaginationLastLimitRule extends ValidationRule
         return $value instanceof IntValueNode ? (int) $value->value : null;
     }
 
-    private function defaultOf(string $name, QueryValidationContext $context): ?int
+    /**
+     * The highest default of each variable, because operations can use the same name.
+     *
+     * @return array<string, int>
+     */
+    private function defaults(QueryValidationContext $context): array
     {
         $defaults = [];
         foreach ($this->variableDefinitions($context) as $variable) {
             $default = $variable->defaultValue;
-            if ($variable->variable->name->value === $name && $default instanceof IntValueNode) {
-                $defaults[] = (int) $default->value;
+            if ($default instanceof IntValueNode) {
+                $name = $variable->variable->name->value;
+                $defaults[$name] = max((int) $default->value, $defaults[$name] ?? PHP_INT_MIN);
             }
         }
 
-        return $defaults === [] ? null : max($defaults);
+        return $defaults;
     }
 
     /**

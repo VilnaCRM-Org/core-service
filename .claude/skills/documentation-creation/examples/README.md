@@ -10,7 +10,7 @@ Complete walkthrough of creating and verifying documentation for `core-service`.
 
 **Highlights**:
 
-- Technology stack analysis (PHP-FPM, Symfony, MongoDB)
+- Technology stack analysis (PHP-FPM, Symfony, PostgreSQL)
 - Bounded context discovery (Shared, Core/Customer, Internal/HealthCheck)
 - Entity identification (Customer, CustomerType, CustomerStatus)
 - Directory structure verification against `src/`

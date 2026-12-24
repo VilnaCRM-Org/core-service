@@ -68,12 +68,11 @@ final class CustomerStatusApiTest extends BaseApiCase
     {
         $this->createCustomerStatus();
         $client = self::createClient();
-        $response = $client->request('GET', '/api/customer_statuses', [
+        $client->request('GET', '/api/customer_statuses', [
             'query' => ['ulid[lt]' => 'IM'],
         ]);
 
-        $this->assertResponseIsSuccessful();
-        $this->assertArrayHasKey('member', $response->toArray());
+        $this->assertResponseStatusCodeSame(400);
     }
 
     public function testGetCustomerStatusesCollectionFilteringByValue(): void

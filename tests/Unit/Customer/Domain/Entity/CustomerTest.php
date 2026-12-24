@@ -10,11 +10,9 @@ use App\Core\Customer\Domain\Entity\CustomerStatus;
 use App\Core\Customer\Domain\Entity\CustomerType;
 use App\Core\Customer\Domain\ValueObject\CustomerUpdate;
 use App\Shared\Infrastructure\Factory\UlidFactory;
-use App\Shared\Infrastructure\Transformer\SymfonyUlidBinaryTransformer;
-use App\Shared\Infrastructure\Transformer\UlidRepresentationTransformer;
 use App\Shared\Infrastructure\Transformer\UlidTransformer;
-use App\Shared\Infrastructure\Transformer\UlidValueTransformer;
 use App\Shared\Infrastructure\Validator\UlidValidator;
+use App\Tests\Support\TestTenant;
 use App\Tests\Unit\UnitTestCase;
 use DateTimeImmutable;
 
@@ -30,12 +28,7 @@ final class CustomerTest extends UnitTestCase
         $ulidFactory = new UlidFactory();
         $this->ulidTransformer = new UlidTransformer(
             $ulidFactory,
-            new UlidValidator(),
-            new UlidValueTransformer(
-                $ulidFactory,
-                new UlidRepresentationTransformer(),
-                new SymfonyUlidBinaryTransformer()
-            )
+            new UlidValidator()
         );
         $ulid = $this->ulidTransformer
             ->transformFromSymfonyUlid($this->faker->ulid());
@@ -51,8 +44,14 @@ final class CustomerTest extends UnitTestCase
             $type,
             $status,
             false,
-            $ulid
+            $ulid,
+            (new TestTenant())->id()
         );
+    }
+
+    public function testBelongsToOneTenant(): void
+    {
+        $this->assertEquals((new TestTenant())->id(), $this->customer->getTenantId());
     }
 
     public function testGetAndSetUlid(): void
@@ -86,7 +85,8 @@ final class CustomerTest extends UnitTestCase
             $type,
             $status,
             false,
-            $ulid
+            $ulid,
+            (new TestTenant())->id()
         );
 
         $this->assertSame('mixed@example.com', $customer->getEmail());
@@ -220,34 +220,40 @@ final class CustomerTest extends UnitTestCase
             $status,
             false,
             $ulid,
+            (new TestTenant())->id(),
             $createdAt
         );
 
         $this->assertEquals($createdAt, $customer->getCreatedAt());
     }
 
-    public function testConstructorWithExplicitUpdatedAt(): void
+    /**
+     * @dataProvider confirmations
+     */
+    public function testNoConfirmationMeansNotConfirmed(?bool $confirmed, bool $expected): void
     {
-        $ulid = $this->ulidTransformer
-            ->transformFromSymfonyUlid($this->faker->ulid());
-        $type = $this->createMock(CustomerType::class);
-        $status = $this->createMock(CustomerStatus::class);
-        $createdAt = new DateTimeImmutable('2023-01-01 12:00:00');
-        $updatedAt = new \DateTime('2023-01-02 12:00:00');
-
         $customer = new Customer(
             $this->faker->name(),
             $this->faker->email(),
             $this->faker->phoneNumber(),
             $this->faker->word(),
-            $type,
-            $status,
-            false,
-            $ulid,
-            $createdAt,
-            $updatedAt
+            $this->createMock(CustomerType::class),
+            $this->createMock(CustomerStatus::class),
+            $confirmed,
+            $this->ulidTransformer->transformFromSymfonyUlid($this->faker->ulid()),
+            (new TestTenant())->id()
         );
 
-        $this->assertEquals($updatedAt, $customer->getUpdatedAt());
+        $this->assertSame($expected, $customer->isConfirmed());
+    }
+
+    /**
+     * @return iterable<string, array{?bool, bool}>
+     */
+    public function confirmations(): iterable
+    {
+        yield 'unknown' => [null, false];
+        yield 'no' => [false, false];
+        yield 'yes' => [true, true];
     }
 }

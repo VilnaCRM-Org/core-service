@@ -168,9 +168,9 @@ final readonly class CreateCustomerHandler implements CommandHandlerInterface
 
 **Contains**:
 
-- **Repository Implementations**: Concrete persistence logic (Doctrine ODM)
+- **Repository Implementations**: Concrete persistence logic (Doctrine ORM on PostgreSQL)
 - **Message Bus Implementations**: Command/Event bus with Symfony Messenger
-- **Doctrine Types**: Custom database types (e.g., `UlidType`, `DomainUuidType`)
+- **Doctrine Types**: Custom database types (e.g., `UlidDbalType`, `TenantIdDbalType`)
 - **External Service Integrations**: APIs, message queues, email services
 - **Event Listeners**: Doctrine lifecycle listeners
 - **Retry Strategies**: For message handling
@@ -185,30 +185,48 @@ final readonly class CreateCustomerHandler implements CommandHandlerInterface
 **Example Repository Implementation**:
 
 ```php
-// src/Customer/Infrastructure/Repository/CustomerRepository.php
+// src/Customer/Infrastructure/Repository/OrmCustomerRepository.php
 namespace App\Customer\Infrastructure\Repository;
 
 use App\Customer\Domain\Entity\Customer;
 use App\Customer\Domain\Repository\CustomerRepositoryInterface;
+use App\Core\Customer\Infrastructure\Repository\BaseRepository;
+use App\Shared\Application\Resolver\TenantIdResolverInterface;
 use App\Shared\Domain\ValueObject\Ulid;
-use Doctrine\ODM\MongoDB\DocumentManager;
+use App\Shared\Infrastructure\Transformer\UlidTransformer;
+use App\Shared\Infrastructure\Validator\UlidValidator;
+use Doctrine\DBAL\Exception\ConstraintViolationException;
+use Doctrine\Persistence\ManagerRegistry;
+use Throwable;
 
-final class CustomerRepository implements CustomerRepositoryInterface
+/** @extends BaseRepository<Customer> */
+final class OrmCustomerRepository extends BaseRepository implements CustomerRepositoryInterface
 {
     public function __construct(
-        private DocumentManager $documentManager
-    ) {}
-
-    public function save(Customer $customer): void
-    {
-        $this->documentManager->persist($customer);
-        $this->documentManager->flush();
-        // Domain events are dispatched via Doctrine listeners after flush
+        ManagerRegistry $registry,
+        UlidValidator $ulidValidator,
+        UlidTransformer $ulidTransformer,
+        private readonly TenantIdResolverInterface $tenantIdResolver
+    ) {
+        parent::__construct($registry, Customer::class, $ulidValidator, $ulidTransformer);
     }
+
+    // BaseRepository gives save() and delete(): persist or remove, then flush
 
     public function findById(Ulid $id): ?Customer
     {
-        return $this->documentManager->find(Customer::class, $id);
+        return $this->find($id);
+    }
+
+    /** @return array<string, object> */
+    protected function identifier(Ulid $ulid): array
+    {
+        return ['tenantId' => $this->tenantIdResolver->resolve(), 'id' => $ulid];
+    }
+
+    protected function constraintException(ConstraintViolationException $exception): Throwable
+    {
+        return $exception;
     }
 }
 ```
@@ -335,57 +353,98 @@ interface ProductRepositoryInterface
 
 1. Create XML mapping file
 2. Map entity fields to database
-3. Map Value Object embeds
-4. Define ID strategy
+3. Map Value Objects with `<embedded>`
+4. Use ULID ids with generator strategy `NONE`, and `tenant_id` in every key
+5. Write the matching migration in `migrations/` and list the table in `tests/Citus/tables.json`
 
 **Example**:
 
 ```xml
 <!-- config/doctrine/Product.orm.xml -->
-<?xml version="1.0" encoding="UTF-8"?>
-<doctrine-mapping xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping">
-    <document name="App\Catalog\Domain\Entity\Product" collection="products">
-        <field name="id" type="ulid" id="true" strategy="NONE"/>
-        <field name="name" type="string"/>
-        <embed-one target-document="App\Catalog\Domain\ValueObject\Money" field="price"/>
-        <field name="createdAt" type="datetime_immutable"/>
-    </document>
+<?xml version="1.0" encoding="UTF-8" ?>
+<doctrine-mapping
+  xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://doctrine-project.org/schemas/orm/doctrine-mapping
+                      https://www.doctrine-project.org/schemas/orm/doctrine-mapping.xsd"
+>
+    <entity name="App\Catalog\Domain\Entity\Product" table="products">
+        <id name="tenantId" type="tenant_id" column="tenant_id">
+            <generator strategy="NONE" />
+        </id>
+        <id name="id" type="ulid" column="id">
+            <generator strategy="NONE" />
+        </id>
+
+        <field name="name" type="string" length="255" />
+        <field name="createdAt" type="datetimetz_immutable" column="created_at" />
+
+        <embedded name="price" class="App\Catalog\Domain\ValueObject\Money" />
+    </entity>
 </doctrine-mapping>
 ```
 
 ### Step 5: Implement Repository (Infrastructure Layer)
 
-**Location**: `src/{Context}/Infrastructure/Repository/{Entity}Repository.php`
+**Location**: `src/{Context}/Infrastructure/Repository/Orm{Entity}Repository.php`
 
 **Tasks**:
 
 1. Implement the repository interface
-2. Inject Doctrine `DocumentManager`
-3. Implement persistence methods
+2. Extend `BaseRepository`: it is a `ServiceEntityRepository` with `find()`, `save()` and `delete()`
+3. Implement `identifier()` and `constraintException()`
 
 **Example**:
 
 ```php
-// src/Catalog/Infrastructure/Repository/ProductRepository.php
+// src/Catalog/Infrastructure/Repository/OrmProductRepository.php
 namespace App\Catalog\Infrastructure\Repository;
 
 use App\Catalog\Domain\Entity\Product;
 use App\Catalog\Domain\Repository\ProductRepositoryInterface;
-use Doctrine\ODM\MongoDB\DocumentManager;
+use App\Catalog\Domain\ValueObject\ProductName;
+use App\Core\Customer\Infrastructure\Repository\BaseRepository;
+use App\Shared\Application\Resolver\TenantIdResolverInterface;
+use App\Shared\Domain\ValueObject\Ulid;
+use App\Shared\Infrastructure\Transformer\UlidTransformer;
+use App\Shared\Infrastructure\Validator\UlidValidator;
+use Doctrine\DBAL\Exception\ConstraintViolationException;
+use Doctrine\Persistence\ManagerRegistry;
+use Throwable;
 
-final class ProductRepository implements ProductRepositoryInterface
+/** @extends BaseRepository<Product> */
+final class OrmProductRepository extends BaseRepository implements ProductRepositoryInterface
 {
-    public function __construct(private DocumentManager $dm) {}
-
-    public function save(Product $product): void
-    {
-        $this->dm->persist($product);
-        $this->dm->flush();
+    public function __construct(
+        ManagerRegistry $registry,
+        UlidValidator $ulidValidator,
+        UlidTransformer $ulidTransformer,
+        private readonly TenantIdResolverInterface $tenantIdResolver
+    ) {
+        parent::__construct($registry, Product::class, $ulidValidator, $ulidTransformer);
     }
+
+    // BaseRepository gives save() and delete(): persist or remove, then flush
 
     public function findById(Ulid $id): ?Product
     {
-        return $this->dm->find(Product::class, $id);
+        return $this->find($id);
+    }
+
+    public function findByName(ProductName $name): ?Product
+    {
+        return $this->findOneByCriteria(['name' => $name->value()]);
+    }
+
+    /** @return array<string, object> */
+    protected function identifier(Ulid $ulid): array
+    {
+        return ['tenantId' => $this->tenantIdResolver->resolve(), 'id' => $ulid];
+    }
+
+    protected function constraintException(ConstraintViolationException $exception): Throwable
+    {
+        return $exception;
     }
 }
 ```
@@ -621,7 +680,7 @@ App\Core\Customer\Application\DTO\CreateCustomerDTO:
 ```
 Domain must not depend on Doctrine
 src/Product/Domain/Entity/Product.php:10
-  uses Doctrine\ODM\MongoDB\Mapping\Annotations as ODM
+  uses Doctrine\ORM\Mapping as ORM
 ```
 
 **Problem Code**:
@@ -629,15 +688,17 @@ src/Product/Domain/Entity/Product.php:10
 ```php
 namespace App\Product\Domain\Entity;
 
-use Doctrine\ODM\MongoDB\Mapping\Annotations as ODM;
+use Doctrine\ORM\Mapping as ORM;
 
-#[ODM\Document(collection: 'products')]
+#[ORM\Entity]
+#[ORM\Table(name: 'products')]
 class Product
 {
-    #[ODM\Id(type: 'ulid', strategy: 'NONE')]
+    #[ORM\Id]
+    #[ORM\Column(type: 'ulid')]
     private Ulid $id;
 
-    #[ODM\Field(type: 'string')]
+    #[ORM\Column(type: 'string')]
     private string $name;
 }
 ```
@@ -650,6 +711,7 @@ namespace App\Product\Domain\Entity;
 
 class Product
 {
+    private TenantId $tenantId;
     private Ulid $id;
     private string $name;
 
@@ -659,11 +721,23 @@ class Product
 
 ```xml
 <!-- config/doctrine/Product.orm.xml -->
-<doctrine-mapping>
-    <document name="App\Product\Domain\Entity\Product" collection="products">
-        <field name="id" type="ulid" id="true" strategy="NONE"/>
-        <field name="name" type="string"/>
-    </document>
+<?xml version="1.0" encoding="UTF-8" ?>
+<doctrine-mapping
+  xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://doctrine-project.org/schemas/orm/doctrine-mapping
+                      https://www.doctrine-project.org/schemas/orm/doctrine-mapping.xsd"
+>
+    <entity name="App\Product\Domain\Entity\Product" table="products">
+        <id name="tenantId" type="tenant_id" column="tenant_id">
+            <generator strategy="NONE" />
+        </id>
+        <id name="id" type="ulid" column="id">
+            <generator strategy="NONE" />
+        </id>
+
+        <field name="name" type="string" length="255" />
+    </entity>
 </doctrine-mapping>
 ```
 
@@ -828,26 +902,34 @@ See [examples/ directory](examples/) for complete, working code examples:
 **Basic Template**:
 
 ```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<doctrine-mapping xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping"
-                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-                  xsi:schemaLocation="http://doctrine-project.org/schemas/orm/doctrine-mapping
-                  https://www.doctrine-project.org/schemas/orm/doctrine-mapping.xsd">
-
-    <document name="App\{Context}\Domain\Entity\{Entity}" collection="{collection_name}">
-        <!-- ID field -->
-        <field name="id" type="ulid" id="true" strategy="NONE"/>
+<?xml version="1.0" encoding="UTF-8" ?>
+<doctrine-mapping
+  xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://doctrine-project.org/schemas/orm/doctrine-mapping
+                      https://www.doctrine-project.org/schemas/orm/doctrine-mapping.xsd"
+>
+    <entity name="App\{Context}\Domain\Entity\{Entity}" table="{table_name}">
+        <!-- Primary key: tenant_id first, then the ULID -->
+        <id name="tenantId" type="tenant_id" column="tenant_id">
+            <generator strategy="NONE" />
+        </id>
+        <id name="id" type="ulid" column="id">
+            <generator strategy="NONE" />
+        </id>
 
         <!-- Simple fields -->
-        <field name="name" type="string"/>
-        <field name="createdAt" type="datetime_immutable"/>
+        <field name="name" type="string" length="255" />
+        <field name="createdAt" type="datetimetz_immutable" column="created_at" />
 
         <!-- Embedded Value Objects -->
-        <embed-one target-document="App\{Context}\Domain\ValueObject\Email" field="email"/>
+        <embedded name="email" class="App\{Context}\Domain\ValueObject\Email" />
 
-        <!-- References -->
-        <reference-one target-document="App\{OtherContext}\Domain\Entity\Other" field="other"/>
-    </document>
+        <!-- Reference to a table without tenant_id -->
+        <many-to-one field="other" target-entity="App\{OtherContext}\Domain\Entity\Other">
+            <join-column name="other_id" referenced-column-name="id" nullable="false" />
+        </many-to-one>
+    </entity>
 </doctrine-mapping>
 ```
 
@@ -855,34 +937,47 @@ See [examples/ directory](examples/) for complete, working code examples:
 
 **Location**: `src/Shared/Infrastructure/DoctrineType/`
 
-**Example: Ulid Type**:
+**Example: Ulid Type** (stores a ULID in a native `uuid` column):
 
 ```php
 namespace App\Shared\Infrastructure\DoctrineType;
 
-use Doctrine\ODM\MongoDB\Types\Type;
-use Symfony\Component\Uid\Ulid;
+use App\Shared\Domain\ValueObject\Ulid;
+use App\Shared\Infrastructure\Factory\UlidTransformerFactory;
+use App\Shared\Infrastructure\Transformer\UlidTransformer;
+use Doctrine\DBAL\Platforms\AbstractPlatform;
+use Doctrine\DBAL\Types\GuidType;
 
-final class UlidType extends Type
+final class UlidDbalType extends GuidType
 {
-    public function convertToPHPValue($value): Ulid
+    public const NAME = 'ulid';
+
+    private ?UlidTransformer $transformer = null;
+
+    public function convertToDatabaseValue(mixed $value, AbstractPlatform $platform): ?string
     {
-        return Ulid::fromString($value);
+        return $this->getTransformer()->toDatabaseValue($value);
     }
 
-    public function convertToDatabaseValue($value): string
+    public function convertToPHPValue(mixed $value, AbstractPlatform $platform): ?Ulid
     {
-        return (string) $value;
+        return $this->getTransformer()->toPhpValue($value);
+    }
+
+    private function getTransformer(): UlidTransformer
+    {
+        return $this->transformer ??= (new UlidTransformerFactory())->create();
     }
 }
 ```
 
-**Register in `config/doctrine.yaml`**:
+**Register in `config/packages/doctrine.yaml`**:
 
 ```yaml
-doctrine_mongodb:
-  types:
-    ulid: App\Shared\Infrastructure\DoctrineType\UlidType
+doctrine:
+  dbal:
+    types:
+      ulid: 'App\Shared\Infrastructure\DoctrineType\UlidDbalType'
 ```
 
 ---
@@ -933,7 +1028,7 @@ App\Shared\Infrastructure\Bus\Event\EventBusFactory:
 1. Domain entity records event: `$this->record($event)`
 2. Event stored in aggregate: `$this->domainEvents[]`
 3. Handler calls repository: `$repository->save($entity)`
-4. Repository persists: `$documentManager->flush()`
+4. Repository persists: `$entityManager->flush()`
 5. Infrastructure listener pulls events: `$entity->pullDomainEvents()`
 6. Events dispatched to subscribers via Symfony Messenger
 

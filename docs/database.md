@@ -1,38 +1,55 @@
 # Database
 
-Core Service persists customer-domain data in MongoDB through Doctrine MongoDB ODM. Mapping files live in `config/doctrine/`, and repository implementations live under the owning bounded context in `src/Core/Customer/Infrastructure/Repository/`.
+Core Service persists customer-domain data in PostgreSQL 19 through Doctrine ORM. Mapping files live in `config/doctrine/`, migrations in `migrations/`, and repository implementations under the owning bounded context in `src/Core/Customer/Infrastructure/Repository/`.
 
-## Document Ownership
+## Table Ownership
 
-| Domain concept  | Mapping file                                 | Owning context  | Purpose                                         |
-| --------------- | -------------------------------------------- | --------------- | ----------------------------------------------- |
-| Customer        | `config/doctrine/Customer.mongodb.xml`       | `Core/Customer` | Main customer aggregate and contact fields      |
-| Customer type   | `config/doctrine/CustomerType.mongodb.xml`   | `Core/Customer` | Classification values referenced by customers   |
-| Customer status | `config/doctrine/CustomerStatus.mongodb.xml` | `Core/Customer` | Lifecycle status values referenced by customers |
+| Domain concept  | Table               | Mapping file                             | Owning context  | Purpose                                         |
+| --------------- | ------------------- | ---------------------------------------- | --------------- | ----------------------------------------------- |
+| Customer        | `customers`         | `config/doctrine/Customer.orm.xml`       | `Core/Customer` | Main customer aggregate and contact fields      |
+| Customer type   | `customer_types`    | `config/doctrine/CustomerType.orm.xml`   | `Core/Customer` | Classification values referenced by customers   |
+| Customer status | `customer_statuses` | `config/doctrine/CustomerStatus.orm.xml` | `Core/Customer` | Lifecycle status values referenced by customers |
 
-The `Shared` and `Internal/HealthCheck` contexts do not own MongoDB collections directly. Shared classes provide cross-cutting abstractions, and health checks verify connectivity.
+`customers` is a tenant table; the other two are reference tables that all tenants share. Every table follows the [shard-ready rules](shard-ready-rules.md).
+
+The `Shared` and `Internal/HealthCheck` contexts own no tables. Shared classes provide cross-cutting abstractions, and the health check sends `SELECT 1`.
 
 ## Schema Source of Truth
 
-Doctrine ODM XML mappings are the source of truth for persisted fields, identifiers, indexes, embedded references, and lifecycle timestamps. Do not duplicate persistence rules in controllers or API Platform resources.
+The migrations create the schema, and the XML mappings describe it for the ORM. `make migrations-diff-check` fails when the two differ. Do not duplicate persistence rules in controllers or API Platform resources.
 
 When changing persistence behavior:
 
 1. Update the mapped domain entity and its XML mapping together.
-2. When API-visible fields change, update validators and serialization metadata.
-3. Adjust OpenAPI/GraphQL expectations to reflect API contract changes.
-4. Revise this document for changes to collections, relations, indexes, or ownership rules.
-5. Add or adjust tests that exercise repository and API behavior.
+2. Add a new migration. Never edit one that has been released.
+3. When API-visible fields change, update validators and serialization metadata.
+4. Adjust OpenAPI/GraphQL expectations to reflect API contract changes.
+5. Revise this document for changes to tables, relations, indexes, or ownership rules.
+6. Add or adjust tests that exercise repository and API behavior.
+
+## Migrations
+
+A migration only adds: the old and the new release run side by side during a rollout. To rename or remove a column, first add the new one, release the code that uses it, and drop the old one in a later release. There are no `down` migrations; a mistake is repaired by a new migration.
+
+On a large table in production, create an index with `CREATE INDEX CONCURRENTLY` in a migration of its own whose `isTransactional()` returns `false`.
+
+Migrations connect to PostgreSQL directly, not through the connection pooler. In the clusters a Job does this before each release ([platform.md](platform.md#database-migrations)).
 
 ## Identifiers
 
-The service uses ULID-based identifiers in the domain model. API resources expose identifiers through API Platform IRIs such as `/api/customers/{id}`.
+The service uses ULID-based identifiers in the domain model. They are stored in native `uuid` columns, which sort in the same order. API resources expose identifiers through API Platform IRIs such as `/api/customers/{ulid}`. The primary key of `customers` is `(tenant_id, id)`, but the tenant never appears in the API.
 
 Keep identifier conversion at the application and infrastructure boundaries. Domain code should depend on typed value objects rather than raw request strings.
 
+## Constraints
+
+- An email is unique per tenant. A duplicate is reported as 422, also when two requests race for it.
+- A type or status that customers still use cannot be deleted. The API answers 409.
+- Text is limited to 255 characters, sorts byte by byte (`COLLATE "C"`), and cannot contain a NUL character, which PostgreSQL does not store. The API answers 422.
+
 ## Indexing
 
-Indexes should be declared in Doctrine ODM mappings when query behavior requires stable performance. Existing query surfaces include customer collection reads, filtering, sorting, and lookup by related customer type or status.
+Declare an index in the mapping and in a migration when a query needs stable performance. An index of a tenant table starts with `tenant_id` and ends with `id`, except the index behind a foreign key to a reference table. `tests/Integration/CustomerLargeCollectionTest.php` checks the plans of the existing filters with `EXPLAIN`. All search filters of customers are exact and use an index. The partial search on the `value` of types and statuses reads the whole table, which is small.
 
 Before adding a new filter or sort option:
 
@@ -40,15 +57,24 @@ Before adding a new filter or sort option:
 - add or reuse an index that supports the expected access pattern
 - add load or API tests if the query is user-facing and performance-sensitive
 
+## Connection Pooling
+
+In production the application connects through PgBouncer in transaction mode. A server connection belongs to a client for one transaction only, so the code must not rely on a session: no `SET`, no session-level advisory locks, no `LISTEN`, no temporary tables and no cursors that outlive a transaction. PgBouncer needs `max_prepared_statements` above 0, because the driver uses prepared statements.
+
+`make integration-tests-pooler` runs the integration tests through PgBouncer and rejects statements that keep session state.
+
 ## Local Schema Commands
 
 For local and test environments, schema setup is wrapped by Make targets:
 
 ```bash
-make setup-test-db
+make start                 # start the stack and apply new migrations
+make setup-test-db         # recreate the schema of the test environment
+make migrations-migrate    # apply new migrations without losing data
+make migrations-diff-check # compare the migrations with the mapping
 ```
 
-The target starts required services, clears the test cache, drops the test schema, and recreates it with tolerance for already-existing collections.
+`make setup-test-db` starts the required services, clears the test cache, drops the schema and runs every migration.
 
 Do not use test schema reset commands against shared or production databases.
 

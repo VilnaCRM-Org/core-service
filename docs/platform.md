@@ -2,21 +2,32 @@
 
 What the k3s platform of `VilnaCRM-Org/bootstrap-infrastructure` accepts, how `deploy/chart/` meets it, and what must exist before the first deploy (epic E15, [issue 401](https://github.com/VilnaCRM-Org/core-service/issues/401)). The comparison is with bootstrap-infrastructure at commit `caf8b9e9f6796e8dcf684f681eb6f73360b67bdc` and the library chart `vilna-service` 0.8.0.
 
-**The chart cannot be deployed yet.** The service still stores its data in MongoDB, and the platform offers PostgreSQL only. The move is epic E32.
+**The chart cannot be deployed yet.** The service stores its data in PostgreSQL 19 now, as the platform wants it, but the [prerequisites](#prerequisites-before-the-first-deploy) below do not exist.
 
 ## Stories of epic E15
 
 | Story                             | State                                                                                                                                                                                                                                                                     |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| S15.1 Security blockers           | List, guard and four of five fixes are done ([security-blockers.md](security-blockers.md)). 343 is open                                                                                                                                                                   |
+| S15.1 Security blockers           | List and guard are done, and all five fixes ([security-blockers.md](security-blockers.md))                                                                                                                                                                                |
 | S15.2 Mercure, plain HTTP, image  | Done                                                                                                                                                                                                                                                                      |
 | S15.3 Kafka, UUID v7, worker      | Only the event ids are UUID v7. The rest is described under [Messages](#messages)                                                                                                                                                                                         |
 | S15.4 Metrics and probes          | Partly. Open: the audit log line (the caller is known now, the line is not written); the ban of all SQS references, because the local queue needs them until Kafka; the metrics of the worker, see [Messages](#messages)                                                  |
 | S15.5 Valkey and flags            | Valkey is done ([advanced-configuration.md](advanced-configuration.md#valkey)). The flag platform is not part of this work                                                                                                                                                |
-| S15.6 Chart, values, Tilt, routes | Done and checked by rendering, not in a cluster. `deploy/Tiltfile` was never run. The migration Job, the worker and the topics follow with E32 and Kafka                                                                                                                  |
-| S15.7 Import of live data         | Not needed: the epic calls it superseded, because no live store exists (decision of the owner, 2026-12-12)                                                                                                                                                                |
-| S15.8 Exposure in steps           | Not started. It needs a deployed service, a closed blocker 343, and the token of a test user                                                                                                                                                                              |
+| S15.6 Chart, values, Tilt, routes | Done and checked by rendering, not in a cluster. `deploy/Tiltfile` was never run. It has the [migration Job](#database-migrations); the worker and the topics follow with Kafka                                                                                           |
+| S15.7 Import of live data         | Not needed: the owner decided on 2026-12-12 that there is no production data and every database starts empty (ADR-47 of bootstrap-infrastructure)                                                                                                                         |
+| S15.8 Exposure in steps           | Not started. It needs a deployed service, closed issues of the blockers, and the token of a test user                                                                                                                                                                     |
 | S15.9 Gate and runbooks           | Gate, alerts and [runbooks](operational.md#runbooks) are done and tested without a cluster. Missing: a dashboard, which the platform cannot load, and `deployed-verify.yml` with the status `deploy/verify` (S37.3), which does not exist in bootstrap-infrastructure yet |
+
+## Stories of epics E32 and E34
+
+| Story                                        | State                                                                                                                                                                                                                                     |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| S32.1 to S32.4 PostgreSQL instead of MongoDB | Done. The `value` of types and statuses is not unique, because the API accepts duplicates today                                                                                                                                           |
+| S32.5, S32.6 Import of live data             | Not needed, see S15.7 and the [decisions of the owner](security-blockers.md#decisions-of-the-owner)                                                                                                                                       |
+| S34.1 Shard-ready rules                      | Done, `make shard-rules`                                                                                                                                                                                                                  |
+| S34.2 Tenant context and filter              | Done with one default tenant. Open: which claim or header names the tenant (OQ-1). Until then `CORE_TENANCY_MODE=multi` answers `401`                                                                                                     |
+| S34.3 Citus guard                            | Done on PostgreSQL 18, because Citus does not support 19 yet                                                                                                                                                                              |
+| S34.4 Scale-out path                         | The [document](performance.md#scale-out-path) is done. Open: task T34.4.2, the trigger metrics as informational alerts. They are metrics of the database cluster, which the platform does not have yet, so nothing could test the queries |
 
 ## What the platform accepts and what the chart does
 
@@ -44,15 +55,15 @@ Nothing of this section exists today.
 | Item            | Value                                                                                                                    |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | Tenant entry    | `platform/tenancy/tenants/core-service.yaml` with `size: small`. `kafka: true` is refused until the Kafka controls exist |
-| Ingress         | From the API gateway to port 8080, nothing else                                                                          |
+| Ingress         | From the API gateway and from pods of the same namespace (the gate Job) to port 8080, nothing else                       |
 | Scrape port     | 9090                                                                                                                     |
 | Egress classes  | `databases` and `valkey`; `kafka` later                                                                                  |
 | Deploy switch   | `deploy.test: true`; the platform refuses it today (TN016)                                                               |
 | Sealed Secrets  | `core-service-test` and `core-service` in `additionalNamespaces` of the add-on, and their Role and RoleBinding           |
 | Offline checker | `SealedSecret` as an admitted kind (`AD005`)                                                                             |
 | Observability   | The namespace in `watch`, `watchNamespaces`, `targets` and `platform/rbac/observability.yaml`, and a receiver for alerts |
-| Releases        | `release-pr.yml`, `promote.yml` and the release baselines know only `website`                                            |
-| Routes          | The gateway must read `deploy/routes/core-service.json`, after blocker 343 is closed                                     |
+| Releases        | `release-pr.yml`, `promote.yml` and the release baselines do not know `core-service`                                     |
+| Routes          | The gateway must read `deploy/routes/core-service.json`, after the issues of the blockers are closed                     |
 
 ### Who may call the service
 
@@ -69,26 +80,41 @@ The gateway and the service both check the access token of user-service ([securi
 
 ### Data services
 
-| Item       | Value                                                                                                                                                                                                              |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| PostgreSQL | A database and login for this service behind the pooler. The URL replaces the value of `DB_URL`, or its key when E32 picks another name (`credentials.keys` in `values.yaml`, `sealedSecret` in both environments) |
-| Valkey     | An add-on that does not exist yet, with an ACL user limited to the keys `cs:*`, reached over TLS in production                                                                                                     |
+| Item       | Value                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PostgreSQL | An empty database on PostgreSQL 19 and two logins. **`core-db-migrate`** owns the schema and connects to the primary; only the migration Job uses it. **`core-service`** may only `SELECT`, `INSERT`, `UPDATE` and `DELETE`, also on tables that a later migration creates (`ALTER DEFAULT PRIVILEGES FOR ROLE "core-db-migrate"`), but it may only read `doctrine_migration_versions`. It connects through the pooler (transaction mode, `max_prepared_statements` above 0) and has a `statement_timeout`, for example 5 s. A break-in into the service can then not change the schema |
+| Valkey     | An add-on that does not exist yet, with an ACL user limited to the keys `cs:*`, reached over TLS in production                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
 ### Credentials
 
-The pod reads three values from the Secret `core-service`: `APP_SECRET`, `DB_URL` and `REDIS_URL`. The owner seals each one for one cluster and one namespace, and puts only the sealed text into `sealedSecret.encryptedData` of `values-test.yaml` or `values-prod.yaml`:
+| Secret            | Keys                                      | Read by           | Place of the sealed text                        |
+| ----------------- | ----------------------------------------- | ----------------- | ----------------------------------------------- |
+| `core-service`    | `APP_SECRET`, `DATABASE_URL`, `REDIS_URL` | The service       | `sealedSecret.encryptedData`, one entry per key |
+| `core-db-migrate` | `DATABASE_URL`                            | The migration Job | `migration.encryptedDatabaseUrl`                |
+
+Both URLs of the database end in `?serverVersion=19&charset=utf8`. The one of the service has the login `core-service` and names the pooler, the one of the migration Job has the login `core-db-migrate` and names the primary (the `-rw` service of CloudNativePG).
+
+The owner seals each value for one cluster, one namespace and one Secret name, and puts only the sealed text into `values-test.yaml` or `values-prod.yaml`. For `core-db-migrate`, change `--name`:
 
 ```bash
 kubeseal --raw --namespace core-service-test --name core-service --from-file=/dev/stdin
 ```
 
-The command reads the value from the standard input, so it is in no file and no shell history. `make chart-readiness CHART_ENV=test` refuses a placeholder. A changed sealed value restarts the pods.
+The command reads the value from the standard input, so it is in no file and no shell history. `make chart-readiness CHART_ENV=test` refuses a placeholder. A changed sealed value of `core-service` restarts the pods.
+
+## Database migrations
+
+The Job `core-service-migrate` runs `doctrine:migrations:migrate` with the new image in each sync, before the Rollout changes. If it fails, the sync stops and the old version keeps serving ([runbook](operational.md#failed-migration)).
+
+- It connects to the primary and not to the pooler, because long statements and `CREATE INDEX CONCURRENTLY` do not work in transaction mode (decision C4). Its URL has a Secret of its own; the chart refuses to share it with the pods of the service.
+- It is a Sync hook in wave -1 and not a PreSync hook, as the epic says. Argo CD creates a `SealedSecret` in the Sync phase, so a PreSync Job of the first deploy would wait for its Secret until it fails. The order that the epic wants is the same.
+- The platform has one egress class for the whole namespace of the databases. It cannot yet let only this Job reach the primary, as the architecture asks.
 
 ## Messages
 
 In the cluster every message is handled inside the request (`sync://`), because the platform has no Kafka yet. This is a real limit: a slow or failed event handler has no retry and no dead-letter queue there. The request itself still succeeds, and the alert `CoreServiceEventFailures` reports the loss.
 
-What S15.3 needs, in this order. The outbox is a table, so it must follow the move to PostgreSQL:
+What S15.3 needs, in this order:
 
 1. **Outbox.** The transaction that saves a customer also saves the event. A relay sends it. Without it, a crash between the two steps loses an event.
 2. **Transport.** `symfony/amazon-sqs-messenger` is replaced by a Kafka transport, with SASL_SSL and the login of the service ([issue 396](https://github.com/VilnaCRM-Org/core-service/issues/396)). The image needs the extension `rdkafka`.
@@ -108,6 +134,7 @@ What S15.3 needs, in this order. The outbox is a table, so it must follow the mo
 
 ## Differences from the texts of the epic
 
+- **Two database logins instead of one.** The plans name one login, `core`, for the service and the migration Job. With `core-service` and `core-db-migrate`, a break-in into the service cannot change the schema.
 - **No blue-green deploy with a verify Job in test.** The platform refuses a Job of the Rollouts controller. Both environments use the canary, and the gate runs after the sync.
 - **The gate uses k6 only.** The Schemathesis image is not admitted. Schemathesis stays in the pull requests.
 - **The gate cannot roll back.** It runs when the new version already serves all requests; a red gate marks the sync as failed. See [the runbook](operational.md#red-gate).
@@ -116,11 +143,10 @@ What S15.3 needs, in this order. The outbox is a table, so it must follow the mo
 
 ## Order of the first deploy
 
-1. Merge the move to PostgreSQL (E32), with an index for the filters of blocker 343 and the migration Job.
-2. Create the tenant, the database and the Valkey user in the test cluster.
-3. Seal the three values for test, add the public key of user-service, and commit both.
-4. Create the environment `publish` with its two secrets, then set `CORE_SERVICE_PUBLISH_ENABLED` to `true`.
-5. Merge to `main`. The release App opens a pull request with the digest; merge it, and Argo CD deploys to test.
-6. Check the gate and the alerts in test.
-7. Close the issues of the blockers, then run `make security-blockers-guard`. It must pass before production gets a route.
-8. Repeat steps 2 and 3 for production, and promote.
+1. Create the tenant, the database and the Valkey user in the test cluster.
+2. Seal the four values for test, add the public key of user-service, and commit both.
+3. Create the environment `publish` with its two secrets, then set `CORE_SERVICE_PUBLISH_ENABLED` to `true`.
+4. Merge to `main`. The release App opens a pull request with the digest; merge it, and Argo CD deploys to test.
+5. Check the migration Job, the gate and the alerts in test.
+6. Close the issues of the blockers, then run `make security-blockers-guard`. It must pass before production gets a route.
+7. Repeat steps 1 and 2 for production, and promote.

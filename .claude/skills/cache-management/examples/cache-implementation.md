@@ -14,7 +14,7 @@ Full working example of production-grade caching using **Decorator Pattern** and
                             ▼
 ┌─────────────────────────────────────────────────────────────┐
 │  CachedCustomerRepository (Decorator)                       │
-│  └─ inner.save(customer)  // delegates to Mongo             │
+│  └─ inner.save(customer)  // delegates to database          │
 │  └─ (NO invalidation here - handled by events!)             │
 └─────────────────────────────────────────────────────────────┘
                             │
@@ -31,7 +31,7 @@ Full working example of production-grade caching using **Decorator Pattern** and
 | ----------------------------------- | ---------------------------------------------------------------------------------------------- |
 | CacheKeyBuilder                     | `src/Shared/Infrastructure/Cache/CacheKeyBuilder.php`                                          |
 | CachedCustomerRepository            | `src/Core/Customer/Infrastructure/Repository/CachedCustomerRepository.php`                     |
-| MongoCustomerRepository             | `src/Core/Customer/Infrastructure/Repository/MongoCustomerRepository.php`                      |
+| OrmCustomerRepository               | `src/Core/Customer/Infrastructure/Repository/OrmCustomerRepository.php`                        |
 | CustomerCreatedCacheInvalidationSub | `src/Core/Customer/Application/EventSubscriber/CustomerCreatedCacheInvalidationSubscriber.php` |
 | CustomerUpdatedCacheInvalidationSub | `src/Core/Customer/Application/EventSubscriber/CustomerUpdatedCacheInvalidationSubscriber.php` |
 | CustomerDeletedCacheInvalidationSub | `src/Core/Customer/Application/EventSubscriber/CustomerDeletedCacheInvalidationSubscriber.php` |
@@ -403,13 +403,13 @@ final readonly class CustomerCreatedCacheInvalidationSubscriber implements Domai
 ```yaml
 services:
   # Base repository - used by API Platform for collections
-  App\Core\Customer\Infrastructure\Repository\MongoCustomerRepository:
+  App\Core\Customer\Infrastructure\Repository\OrmCustomerRepository:
     public: true
 
   # Cached repository - wraps base repository with caching
   App\Core\Customer\Infrastructure\Repository\CachedCustomerRepository:
     arguments:
-      $inner: '@App\Core\Customer\Infrastructure\Repository\MongoCustomerRepository'
+      $inner: '@App\Core\Customer\Infrastructure\Repository\OrmCustomerRepository'
       $cache: '@cache.customer'
 
   # Alias interface to cached repository for dependency injection
@@ -478,7 +478,7 @@ framework:
 
 This complete example demonstrates:
 
-✅ **Decorator pattern** - `CachedCustomerRepository` wraps `MongoCustomerRepository`
+✅ **Decorator pattern** - `CachedCustomerRepository` wraps `OrmCustomerRepository`
 ✅ **Event-driven invalidation** - Subscribers handle invalidation via domain events
 ✅ **Best-effort invalidation** - try/catch prevents cache failures from breaking business operations
 ✅ **CacheKeyBuilder service** - Centralized key generation, no drift

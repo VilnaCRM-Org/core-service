@@ -32,7 +32,7 @@ Release Workflow:
 
 1. **Commit Parsing**: Once the commit is validated and pushed, [CaptainHook](http://captainhook.info/) parses the commit messages according to the conventional commit specification.
 2. **Changelog Generation**: A new changelog entry is generated automatically from the commit messages via [this](https://github.com/VilnaCRM-Org/core-service/actions/workflows/autorelease.yml?query=branch%3Amain) GitHub action.
-3. **Deployment to AWS**: The new version from the main branch is automatically deployed to our AWS services, ensuring that the latest updates are immediately available in our production environment.
+3. **Deployment to Kubernetes**: not active yet. [platform.md](platform.md#order-of-the-first-deploy) names what is missing. After that, a merge to main publishes an image, and a release pull request deploys it.
 4. **Notification**: Notifications can be sent to the team or community about the new release.
 
 ## Best Practices

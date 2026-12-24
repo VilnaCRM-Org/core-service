@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Shared\Infrastructure\Validator;
 
 use App\Shared\Infrastructure\Validator\StrictAccessTokenValidator;
 use App\Tests\Unit\UnitTestCase;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\Security\Core\Exception\AuthenticationException;
 use Symfony\Component\Security\Core\Exception\BadCredentialsException;
 use Symfony\Component\Security\Core\User\InMemoryUser;
@@ -83,6 +84,29 @@ final class StrictAccessTokenValidatorTest extends UnitTestCase
         self::assertSame($expected, $this->refusalOf($this->failingValidator($expected), 'token'));
     }
 
+    public function testARefusalIsLoggedWithItsReason(): void
+    {
+        $error = new TypeError();
+        $malformed = ['reason' => 'Malformed token.', 'cause' => $error];
+        $noRoles = ['reason' => 'The token names no roles.', 'cause' => null];
+
+        $this->refusalOf($this->failingValidator($error, $this->expectLog($malformed)), 'token');
+        $this->refusalOf($this->validator($this->badge(), $this->expectLog($noRoles)), 'token');
+    }
+
+    /**
+     * @param array<string, string|TypeError|null> $context
+     */
+    private function expectLog(array $context): LoggerInterface
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())
+            ->method('warning')
+            ->with('The token was refused', $context);
+
+        return $logger;
+    }
+
     private function refusalOf(
         StrictAccessTokenValidator $validator,
         string $token
@@ -96,20 +120,30 @@ final class StrictAccessTokenValidatorTest extends UnitTestCase
         return null;
     }
 
-    private function validator(UserBadge $badge): StrictAccessTokenValidator
-    {
+    private function validator(
+        UserBadge $badge,
+        ?LoggerInterface $logger = null
+    ): StrictAccessTokenValidator {
         $inner = $this->createMock(AccessTokenHandlerInterface::class);
         $inner->method('getUserBadgeFrom')->willReturn($badge);
 
-        return new StrictAccessTokenValidator($inner);
+        return new StrictAccessTokenValidator(
+            $inner,
+            $logger ?? $this->createMock(LoggerInterface::class)
+        );
     }
 
-    private function failingValidator(Throwable $error): StrictAccessTokenValidator
-    {
+    private function failingValidator(
+        Throwable $error,
+        ?LoggerInterface $logger = null
+    ): StrictAccessTokenValidator {
         $inner = $this->createMock(AccessTokenHandlerInterface::class);
         $inner->method('getUserBadgeFrom')->willThrowException($error);
 
-        return new StrictAccessTokenValidator($inner);
+        return new StrictAccessTokenValidator(
+            $inner,
+            $logger ?? $this->createMock(LoggerInterface::class)
+        );
     }
 
     private function badge(): UserBadge

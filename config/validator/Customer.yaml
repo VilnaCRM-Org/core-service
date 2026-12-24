@@ -4,6 +4,7 @@ App\Core\Customer\Application\DTO\CustomerCreate:
       - NotBlank: { message: 'not.blank' }
       - Length:
           max: 255
+      - App\Shared\Application\Validator\StorableText: ~
       - App\Shared\Application\Validator\Initials: ~
     email:
       - NotBlank: { message: 'not.blank' }
@@ -15,10 +16,12 @@ App\Core\Customer\Application\DTO\CustomerCreate:
       - NotBlank: { message: 'not.blank' }
       - Length:
           max: 255
+      - App\Shared\Application\Validator\StorableText: ~
     leadSource:
       - NotBlank: { message: 'not.blank' }
       - Length:
           max: 255
+      - App\Shared\Application\Validator\StorableText: ~
     type:
       - NotBlank: { message: 'not.blank' }
     status:
@@ -32,6 +35,7 @@ App\Core\Customer\Application\DTO\CustomerPatch:
     initials:
       - Length:
           max: 255
+      - App\Shared\Application\Validator\StorableText: ~
       - App\Shared\Application\Validator\Initials: ~
     email:
       - Email: { message: 'email.invalid' }
@@ -41,9 +45,11 @@ App\Core\Customer\Application\DTO\CustomerPatch:
     phone:
       - Length:
           max: 255
+      - App\Shared\Application\Validator\StorableText: ~
     leadSource:
       - Length:
           max: 255
+      - App\Shared\Application\Validator\StorableText: ~
     confirmed:
       - Type:
           type: 'bool'
@@ -55,6 +61,7 @@ App\Core\Customer\Application\DTO\CustomerPut:
       - NotBlank: { message: 'not.blank' }
       - Length:
           max: 255
+      - App\Shared\Application\Validator\StorableText: ~
       - App\Shared\Application\Validator\Initials: ~
     email:
       - NotBlank: { message: 'not.blank' }
@@ -66,10 +73,12 @@ App\Core\Customer\Application\DTO\CustomerPut:
       - NotBlank: { message: 'not.blank' }
       - Length:
           max: 255
+      - App\Shared\Application\Validator\StorableText: ~
     leadSource:
       - NotBlank: { message: 'not.blank' }
       - Length:
           max: 255
+      - App\Shared\Application\Validator\StorableText: ~
     type:
       - NotBlank: { message: 'not.blank' }
     status:

@@ -10,7 +10,7 @@ description: Implement production-grade caching with cache keys/TTLs/consistency
 Use this skill when:
 
 - Adding caching to repositories or expensive queries
-- Implementing cache invalidation via domain events, Doctrine ODM lifecycle events, or repository fallback hooks
+- Implementing cache invalidation via domain events, Doctrine ORM lifecycle events, or repository fallback hooks
 - Defining cache keys, TTLs, and consistency requirements
 - Implementing stale-while-revalidate (SWR) pattern
 - Testing cache behavior (stale reads, cold start, invalidation)
@@ -23,8 +23,8 @@ Implement production-ready caching with proper key design, TTL management, layer
 **Success Criteria**:
 
 - Cache policy declared for each query (key, TTL, consistency class)
-- Decorator pattern with `CachedXxxRepository` wrapping `MongoXxxRepository`
-- Layered invalidation via domain event subscribers, ODM lifecycle listeners, and repository fallback hooks for custom writes that bypass ODM observation
+- Decorator pattern with `CachedXxxRepository` wrapping `OrmXxxRepository`
+- Layered invalidation via domain event subscribers, ORM lifecycle listeners, and repository fallback hooks for custom writes that bypass ORM observation
 - Best-effort invalidation (try/catch, never fail business operations)
 - Comprehensive unit tests for all cache paths
 - Cache observability (hit/miss/error logging)
@@ -49,12 +49,12 @@ Implement production-ready caching with proper key design, TTL management, layer
 
 **Non-negotiable requirements**:
 
-- Use Decorator Pattern: `CachedXxxRepository` wraps `MongoXxxRepository`
+- Use Decorator Pattern: `CachedXxxRepository` wraps `OrmXxxRepository`
 - Use centralized `CacheKeyBuilder` service (in `Shared/Infrastructure/Cache`)
 - Invalidate through every reliable write signal:
   - Domain event subscribers when events are exposed
-  - Doctrine ODM lifecycle listeners for managed document changes
-  - Repository fallback hooks for custom bulk/direct writes that bypass ODM change sets
+  - Doctrine ORM lifecycle listeners for managed entity changes
+  - Repository fallback hooks for custom bulk/direct writes that bypass ORM change sets
 - Wrap ALL cache operations in try/catch (never fail business operations)
 - Use `TagAwareCacheInterface` (not `CacheInterface`) for tag support
 - Configure test cache pools with `tags: true` in `config/packages/test/cache.yaml`
@@ -84,15 +84,15 @@ Implement production-ready caching with proper key design, TTL management, layer
 - [ ] Identified slow query worth caching (use query-performance-analysis)
 - [ ] Cache policy declared (key pattern, TTL, consistency class)
 - [ ] Cache tags defined for invalidation strategy
-- [ ] Reliable invalidation triggers defined: domain events, ODM change sets, and repository fallback hooks where needed
+- [ ] Reliable invalidation triggers defined: domain events, ORM change sets, and repository fallback hooks where needed
 
 **Architecture Setup:**
 
 - [ ] Created `CachedXxxRepository` decorator class
 - [ ] Created `CacheKeyBuilder` service (or extended existing one)
 - [ ] Created cache invalidation event subscribers for exposed domain events
-- [ ] Created ODM invalidation listener/rules for managed document create/update/delete
-- [ ] Classified custom repository writes as ODM-observed or repository-fallback required
+- [ ] Created ORM invalidation listener/rules for managed entity create/update/delete
+- [ ] Classified custom repository writes as ORM-observed or repository-fallback required
 - [ ] Configured services.yaml with explicit cache pool injection
 
 **During Implementation:**
@@ -100,7 +100,7 @@ Implement production-ready caching with proper key design, TTL management, layer
 - [ ] Decorator wraps inner repository (not extends)
 - [ ] CacheKeyBuilder used for all cache keys (prevents drift)
 - [ ] Cache operations wrapped in try/catch (best-effort)
-- [ ] Event subscribers, ODM listeners, and repository fallbacks use the same tag/rule resolvers
+- [ ] Event subscribers, ORM listeners, and repository fallbacks use the same tag/rule resolvers
 - [ ] Logging added for cache hits/misses/errors
 - [ ] Repository uses `TagAwareCacheInterface` (required for tags)
 
@@ -108,8 +108,8 @@ Implement production-ready caching with proper key design, TTL management, layer
 
 - [ ] Test cache pool configured with `tags: true`
 - [ ] Unit tests for cache invalidation subscribers
-- [ ] Unit tests for ODM listener invalidation
-- [ ] Unit tests for repository fallback invalidation where custom writes bypass ODM observation
+- [ ] Unit tests for ORM listener invalidation
+- [ ] Unit tests for repository fallback invalidation where custom writes bypass ORM observation
 - [ ] Integration tests for stale reads after writes
 - [ ] Test: Cache error fallback to database works
 
@@ -205,13 +205,13 @@ final readonly class CacheKeyBuilder
  *
  * Cache Invalidation:
  * - Handled by explicit invalidation sources:
- *   domain-event subscribers, ODM lifecycle listeners, or repository fallbacks
+ *   domain-event subscribers, ORM lifecycle listeners, or repository fallbacks
  * - This class only reads from cache and delegates writes
  */
 final class CachedCustomerRepository implements CustomerRepositoryInterface
 {
     public function __construct(
-        private CustomerRepositoryInterface $inner,  // Wraps MongoCustomerRepository
+        private CustomerRepositoryInterface $inner,  // Wraps OrmCustomerRepository
         private TagAwareCacheInterface $cache,
         private CacheKeyBuilder $cacheKeyBuilder,
         private LoggerInterface $logger
@@ -455,13 +455,13 @@ final readonly class CustomerCreatedCacheInvalidationSubscriber implements Domai
 ```yaml
 services:
   # Base repository - used by API Platform for collections
-  App\Core\Customer\Infrastructure\Repository\MongoCustomerRepository:
+  App\Core\Customer\Infrastructure\Repository\OrmCustomerRepository:
     public: true
 
   # Cached repository - wraps base repository with caching
   App\Core\Customer\Infrastructure\Repository\CachedCustomerRepository:
     arguments:
-      $inner: '@App\Core\Customer\Infrastructure\Repository\MongoCustomerRepository'
+      $inner: '@App\Core\Customer\Infrastructure\Repository\OrmCustomerRepository'
       $cache: '@cache.customer'
 
   # Alias interface to cached repository for dependency injection
@@ -569,8 +569,8 @@ make ci
 - **Write-through**: Invalidate immediately after writes
 - **Tag-based**: Batch invalidation using cache tags
 - **Event-driven**: Invalidate via domain events
-- **ODM lifecycle**: Invalidate when managed documents change
-- **Repository fallback**: Invalidate after custom bulk/direct writes that bypass ODM change sets
+- **ORM lifecycle**: Invalidate when managed entities change
+- **Repository fallback**: Invalidate after custom bulk/direct writes that bypass ORM change sets
 - **Time-based**: TTL-only (for static data)
 
 **Critical Rule**: ALWAYS invalidate explicitly on create/update/delete through every reliable write signal.
@@ -645,10 +645,10 @@ public function findById(string $id): ?Customer
 
 ### Infrastructure Layer
 
-- **CachedXxxRepository** decorates MongoXxxRepository (read-through caching)
-- **MongoXxxRepository** handles persistence only
-- **Doctrine ODM listeners** handle managed document create/update/delete invalidation
-- **Repository fallback hooks** handle custom writes that bypass ODM change sets
+- **CachedXxxRepository** decorates OrmXxxRepository (read-through caching)
+- **OrmXxxRepository** handles persistence only
+- **Doctrine ORM listeners** handle managed entity create/update/delete invalidation
+- **Repository fallback hooks** handle custom writes that bypass ORM change sets
 - Domain repository interfaces stay cache-free
 
 **Architecture Flow**:
@@ -663,7 +663,7 @@ public function findById(string $id): ?Customer
                             ▼
 ┌─────────────────────────────────────────────────────────────┐
 │  CachedCustomerRepository (Decorator)                       │
-│  └─ inner.save(customer)  // delegates to Mongo             │
+│  └─ inner.save(customer)  // delegates to database          │
 │  └─ no read-through cache mutation in write path            │
 └─────────────────────────────────────────────────────────────┘
                             │
@@ -671,14 +671,14 @@ public function findById(string $id): ?Customer
 ┌─────────────────────────────────────────────────────────────┐
 │  Layered invalidation                                      │
 │  ├─ Domain event subscriber when event is exposed           │
-│  ├─ ODM listener when managed document changes              │
+│  ├─ ORM listener when managed entity changes                │
 │  └─ Repository fallback for unobservable custom writes      │
 └─────────────────────────────────────────────────────────────┘
 ```
 
 **Why Layered Explicit Invalidation?**
 
-1. **Coverage**: Domain events cover business signals, ODM covers entity changes, and repository fallbacks cover custom write paths.
+1. **Coverage**: Domain events cover business signals, ORM covers entity changes, and repository fallbacks cover custom write paths.
 2. **Decoupling**: Domain repository interfaces stay cache-free.
 3. **Testability**: Invalidation rules and resolvers are tested separately.
 4. **Consistency**: All sources use the same cache tags and idempotent invalidation command.
@@ -721,7 +721,7 @@ $this->logger->info('Cache miss - loading from database', [
 - Don't cache without testing all paths
 - Don't forget to log cache operations
 - Don't put cache invalidation in Domain repository interfaces
-- Don't add repository fallback hooks unless the write bypasses ODM change-set observation
+- Don't add repository fallback hooks unless the write bypasses ORM change-set observation
 - Don't forget to handle email changes (invalidate both old and new email caches)
 
 ### ✅ DO

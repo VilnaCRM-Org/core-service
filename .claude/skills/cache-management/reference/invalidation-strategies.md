@@ -1,6 +1,6 @@
 # Cache Invalidation Strategies
 
-Complete guide for implementing explicit cache invalidation: write-through, event-driven, ODM lifecycle, repository fallback, tag-based, and time-based strategies.
+Complete guide for implementing explicit cache invalidation: write-through, event-driven, ORM lifecycle, repository fallback, tag-based, and time-based strategies.
 
 ## Core Principle: Explicit Over Implicit
 
@@ -10,8 +10,8 @@ Complete guide for implementing explicit cache invalidation: write-through, even
 // ✅ CORRECT: Explicit invalidation
 public function save(Customer $customer): void
 {
-    $this->dm->persist($customer);
-    $this->dm->flush();
+    $this->entityManager->persist($customer);
+    $this->entityManager->flush();
 
     // Explicit invalidation after write
     $this->invalidateCustomerCache($customer->id());
@@ -20,8 +20,8 @@ public function save(Customer $customer): void
 // ❌ WRONG: Relying only on TTL
 public function save(Customer $customer): void
 {
-    $this->dm->persist($customer);
-    $this->dm->flush();
+    $this->entityManager->persist($customer);
+    $this->entityManager->flush();
     // Missing invalidation - stale data until TTL expires!
 }
 ```
@@ -30,22 +30,22 @@ public function save(Customer $customer): void
 
 ## Invalidation Strategy Matrix
 
-| Strategy                | When to Use                                      | Complexity | Consistency    |
-| ----------------------- | ------------------------------------------------ | ---------- | -------------- |
-| **ODM lifecycle**       | Managed document create/update/delete operations | Medium     | Strong         |
-| **Event-driven**        | Exposed domain events and cross-context effects  | Medium     | Strong         |
-| **Repository fallback** | Custom bulk/direct writes that bypass ODM        | Medium     | Strong         |
-| **Write-through**       | Small isolated operations                        | Low        | Strong         |
-| **Tag-based**           | Batch invalidation, related data                 | Low        | Strong         |
-| **Time-based**          | Static data, aggregations                        | Low        | Eventual       |
-| **Manual**              | One-off operations, bulk imports                 | Low        | User-triggered |
-| **Lazy (TTL)**          | Acceptable staleness, low churn                  | Very Low   | Eventual       |
+| Strategy                | When to Use                                     | Complexity | Consistency    |
+| ----------------------- | ----------------------------------------------- | ---------- | -------------- |
+| **ORM lifecycle**       | Managed entity create/update/delete operations  | Medium     | Strong         |
+| **Event-driven**        | Exposed domain events and cross-context effects | Medium     | Strong         |
+| **Repository fallback** | Custom bulk/direct writes that bypass ORM       | Medium     | Strong         |
+| **Write-through**       | Small isolated operations                       | Low        | Strong         |
+| **Tag-based**           | Batch invalidation, related data                | Low        | Strong         |
+| **Time-based**          | Static data, aggregations                       | Low        | Eventual       |
+| **Manual**              | One-off operations, bulk imports                | Low        | User-triggered |
+| **Lazy (TTL)**          | Acceptable staleness, low churn                 | Very Low   | Eventual       |
 
 For this repository, prefer a layered model:
 
 1. Domain event subscribers invalidate when domain events are exposed.
-2. Doctrine ODM listeners invalidate when managed documents change.
-3. Repository fallback hooks invalidate after custom writes that bypass ODM change-set observation.
+2. Doctrine ORM listeners invalidate when managed entities change.
+3. Repository fallback hooks invalidate after custom writes that bypass ORM change-set observation.
 
 All three sources should use the same tag/rule resolver surface and idempotent invalidation command.
 
@@ -67,7 +67,7 @@ All three sources should use the same tag/rule resolver surface and idempotent i
 final class CustomerRepository
 {
     public function __construct(
-        private DocumentManager $dm,
+        private EntityManagerInterface $entityManager,
         private TagAwareCacheInterface $cache,
         private LoggerInterface $logger
     ) {}
@@ -77,8 +77,8 @@ final class CustomerRepository
         $customerId = $customer->id();
 
         // Write to database
-        $this->dm->persist($customer);
-        $this->dm->flush();
+        $this->entityManager->persist($customer);
+        $this->entityManager->flush();
 
         // Invalidate cache immediately
         $this->invalidateCustomerCache($customerId);
@@ -93,8 +93,8 @@ final class CustomerRepository
         $customerId = $customer->id();
 
         // Remove from database
-        $this->dm->remove($customer);
-        $this->dm->flush();
+        $this->entityManager->remove($customer);
+        $this->entityManager->flush();
 
         // Invalidate cache
         $this->invalidateCustomerCache($customerId);
@@ -158,7 +158,7 @@ public function findById(string $id): ?Customer
                 "customer.{$id}",     // Specific customer
             ]);
 
-            return $this->dm->find(Customer::class, $id);
+            return $this->inner->find($id);
         }
     );
 }
@@ -554,7 +554,7 @@ final class InvalidateCacheAction
 // Bad: Clearing cache inside business logic without explicit reason
 public function updateCustomer(Customer $customer): void
 {
-    $this->dm->flush();
+    $this->entityManager->flush();
     $this->cache->clear(); // Clears EVERYTHING!
 }
 ```
@@ -565,7 +565,7 @@ public function updateCustomer(Customer $customer): void
 // Good: Explicit invalidation of specific cache entries
 public function updateCustomer(Customer $customer): void
 {
-    $this->dm->flush();
+    $this->entityManager->flush();
     $this->cache->invalidateTags(["customer.{$customer->id()}"]);
 }
 ```
@@ -578,7 +578,7 @@ public function updateCustomer(Customer $customer): void
 // Bad: Invalidating more than necessary
 public function updateCustomerEmail(Customer $customer): void
 {
-    $this->dm->flush();
+    $this->entityManager->flush();
     $this->cache->invalidateTags(['customer']); // Clears ALL customers!
 }
 ```
@@ -589,7 +589,7 @@ public function updateCustomerEmail(Customer $customer): void
 // Good: Invalidate only affected cache
 public function updateCustomerEmail(Customer $customer): void
 {
-    $this->dm->flush();
+    $this->entityManager->flush();
     $this->cache->invalidateTags(["customer.{$customer->id()}"]);
 }
 ```
@@ -602,8 +602,8 @@ public function updateCustomerEmail(Customer $customer): void
 // Bad: Invalidating entity but forgetting related lists
 public function createCustomer(Customer $customer): void
 {
-    $this->dm->persist($customer);
-    $this->dm->flush();
+    $this->entityManager->persist($customer);
+    $this->entityManager->flush();
     $this->cache->invalidateTags(["customer.{$customer->id()}"]);
     // Missing: customer.list invalidation!
 }
@@ -615,8 +615,8 @@ public function createCustomer(Customer $customer): void
 // Good: Invalidate entity AND related lists
 public function createCustomer(Customer $customer): void
 {
-    $this->dm->persist($customer);
-    $this->dm->flush();
+    $this->entityManager->persist($customer);
+    $this->entityManager->flush();
     $this->cache->invalidateTags([
         "customer.{$customer->id()}",
         'customer.list', // Lists need refresh
@@ -668,17 +668,17 @@ public function testRelatedCachesInvalidated(): void
 
 ## Recommended Strategy by Use Case
 
-| Use Case                   | Recommended Strategy         | Rationale                                    |
-| -------------------------- | ---------------------------- | -------------------------------------------- |
-| Single entity CRUD         | ODM lifecycle                | Covers managed document writes automatically |
-| Entity with related data   | Tag-based                    | Invalidate multiple caches                   |
-| Complex domain events      | Event-driven                 | Decouple logic, flexibility                  |
-| Custom bulk/direct writes  | Repository fallback          | Covers writes ODM cannot observe             |
-| External data imports      | Manual + Time-based          | Control when refresh happens                 |
-| Historical/archival data   | Time-based only              | Data never changes                           |
-| High-frequency writes      | SWR (see swr-pattern.md)     | Reduce invalidation overhead                 |
-| Multi-tenant isolation     | Tag-based (with tenant tags) | Isolate cache by tenant                      |
-| Cross-service invalidation | Event-driven (message bus)   | Distributed invalidation                     |
+| Use Case                   | Recommended Strategy         | Rationale                                  |
+| -------------------------- | ---------------------------- | ------------------------------------------ |
+| Single entity CRUD         | ORM lifecycle                | Covers managed entity writes automatically |
+| Entity with related data   | Tag-based                    | Invalidate multiple caches                 |
+| Complex domain events      | Event-driven                 | Decouple logic, flexibility                |
+| Custom bulk/direct writes  | Repository fallback          | Covers writes ORM cannot observe           |
+| External data imports      | Manual + Time-based          | Control when refresh happens               |
+| Historical/archival data   | Time-based only              | Data never changes                         |
+| High-frequency writes      | SWR (see swr-pattern.md)     | Reduce invalidation overhead               |
+| Multi-tenant isolation     | Tag-based (with tenant tags) | Isolate cache by tenant                    |
+| Cross-service invalidation | Event-driven (message bus)   | Distributed invalidation                   |
 
 ---
 
@@ -689,7 +689,7 @@ public function testRelatedCachesInvalidated(): void
 1. **Always invalidate explicitly** on write operations
 2. **Use cache tags** for flexible batch invalidation
 3. **Consider related caches** when invalidating
-4. **Layer invalidation sources**: domain events, ODM lifecycle, and repository fallback where needed
+4. **Layer invalidation sources**: domain events, ORM lifecycle, and repository fallback where needed
 5. **Test invalidation behavior** thoroughly
 6. **Log invalidation events** for debugging
 7. **Document invalidation strategy** in cache policy
@@ -698,8 +698,8 @@ public function testRelatedCachesInvalidated(): void
 
 - ✅ Invalidate on create/update/delete
 - ✅ Invalidate on exposed domain events
-- ✅ Invalidate on managed ODM document changes
-- ✅ Add repository fallback hooks for custom writes that bypass ODM change sets
+- ✅ Invalidate on managed ORM entity changes
+- ✅ Add repository fallback hooks for custom writes that bypass ORM change sets
 - ✅ Use cache tags for batch operations
 - ✅ Invalidate related caches (lists, aggregations)
 - ✅ Log invalidation events

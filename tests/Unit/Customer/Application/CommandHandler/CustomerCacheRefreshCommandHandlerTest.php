@@ -15,6 +15,7 @@ use App\Shared\Application\DTO\CacheRefreshPolicy;
 use App\Shared\Application\Factory\CacheRefreshResultFactory;
 use App\Shared\Domain\ValueObject\Ulid;
 use App\Shared\Infrastructure\Cache\CacheKeyBuilder;
+use App\Tests\Support\TestTenant;
 use App\Tests\Unit\UnitTestCase;
 use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Log\LoggerInterface;
@@ -533,7 +534,8 @@ final class CustomerCacheRefreshCommandHandlerTest extends UnitTestCase
             type: new CustomerType('business', new Ulid((string) $this->faker->ulid())),
             status: new CustomerStatus('active', new Ulid((string) $this->faker->ulid())),
             confirmed: true,
-            ulid: new Ulid((string) $this->faker->ulid())
+            ulid: new Ulid((string) $this->faker->ulid()),
+            tenantId: (new TestTenant())->id()
         );
     }
 }

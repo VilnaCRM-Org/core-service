@@ -7,6 +7,7 @@ namespace App\Core\Customer\Domain\Factory;
 use App\Core\Customer\Domain\Entity\Customer;
 use App\Core\Customer\Domain\Entity\CustomerStatus;
 use App\Core\Customer\Domain\Entity\CustomerType;
+use App\Shared\Domain\ValueObject\TenantId;
 use App\Shared\Domain\ValueObject\UlidInterface;
 
 interface CustomerFactoryInterface
@@ -20,5 +21,6 @@ interface CustomerFactoryInterface
         CustomerStatus $status,
         bool $confirmed,
         UlidInterface $ulid,
+        TenantId $tenantId,
     ): Customer;
 }

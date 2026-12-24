@@ -11,10 +11,10 @@ Practical examples for detecting and fixing query performance issues.
 **Covers**:
 
 - Detecting N+1 patterns in code
-- Using MongoDB profiler to find repeated queries
+- Using the PostgreSQL statement log to find repeated queries
 - Fixing with eager loading
 - Fixing with batch loading
-- Fixing with aggregation
+- Fixing with a projection query
 
 **Scenario**: GET /api/customers returns customers with their types and statuses, causing 201 queries (1 + 100 + 100)
 
@@ -26,13 +26,13 @@ Practical examples for detecting and fixing query performance issues.
 
 **Covers**:
 
-- Using MongoDB explain() command
+- Using `EXPLAIN (ANALYZE, BUFFERS)`
 - Interpreting EXPLAIN results
-- Identifying COLLSCAN vs IXSCAN
-- Understanding executionStats
+- Identifying Seq Scan vs Index Scan
+- Understanding rows, buffers and time
 - Finding inefficient queries
 
-**Scenario**: Search endpoint takes 3 seconds due to collection scan
+**Scenario**: Search endpoint takes 3 seconds due to a sequential scan
 
 ---
 
@@ -63,15 +63,15 @@ Examples use customer/type/status entities - adapt for:
 - Your entity names
 - Your query patterns
 - Your performance thresholds
-- Your collection sizes
+- Your table sizes
 
 ### 4. Validate Performance
 
 After applying a fix:
 
-```javascript
-// Re-run profiler
-db.setProfilingLevel(2, { slowms: 100 });
+```sql
+-- Log all statements again, then restart the php container
+ALTER DATABASE core SET log_min_duration_statement = 0;
 ```
 
 ```bash
@@ -79,17 +79,17 @@ db.setProfilingLevel(2, { slowms: 100 });
 curl -H "Authorization: Bearer $(make --silent dev-token)" http://localhost/api/your-endpoint
 ```
 
-```javascript
-// Check query count and timing
-db.system.profile.find().sort({ ts: -1 }).limit(10);
+```bash
+# Check query count and timing
+docker compose logs --since 1m database | grep "duration:"
 ```
 
 ## Quick Reference
 
-| Problem            | Example             | Key Tool             |
-| ------------------ | ------------------- | -------------------- |
-| Many queries (N+1) | N+1 Detection       | Profiler query count |
-| Slow query         | Slow Query Analysis | EXPLAIN command      |
+| Problem            | Example             | Key Tool            |
+| ------------------ | ------------------- | ------------------- |
+| Many queries (N+1) | N+1 Detection       | Statement log count |
+| Slow query         | Slow Query Analysis | EXPLAIN command     |
 
 ## Combining Examples
 
@@ -107,12 +107,12 @@ Some scenarios require multiple examples:
 
 Most performance issues are N+1 queries. Fix these first.
 
-### 2. Use Profiler Liberally
+### 2. Use the Statement Log Liberally
 
-Enable profiler in development to catch issues early:
+Log statements in development to catch issues early:
 
-```javascript
-db.setProfilingLevel(2, { slowms: 50 });
+```sql
+ALTER DATABASE core SET log_min_duration_statement = 50;
 ```
 
 ### 3. EXPLAIN Every Query
@@ -171,7 +171,7 @@ If you don't find an exact match:
 
 1. **Find the closest example** (similar query pattern)
 2. **Review reference documentation**:
-   - [MongoDB Profiler Guide](../reference/mongodb-profiler-guide.md)
+   - [PostgreSQL Profiling Guide](../reference/postgresql-profiling-guide.md)
    - [Index Strategies](../reference/index-strategies.md)
    - [Performance Thresholds](../reference/performance-thresholds.md)
 3. **Follow general workflow** from main [SKILL.md](../SKILL.md)

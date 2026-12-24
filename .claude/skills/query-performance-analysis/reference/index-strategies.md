@@ -6,87 +6,88 @@ Quick guide for choosing the right index type and structure.
 
 Add an index when:
 
-- Query filters on a field (`WHERE status = 'active'`)
-- Query sorts on a field (`ORDER BY createdAt DESC`)
+- Query filters on a column (`WHERE status_id = ?`)
+- Query sorts on a column (`ORDER BY created_at DESC`)
 - Query uses both filter and sort on same fields
-- EXPLAIN shows COLLSCAN (collection scan)
+- EXPLAIN shows a `Seq Scan` on a large table
 - Query execution time >100ms
 
 **Don't index**:
 
 - Fields that are rarely queried
 - Fields with very low cardinality (e.g., boolean with only 2 values)
-- Collections with <1000 documents (usually fast enough without indexes)
+- Tables with <1000 rows (usually fast enough without indexes)
+
+---
+
+## Tenant First, Id Last
+
+Every index of a tenant table starts with `tenant_id`, because `TenantFilter` adds this condition to every query. It ends with `id`, because the API pages by ULID cursor. Reference tables, such as `customer_types`, have no `tenant_id`. The only exception is the index for a foreign key to a reference table, for example `(type_id)`.
+
+Write each index in the XML mapping **and** in a migration, with the same name. The examples show the mapping. They use column names, not property names.
 
 ---
 
 ## Index Type Selection
 
-### Single Field Index
+### Single Filter Index
 
 **When**: Queries filter/sort on ONE field
 
 ```xml
-<index><key name="email" order="asc"/></index>
+<index name="idx_customers_phone" columns="tenant_id,phone,id" />
 ```
 
 **Use cases**:
 
-- `find({ email: "user@example.com" })`
-- `find({}).sort({ createdAt: -1 })`
-- Unique constraints
+- `WHERE phone = '+380501234567'`
+- `ORDER BY created_at DESC` with an index on `created_at`
 
 ---
 
-### Compound Index
+### Multi-Column Index
 
 **When**: Queries filter/sort on MULTIPLE fields
 
 ```xml
-<index>
-    <key name="status"/>
-    <key name="type"/>
-    <key name="createdAt" order="desc"/>
-</index>
+<index name="idx_customers_status_type_created" columns="tenant_id,status_id,type_id,created_at,id" />
 ```
 
 **Use cases**:
 
-- `find({ status: "active", type: "premium" })`
-- `find({ status: "active" }).sort({ createdAt: -1 })`
+- `WHERE status_id = ? AND type_id = ?`
+- `WHERE status_id = ? AND type_id = ? ORDER BY created_at DESC`
 
-**IMPORTANT**: Field order matters!
+**IMPORTANT**: Column order matters!
 
-- Most selective field first
+- `tenant_id` first
 - Equality filters before range filters
-- Sort fields last
+- Sort columns after the equality filters, `id` last
 
 ---
 
-### Text Index
+### Trigram Index (GIN)
 
-**When**: Full-text search on string fields
+**When**: "Contains" search on text columns
 
-```xml
-<index>
-    <key name="name"/>
-    <key name="email"/>
-    <key name="description"/>
-    <option name="type" value="text"/>
-</index>
+```sql
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+CREATE EXTENSION IF NOT EXISTS btree_gin;
+CREATE INDEX idx_customers_initials_trgm ON customers USING gin (tenant_id, initials gin_trgm_ops);
 ```
 
 **Use cases**:
 
 - Search functionality
-- `$text` queries
-- Multiple string fields
+- `LIKE '%term%'` and `ILIKE` queries
 
 **Limitations**:
 
-- Only ONE text index per collection
-- Slower than regular indexes
-- Can't use for exact matches
+- The XML mapping cannot describe the operator class
+- Bigger and slower to update than a B-tree index
+- Gives no sort order
+
+A prefix search (`LIKE 'term%'`) needs only the B-tree index, because text columns use the collation `C`.
 
 ---
 
@@ -95,65 +96,62 @@ Add an index when:
 **When**: Field must be unique (like email, username)
 
 ```xml
-<index>
-    <key name="email" order="asc"/>
-    <option name="unique" value="true"/>
-</index>
+<unique-constraints>
+    <unique-constraint name="uniq_customers_email" columns="tenant_id,email" />
+</unique-constraints>
 ```
 
 **Use cases**:
 
-- Enforcing uniqueness at database level
-- Primary keys
+- Enforcing uniqueness at database level, inside one tenant
 - Natural keys (email, username)
 
+`make shard-rules` rejects a unique key of a tenant table without `tenant_id`.
+
 ---
 
-### Sparse Index
+### Partial Index
 
-**When**: Field exists in only some documents
+**When**: Queries need only some of the rows
 
 ```xml
-<index>
-    <key name="taxId" order="asc"/>
-    <option name="sparse" value="true"/>
+<index name="idx_customers_tax_id" columns="tenant_id,tax_id,id">
+    <options>
+        <option name="where">(tax_id IS NOT NULL)</option>
+    </options>
 </index>
 ```
 
 **Use cases**:
 
-- Optional fields
+- Optional columns
 - Reduces index size
-- Documents without field aren't indexed
+- Rows outside the condition aren't indexed
 
 ---
 
-## Compound Index Field Order
+## Multi-Column Index Order
 
-**Rule**: Equality → Sort → Range
+**Rule**: `tenant_id` → Equality → Sort → Range → `id`
 
 ### Example Query
 
-```javascript
-db.customers
-  .find({
-    status: 'active', // Equality
-    type: 'premium', // Equality
-  })
-  .sort({
-    createdAt: -1, // Sort
-  });
+```sql
+SELECT * FROM customers
+WHERE tenant_id = ?            -- Tenant filter
+  AND status_id = ?            -- Equality
+  AND type_id = ?              -- Equality
+ORDER BY created_at DESC, id DESC;  -- Sort
 ```
 
 ### Optimal Index
 
 ```xml
-<index>
-    <key name="status"/>        <!-- Equality first -->
-    <key name="type"/>          <!-- Equality second -->
-    <key name="createdAt" order="desc"/>  <!-- Sort last -->
-</index>
+<!-- tenant, equality, equality, sort, cursor -->
+<index name="idx_customers_status_type_created" columns="tenant_id,status_id,type_id,created_at,id" />
 ```
+
+PostgreSQL reads an index in both directions, so the order `DESC` needs no index of its own.
 
 ### Why This Order?
 
@@ -165,21 +163,23 @@ db.customers
 
 ## Index Prefix Rule
 
-A compound index can be used for queries on its **prefixes**.
+A multi-column index can be used for queries on its **prefixes**. The tenant condition is always there.
 
-**Index**: `{ status: 1, type: 1, createdAt: -1 }`
+**Index**: `(tenant_id, status_id, type_id, created_at, id)`
 
 **Can be used for**:
 
-- ✅ `{ status: "active" }`
-- ✅ `{ status: "active", type: "premium" }`
-- ✅ `{ status: "active", type: "premium", createdAt: { $gte: date } }`
+- ✅ `status_id = ?`
+- ✅ `status_id = ? AND type_id = ?`
+- ✅ `status_id = ? AND type_id = ? AND created_at >= ?`
 
-**Cannot be used for**:
+**Cannot be used efficiently for**:
 
-- ❌ `{ type: "premium" }` (skips first field)
-- ❌ `{ createdAt: { $gte: date } }` (skips first two fields)
-- ❌ `{ type: "premium", createdAt: { $gte: date } }` (skips first field)
+- ❌ `type_id = ?` (skips `status_id`)
+- ❌ `created_at >= ?` (skips `status_id` and `type_id`)
+- ❌ `type_id = ? AND created_at >= ?` (skips `status_id`)
+
+PostgreSQL 18 and later can skip a leading column with few different values. Do not plan an index around it; check the plan with EXPLAIN.
 
 ---
 
@@ -187,19 +187,16 @@ A compound index can be used for queries on its **prefixes**.
 
 ### Pattern 1: Status Filter + Date Sort
 
-**Query**: Active items, newest first
+**Query**: Customers with one status, newest first
 
-```javascript
-db.items.find({ status: 'active' }).sort({ createdAt: -1 });
+```sql
+WHERE status_id = ? ORDER BY created_at DESC, id DESC
 ```
 
 **Index**:
 
 ```xml
-<index>
-    <key name="status"/>
-    <key name="createdAt" order="desc"/>
-</index>
+<index name="idx_customers_status_created" columns="tenant_id,status_id,created_at,id" />
 ```
 
 ---
@@ -208,33 +205,30 @@ db.items.find({ status: 'active' }).sort({ createdAt: -1 });
 
 **Query**: Filter by status and type
 
-```javascript
-db.customers.find({ status: 'active', type: 'premium' });
+```sql
+WHERE status_id = ? AND type_id = ? ORDER BY id DESC
 ```
 
 **Index**:
 
 ```xml
-<index>
-    <key name="status"/>
-    <key name="type"/>
-</index>
+<index name="idx_customers_status_type" columns="tenant_id,status_id,type_id,id" />
 ```
 
 ---
 
 ### Pattern 3: Range Query + Sort
 
-**Query**: Recent items from last week
+**Query**: Recent customers from last week
 
-```javascript
-db.items.find({ createdAt: { $gte: lastWeek } }).sort({ createdAt: -1 });
+```sql
+WHERE created_at >= ? ORDER BY created_at DESC, id DESC
 ```
 
 **Index**:
 
 ```xml
-<index><key name="createdAt" order="desc"/></index>
+<index name="idx_customers_created_at" columns="tenant_id,created_at,id" />
 ```
 
 ---
@@ -243,17 +237,14 @@ db.items.find({ createdAt: { $gte: lastWeek } }).sort({ createdAt: -1 });
 
 **Query**: Find by email
 
-```javascript
-db.users.findOne({ email: 'user@example.com' });
+```sql
+WHERE email = 'user@example.com'
 ```
 
 **Index**:
 
 ```xml
-<index>
-    <key name="email" order="asc"/>
-    <option name="unique" value="true"/>
-</index>
+<unique-constraint name="uniq_customers_email" columns="tenant_id,email" />
 ```
 
 ---
@@ -262,12 +253,12 @@ db.users.findOne({ email: 'user@example.com' });
 
 ```
 Does query filter on ONE field?
-├─ Yes → Single field index
+├─ Yes → (tenant_id, field, id)
 └─ No
     ├─ Does query filter on MULTIPLE fields?
-    │   └─ Yes → Compound index (equality → sort → range)
-    └─ Does query need full-text search?
-        └─ Yes → Text index
+    │   └─ Yes → Multi-column index (tenant → equality → sort → range → id)
+    └─ Does query search inside a text?
+        └─ Yes → Trigram index (GIN)
 ```
 
 ---
@@ -277,14 +268,14 @@ Does query filter on ONE field?
 ### Index Size
 
 - Each index consumes disk space and RAM
-- Target: 3-5 indexes per collection max
+- Target: 3-5 indexes per table max
 - Remove unused indexes
 
 ### Write Performance
 
 - More indexes = slower writes
 - Balance read vs write performance
-- Use `db.collection.stats()` to check index size
+- Use `SELECT pg_size_pretty(pg_indexes_size('customers'))` to check index size
 
 ### Index Selectivity
 
@@ -292,7 +283,7 @@ Does query filter on ONE field?
 - Low cardinality fields (e.g., boolean) are poor indexes
 - Example:
   - ✅ Good: `email` (unique values)
-  - ❌ Poor: `isActive` (only true/false)
+  - ❌ Poor: `confirmed` (only true/false)
 
 ---
 
@@ -300,25 +291,25 @@ Does query filter on ONE field?
 
 After creating an index:
 
-1. **Verify index exists**:
+1. **Verify index exists and is valid**:
 
-   ```javascript
-   db.collection.getIndexes();
+   ```sql
+   \d customers
    ```
 
 2. **Verify index is used**:
 
-   ```javascript
-   db.collection.find({ field: value }).explain('executionStats');
-   // Look for stage: "IXSCAN" and indexName
+   ```sql
+   EXPLAIN (ANALYZE, BUFFERS)
+   SELECT * FROM customers
+   WHERE tenant_id = '0194fa8e-c23b-0000-0000-000000000000' AND phone = '+380501234567'
+   ORDER BY id DESC LIMIT 30;
+   -- Look for "Index Scan" and the index name
    ```
 
-3. **Measure performance**:
-   ```javascript
-   db.collection.find({ field: value }).explain('executionStats').executionStats
-     .executionTimeMillis;
-   // Should be <100ms
-   ```
+3. **Measure performance**: `Execution Time` should be <100ms
+
+4. **Check the rules**: `make migrations-diff-check` and `make shard-rules`
 
 ---
 
@@ -326,34 +317,28 @@ After creating an index:
 
 ### ❌ Anti-Pattern 1: Too Many Indexes
 
-**Problem**: 10+ indexes on one collection
+**Problem**: 10+ indexes on one table
 
 **Impact**: Slow writes, high memory usage
 
-**Solution**: Remove unused indexes, consolidate similar indexes
+**Solution**: Remove unused indexes (`idx_scan = 0` in `pg_stat_user_indexes`), consolidate similar indexes
 
 ---
 
-### ❌ Anti-Pattern 2: Wrong Compound Index Order
+### ❌ Anti-Pattern 2: Wrong Multi-Column Index Order
 
-**Problem**: Sort field before equality fields
+**Problem**: Sort column before equality columns
 
 ```xml
 <!-- ❌ BAD -->
-<index>
-    <key name="createdAt" order="desc"/>
-    <key name="status"/>
-</index>
+<index name="idx_customers_created_status" columns="tenant_id,created_at,status_id,id" />
 ```
 
 **Solution**: Equality fields first
 
 ```xml
 <!-- ✅ GOOD -->
-<index>
-    <key name="status"/>
-    <key name="createdAt" order="desc"/>
-</index>
+<index name="idx_customers_status_created" columns="tenant_id,status_id,created_at,id" />
 ```
 
 ---
@@ -364,10 +349,10 @@ After creating an index:
 
 ```xml
 <!-- ❌ BAD: Only 2 possible values -->
-<index><key name="isActive"/></index>
+<index name="idx_customers_confirmed" columns="tenant_id,confirmed" />
 ```
 
-**Solution**: Use compound index with more selective field first
+**Solution**: Use a multi-column index with a more selective column, or a partial index. An index that ends with `id`, such as `idx_customers_confirmed (tenant_id, confirmed, id)`, is useful: it gives the cursor order of the page
 
 ---
 
@@ -376,17 +361,17 @@ After creating an index:
 **Problem**: Multiple similar indexes
 
 ```xml
-<!-- ❌ BAD: Second index is redundant -->
-<index><key name="status"/></index>
-<index><key name="status"/><key name="type"/></index>
+<!-- ❌ BAD: First index is redundant -->
+<index name="idx_customers_status" columns="tenant_id,status_id" />
+<index name="idx_customers_status_type" columns="tenant_id,status_id,type_id,id" />
 ```
 
-**Solution**: Keep only compound index (covers both cases due to prefix rule)
+**Solution**: Keep only the longer index (covers both cases due to prefix rule). Exception: a filter that sorts by `id` needs its own `(tenant_id, status_id, id)`
 
 ---
 
 ## External Resources
 
-- **[MongoDB Index Types](https://docs.mongodb.com/manual/indexes/#index-types)**
-- **[Compound Index Performance](https://docs.mongodb.com/manual/core/index-compound/)**
-- **[ESR Rule (Equality, Sort, Range)](https://docs.mongodb.com/manual/tutorial/equality-sort-range-rule/)**
+- **[PostgreSQL Index Types](https://www.postgresql.org/docs/current/indexes-types.html)**
+- **[Multicolumn Indexes](https://www.postgresql.org/docs/current/indexes-multicolumn.html)**
+- **[Trigram Indexes](https://www.postgresql.org/docs/current/pgtrgm.html)**

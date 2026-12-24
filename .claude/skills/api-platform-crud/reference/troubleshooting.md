@@ -190,9 +190,9 @@ public function getName(): string { return $this->name; }
 
 ```yaml
 # config/services.yaml
-app.entity.mongodb.search_filter:
+app.entity.orm.search_filter:
   tags:
-    - { name: 'api_platform.filter', id: 'entity.mongodb.search' } # Correct ID
+    - { name: 'api_platform.filter', id: 'entity.orm.search' } # Correct ID
 ```
 
 2. **Filter applied to operation**:
@@ -201,7 +201,7 @@ app.entity.mongodb.search_filter:
 # config/api_platform/resources/entity.yaml
 ApiPlatform\Metadata\GetCollection:
   filters:
-    - entity.mongodb.search # Matches filter ID
+    - entity.orm.search # Matches filter ID
 ```
 
 3. **Property name matches entity**:
@@ -337,10 +337,10 @@ Typo in namespace or class not autoloaded. Run `composer dump-autoload`.
 
 1. **Slow collection queries**: Add database indexes on filtered fields
 2. **Memory issues**: Use cursor pagination instead of page-based
-3. **N+1 queries**: Check Doctrine ODM eager/lazy loading configuration
+3. **N+1 queries**: Check Doctrine ORM eager/lazy loading configuration
 
 ## Useful Resources
 
 - [API Platform Documentation](https://api-platform.com/docs/)
 - [Symfony Validator](https://symfony.com/doc/current/validation.html)
-- [Doctrine MongoDB ODM](https://www.doctrine-project.org/projects/doctrine-mongodb-odm/en/2.5/index.html)
+- [Doctrine ORM](https://www.doctrine-project.org/projects/doctrine-orm/en/current/index.html)

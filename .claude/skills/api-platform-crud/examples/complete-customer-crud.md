@@ -9,11 +9,13 @@ This example shows the complete implementation of Customer CRUD operations in th
 namespace App\Core\Customer\Domain\Entity;
 
 use App\Core\Customer\Domain\ValueObject\CustomerUpdate;
+use App\Shared\Domain\ValueObject\TenantId;
 use App\Shared\Domain\ValueObject\Ulid;
 
 final class Customer
 {
     public function __construct(
+        private TenantId $tenantId,
         private Ulid $ulid,
         private string $email,
         private string $phone,
@@ -23,7 +25,7 @@ final class Customer
         private CustomerType $type,
         private CustomerStatus $status,
         private \DateTimeImmutable $createdAt = new \DateTimeImmutable(),
-        private \DateTimeImmutable $updatedAt = new \DateTimeImmutable()
+        private \DateTime $updatedAt = new \DateTime()
     ) {
     }
 
@@ -36,10 +38,11 @@ final class Customer
         $this->leadSource = $update->getLeadSource();
         $this->type = $update->getType();
         $this->status = $update->getStatus();
-        $this->updatedAt = new \DateTimeImmutable();
+        $this->updatedAt = new \DateTime();
     }
 
     // Getters (no setters for immutability)
+    public function getTenantId(): TenantId { return $this->tenantId; }
     public function getUlid(): Ulid { return $this->ulid; }
     public function getEmail(): string { return $this->email; }
     public function getPhone(): string { return $this->phone; }
@@ -49,32 +52,71 @@ final class Customer
     public function getType(): CustomerType { return $this->type; }
     public function getStatus(): CustomerStatus { return $this->status; }
     public function getCreatedAt(): \DateTimeImmutable { return $this->createdAt; }
-    public function getUpdatedAt(): \DateTimeImmutable { return $this->updatedAt; }
+    public function getUpdatedAt(): \DateTime { return $this->updatedAt; }
 }
 ```
 
 ## 2. Doctrine XML Mapping
 
 ```xml
-<!-- config/doctrine/Customer.mongodb.xml -->
-<?xml version="1.0" encoding="UTF-8"?>
-<doctrine-mongo-mapping xmlns="http://doctrine-project.org/schemas/odm/doctrine-mongo-mapping"
-                         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-                         xsi:schemaLocation="http://doctrine-project.org/schemas/odm/doctrine-mongo-mapping
-                         http://doctrine-project.org/schemas/odm/doctrine-mongo-mapping.xsd">
-    <document name="App\Core\Customer\Domain\Entity\Customer" collection="customers">
-        <field name="ulid" id="true" type="ulid" strategy="NONE"/>
-        <field name="email" type="string"/>
-        <field name="phone" type="string"/>
-        <field name="initials" type="string"/>
-        <field name="confirmed" type="bool"/>
-        <field name="leadSource" type="string"/>
-        <field name="createdAt" type="date_immutable"/>
-        <field name="updatedAt" type="date_immutable"/>
-        <reference-one field="type" target-document="App\Core\Customer\Domain\Entity\CustomerType"/>
-        <reference-one field="status" target-document="App\Core\Customer\Domain\Entity\CustomerStatus"/>
-    </document>
-</doctrine-mongo-mapping>
+<!-- config/doctrine/Customer.orm.xml -->
+<?xml version="1.0" encoding="UTF-8" ?>
+<doctrine-mapping
+  xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://doctrine-project.org/schemas/orm/doctrine-mapping
+                      https://www.doctrine-project.org/schemas/orm/doctrine-mapping.xsd"
+>
+    <entity name="App\Core\Customer\Domain\Entity\Customer" table="customers">
+        <indexes>
+            <index name="idx_customers_initials" columns="tenant_id,initials,id" />
+            <index name="idx_customers_phone" columns="tenant_id,phone,id" />
+            <index name="idx_customers_lead_source" columns="tenant_id,lead_source,id" />
+            <index name="idx_customers_created_at" columns="tenant_id,created_at,id" />
+            <index name="idx_customers_updated_at" columns="tenant_id,updated_at,id" />
+            <index name="idx_customers_confirmed" columns="tenant_id,confirmed,id" />
+            <index name="idx_customers_status" columns="tenant_id,status_id,id" />
+            <index name="idx_customers_type" columns="tenant_id,type_id,id" />
+            <!-- For the foreign keys: deleting a status or type looks for its customers. -->
+            <index name="idx_customers_status_id" columns="status_id" />
+            <index name="idx_customers_type_id" columns="type_id" />
+        </indexes>
+
+        <unique-constraints>
+            <unique-constraint name="uniq_customers_email" columns="tenant_id,email" />
+        </unique-constraints>
+
+        <id name="tenantId" type="tenant_id" column="tenant_id">
+            <generator strategy="NONE" />
+        </id>
+        <id name="ulid" type="ulid" column="id">
+            <generator strategy="NONE" />
+        </id>
+
+        <field name="initials" type="string" length="255">
+            <options><option name="collation">C</option></options>
+        </field>
+        <field name="email" type="string" length="255">
+            <options><option name="collation">C</option></options>
+        </field>
+        <field name="phone" type="string" length="255">
+            <options><option name="collation">C</option></options>
+        </field>
+        <field name="leadSource" type="string" column="lead_source" length="255">
+            <options><option name="collation">C</option></options>
+        </field>
+        <field name="confirmed" type="boolean" />
+        <field name="createdAt" type="datetimetz_immutable" column="created_at" />
+        <field name="updatedAt" type="datetimetz" column="updated_at" />
+
+        <many-to-one field="status" target-entity="App\Core\Customer\Domain\Entity\CustomerStatus" fetch="EAGER">
+            <join-column name="status_id" referenced-column-name="id" nullable="false" on-delete="RESTRICT" />
+        </many-to-one>
+        <many-to-one field="type" target-entity="App\Core\Customer\Domain\Entity\CustomerType" fetch="EAGER">
+            <join-column name="type_id" referenced-column-name="id" nullable="false" on-delete="RESTRICT" />
+        </many-to-one>
+    </entity>
+</doctrine-mapping>
 ```
 
 ## 3. Input DTOs
@@ -249,11 +291,11 @@ App\Core\Customer\Domain\Entity\Customer:
     ApiPlatform\Metadata\GetCollection:
       description: 'Retrieves the collection of Customer resources'
       filters:
-        - customer.mongodb.search
-        - customer.mongodb.order
-        - customer.mongodb.date
-        - customer.mongodb.boolean
-        - mongodb.range
+        - customer.orm.search
+        - customer.orm.order
+        - customer.orm.date
+        - customer.orm.boolean
+        - customer.orm.range
 
     ApiPlatform\Metadata\Get:
       description: 'Retrieves a Customer resource by its unique identifier'
@@ -288,17 +330,17 @@ App\Core\Customer\Domain\Entity\Customer:
   graphQlOperations:
     ApiPlatform\Metadata\GraphQl\Query:
       filters:
-        - customer.mongodb.search
-        - customer.mongodb.order
-        - customer.mongodb.date
-        - customer.mongodb.boolean
+        - customer.orm.search
+        - customer.orm.order
+        - customer.orm.date
+        - customer.orm.boolean
 
     ApiPlatform\Metadata\GraphQl\QueryCollection:
       filters:
-        - customer.mongodb.search
-        - customer.mongodb.order
-        - customer.mongodb.date
-        - customer.mongodb.boolean
+        - customer.orm.search
+        - customer.orm.order
+        - customer.orm.date
+        - customer.orm.boolean
       paginationType: cursor
 
     ApiPlatform\Metadata\GraphQl\Mutation:
@@ -581,16 +623,22 @@ use App\Core\Customer\Domain\Entity\Customer;
 use App\Core\Customer\Domain\Entity\CustomerStatus;
 use App\Core\Customer\Domain\Entity\CustomerType;
 use App\Core\Customer\Domain\Factory\CustomerFactory;
+use App\Shared\Application\Resolver\TenantIdResolverInterface;
 use App\Shared\Domain\ValueObject\Ulid;
 
 final readonly class CustomerTransformer
 {
+    public function __construct(private TenantIdResolverInterface $tenantIdResolver)
+    {
+    }
+
     public function transformFromCreate(
         CustomerCreate $dto,
         CustomerType $type,
         CustomerStatus $status
     ): Customer {
         return CustomerFactory::create(
+            $this->tenantIdResolver->resolve(),
             new Ulid(),
             $dto->email,
             $dto->phone,
@@ -655,8 +703,8 @@ final readonly class CreateCustomerCommandHandler implements CommandHandlerInter
 # config/services.yaml
 services:
   # Order Filter
-  app.customer.mongodb.order_filter:
-    parent: 'api_platform.doctrine_mongodb.odm.order_filter'
+  app.customer.orm.order_filter:
+    parent: 'api_platform.doctrine.orm.order_filter'
     arguments:
       - ulid: 'desc'
         createdAt: 'desc'
@@ -665,11 +713,11 @@ services:
         type.value: 'asc'
         status.value: 'asc'
     tags:
-      - { name: 'api_platform.filter', id: 'customer.mongodb.order' }
+      - { name: 'api_platform.filter', id: 'customer.orm.order' }
 
-  # Search Filter
-  app.customer.mongodb.search_filter:
-    parent: 'api_platform.doctrine_mongodb.odm.search_filter'
+  # Search Filter: TextSearchFilter wraps the API Platform filter
+  app.customer.orm.search_filter.inner:
+    parent: 'api_platform.doctrine.orm.search_filter'
     arguments:
       - initials: 'exact'
         email: 'exact'
@@ -677,24 +725,39 @@ services:
         leadSource: 'exact'
         type.value: 'exact'
         status.value: 'exact'
+
+  app.customer.orm.search_filter:
+    class: App\Shared\Infrastructure\Filter\TextSearchFilter
+    arguments:
+      $inner: '@app.customer.orm.search_filter.inner'
+      $escapeWildcards: false
     tags:
-      - { name: 'api_platform.filter', id: 'customer.mongodb.search' }
+      - { name: 'api_platform.filter', id: 'customer.orm.search' }
 
   # Date Filter
-  app.customer.mongodb.date_filter:
-    parent: 'api_platform.doctrine_mongodb.odm.date_filter'
+  app.customer.orm.date_filter:
+    parent: 'api_platform.doctrine.orm.date_filter'
     arguments:
       - { 'createdAt': ~, 'updatedAt': ~ }
     tags:
-      - { name: 'api_platform.filter', id: 'customer.mongodb.date' }
+      - { name: 'api_platform.filter', id: 'customer.orm.date' }
 
   # Boolean Filter
-  app.customer.mongodb.boolean_filter:
-    parent: 'api_platform.doctrine_mongodb.odm.boolean_filter'
+  app.customer.orm.boolean_filter:
+    parent: 'api_platform.doctrine.orm.boolean_filter'
     arguments:
       - { 'confirmed': ~ }
     tags:
-      - { name: 'api_platform.filter', id: 'customer.mongodb.boolean' }
+      - { name: 'api_platform.filter', id: 'customer.orm.boolean' }
+
+  # Range Filter (ULID cursor)
+  app.customer.orm.range_filter:
+    parent: 'api_platform.doctrine.orm.range_filter'
+    class: App\Shared\Infrastructure\Filter\UlidRangeFilter
+    arguments:
+      - { 'ulid': ~ }
+    tags:
+      - { name: 'api_platform.filter', id: 'customer.orm.range' }
 ```
 
 ## Complete File List
@@ -723,10 +786,11 @@ Application Layer:
 └── src/Core/Customer/Application/CommandHandler/UpdateCustomerCommandHandler.php
 
 Infrastructure Layer:
-└── src/Core/Customer/Infrastructure/Repository/MongoCustomerRepository.php
+└── src/Core/Customer/Infrastructure/Repository/OrmCustomerRepository.php
 
 Configuration:
-├── config/doctrine/Customer.mongodb.xml
+├── config/doctrine/Customer.orm.xml
+├── migrations/Version20261223000000.php
 ├── config/api_platform/resources/customer.yaml
 ├── config/serialization/Customer.yaml
 ├── config/validator/Customer.yaml

@@ -13,8 +13,10 @@ use App\Shared\Application\Command\SchemathesisCustomerTypeSeeder;
 use App\Shared\Application\Command\SeedSchemathesisDataCommand;
 use App\Shared\Infrastructure\Database\DatabaseCleaner;
 use App\Tests\Unit\UnitTestCase;
+use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
+use Symfony\Component\Console\Tester\CommandTester;
 
 final class SeedSchemathesisDataCommandTest extends UnitTestCase
 {
@@ -32,12 +34,17 @@ final class SeedSchemathesisDataCommandTest extends UnitTestCase
         $this->customerSeeder = $this->createMock(SchemathesisCustomerSeeder::class);
         $this->databaseCleaner = $this->createMock(DatabaseCleaner::class);
 
-        $this->command = new SeedSchemathesisDataCommand(
-            $this->typeSeeder,
-            $this->statusSeeder,
-            $this->customerSeeder,
-            $this->databaseCleaner
-        );
+        $this->command = $this->commandFor('test');
+    }
+
+    public function testRefusesToRunInProduction(): void
+    {
+        $this->databaseCleaner->expects($this->never())->method('truncate');
+        $this->customerSeeder->expects($this->never())->method('seedCustomers');
+        $tester = new CommandTester($this->commandFor('prod'));
+
+        $this->assertSame(Command::FAILURE, $tester->execute([]));
+        $this->assertStringContainsString('cannot run in "prod"', $tester->getDisplay());
     }
 
     public function testExecuteSeedsData(): void
@@ -47,7 +54,7 @@ final class SeedSchemathesisDataCommandTest extends UnitTestCase
 
         $this->databaseCleaner
             ->expects($this->once())
-            ->method('dropCollections')
+            ->method('truncate')
             ->with(Customer::class, CustomerType::class, CustomerStatus::class);
 
         $types = ['default' => $this->createMock(CustomerType::class)];
@@ -72,5 +79,16 @@ final class SeedSchemathesisDataCommandTest extends UnitTestCase
         $result = $method->invoke($this->command, $input, $output);
 
         $this->assertEquals(0, $result);
+    }
+
+    private function commandFor(string $environment): SeedSchemathesisDataCommand
+    {
+        return new SeedSchemathesisDataCommand(
+            $this->typeSeeder,
+            $this->statusSeeder,
+            $this->customerSeeder,
+            $this->databaseCleaner,
+            $environment
+        );
     }
 }

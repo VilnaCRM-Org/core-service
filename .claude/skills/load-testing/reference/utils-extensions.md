@@ -103,13 +103,13 @@ export default class CustomerUtils extends Utils {
     const statusResponse = this.createCustomerStatus();
     if (statusResponse.status !== 201) {
       console.error('Failed to create customer status');
-      http.del(`${this.getBaseHttpUrl()}${type['@id']}`);
+      http.del(`${this.getBaseHttpUrl()}${type['@id']}`, null, this.getAuthorizedHeader());
       return null;
     }
     const status = JSON.parse(statusResponse.body);
     if (!status['@id']) {
       console.error('Response missing @id field for customer status');
-      http.del(`${this.getBaseHttpUrl()}${type['@id']}`);
+      http.del(`${this.getBaseHttpUrl()}${type['@id']}`, null, this.getAuthorizedHeader());
       return null;
     }
 
@@ -123,8 +123,8 @@ export default class CustomerUtils extends Utils {
 
     if (customerResponse.status !== 201) {
       console.error('Failed to create customer');
-      http.del(`${this.getBaseHttpUrl()}${type['@id']}`);
-      http.del(`${this.getBaseHttpUrl()}${status['@id']}`);
+      http.del(`${this.getBaseHttpUrl()}${type['@id']}`, null, this.getAuthorizedHeader());
+      http.del(`${this.getBaseHttpUrl()}${status['@id']}`, null, this.getAuthorizedHeader());
       return null;
     }
 
@@ -142,7 +142,11 @@ export default class CustomerUtils extends Utils {
    */
   cleanupCustomerWithDependencies(data) {
     if (data.customer && data.customer['@id']) {
-      const custResponse = http.del(`${this.getBaseHttpUrl()}${data.customer['@id']}`);
+      const custResponse = http.del(
+        `${this.getBaseHttpUrl()}${data.customer['@id']}`,
+        null,
+        this.getAuthorizedHeader()
+      );
       if (
         custResponse.status !== 204 &&
         custResponse.status !== 200 &&
@@ -154,7 +158,11 @@ export default class CustomerUtils extends Utils {
       }
     }
     if (data.type && data.type['@id']) {
-      const typeResponse = http.del(`${this.getBaseHttpUrl()}${data.type['@id']}`);
+      const typeResponse = http.del(
+        `${this.getBaseHttpUrl()}${data.type['@id']}`,
+        null,
+        this.getAuthorizedHeader()
+      );
       if (
         typeResponse.status !== 204 &&
         typeResponse.status !== 200 &&
@@ -164,7 +172,11 @@ export default class CustomerUtils extends Utils {
       }
     }
     if (data.status && data.status['@id']) {
-      const statusResponse = http.del(`${this.getBaseHttpUrl()}${data.status['@id']}`);
+      const statusResponse = http.del(
+        `${this.getBaseHttpUrl()}${data.status['@id']}`,
+        null,
+        this.getAuthorizedHeader()
+      );
       if (
         statusResponse.status !== 204 &&
         statusResponse.status !== 200 &&
