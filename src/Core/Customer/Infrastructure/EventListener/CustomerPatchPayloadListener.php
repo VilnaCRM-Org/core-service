@@ -8,9 +8,7 @@ use App\Core\Customer\Domain\Entity\Customer;
 use App\Core\Customer\Domain\Entity\CustomerStatus;
 use App\Core\Customer\Domain\Entity\CustomerType;
 use App\Shared\Application\Validator\Guard\PatchPayloadGuard;
-
 use const JSON_THROW_ON_ERROR;
-
 use JsonException;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\Request;

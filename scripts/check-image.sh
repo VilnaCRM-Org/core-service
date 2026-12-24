@@ -73,12 +73,21 @@ fi
 # An internal network: the Job reaches the database and nothing else.
 docker network create --internal "${network}" >/dev/null
 docker run --detach --name "${network}" --network "${network}" --network-alias database \
-  -e POSTGRES_USER=core -e POSTGRES_PASSWORD=check postgres:19 >/dev/null
+  -e POSTGRES_USER=core -e POSTGRES_PASSWORD=check \
+  postgres:19@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8 >/dev/null
 for _ in $(seq 30); do
   # Over TCP: the socket already answers while the image still initialises.
-  docker exec "${network}" pg_isready -q -h 127.0.0.1 -U core && break
+  if docker exec "${network}" pg_isready -q -h 127.0.0.1 -U core; then
+    ready=yes
+    break
+  fi
   sleep 1
 done
+if [ -z "${ready:-}" ]; then
+  docker logs "${network}" >&2
+  echo 'check-image: the test database does not start' >&2
+  exit 1
+fi
 docker run --rm "${restricted[@]}" --network "${network}" "${settings[@]}" \
   -e 'DATABASE_URL=postgresql://core:check@database:5432/core?serverVersion=19&charset=utf8' \
   "${image}" php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration

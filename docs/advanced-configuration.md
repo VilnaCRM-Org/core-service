@@ -22,7 +22,7 @@ The Core Service utilizes environment variables for configuration to ensure that
 - `AWS_SQS_REGION`: The AWS region for SQS.
 - `AWS_EMULATOR_HOST`: The Docker hostname for the local AWS emulator (defaults to `aws-emulator`).
 - `AWS_EMULATOR_PORT`: The host and container port for the local AWS emulator.
-- `AWS_SQS_ENDPOINT`: The HTTP endpoint used by AWS SDK clients for local SQS.
+- `AWS_SQS_ENDPOINT`: The HTTP endpoint of the local SQS, for the `.env` files only; the application does not read it.
 - `AWS_SQS_KEY`: The AWS access key.
 - `AWS_SQS_SECRET`: The AWS secret key.
 - `MESSENGER_RETRY_DELAY_MS`: The default retry delay, in milliseconds, used by Messenger retry-aware scripts and local configuration.
@@ -33,6 +33,7 @@ The Core Service utilizes environment variables for configuration to ensure that
 - `CUSTOMER_CACHE_NEGATIVE_LOOKUP_TTL`: The lifetime of a cached "no such customer", in seconds (`60`).
 - `DOMAIN_EVENTS_QUEUE_NAME`: The SQS queue name for asynchronous domain events.
 - `FAILED_DOMAIN_EVENTS_QUEUE_NAME`: The SQS queue name for failed domain-event messages.
+- `DEAD_DOMAIN_EVENTS_QUEUE_NAME`: The SQS queue name for domain events that failed for good.
 - `CACHE_REFRESH_QUEUE_NAME`: The SQS queue name for asynchronous cache refresh work.
 - `FAILED_CACHE_REFRESH_QUEUE_NAME`: The SQS queue name for failed cache refresh messages.
 - `DOMAIN_EVENTS_TRANSPORT_DSN`: The Messenger DSN for the `domain-events` transport.

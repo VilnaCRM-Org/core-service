@@ -43,6 +43,10 @@ final class LostConnectionConverterTest extends UnitTestCase
     public function messages(): iterable
     {
         yield 'TLS, end of file' => ['SSL SYSCALL error: EOF detected', ConnectionLost::class];
+        yield 'TLS, protocol error' => [
+            'SSL error: unexpected eof while reading',
+            ConnectionLost::class,
+        ];
         yield 'TLS, closed' => [
             'SSL connection has been closed unexpectedly',
             ConnectionLost::class,

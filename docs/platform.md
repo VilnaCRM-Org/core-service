@@ -87,7 +87,7 @@ The owner seals each value for one cluster, one namespace and one Secret name, a
 kubeseal --raw --namespace core-service-test --name core-service --from-file=/dev/stdin
 ```
 
-The command reads the value from the standard input, so it is in no file and no shell history. `make chart-readiness CHART_ENV=test` refuses a placeholder. A changed sealed value restarts the pods.
+The command reads the value from the standard input, so it is in no file and no shell history. `make chart-readiness CHART_ENV=test` refuses a placeholder. A changed sealed value of `core-service` restarts the pods.
 
 ## Database migrations
 
@@ -121,6 +121,7 @@ What S15.3 needs, in this order:
 
 ## Differences from the texts of the epic
 
+- **Two database logins instead of one.** The plans name one login, `core`, for the service and the migration Job. With `core-service` and `core-db-migrate`, a break-in into the service cannot change the schema.
 - **No blue-green deploy with a verify Job in test.** The platform refuses a Job of the Rollouts controller. Both environments use the canary, and the gate runs after the sync.
 - **The gate uses k6 only.** The Schemathesis image is not admitted. Schemathesis stays in the pull requests.
 - **The gate cannot roll back.** It runs when the new version already serves all requests; a red gate marks the sync as failed. See [the runbook](operational.md#red-gate).

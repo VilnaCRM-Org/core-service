@@ -20,6 +20,7 @@ final readonly class LostConnectionConverter implements ExceptionConverter
 {
     private const TEXTS = [
         'SSL SYSCALL error',
+        'SSL error:',
         'SSL connection has been closed',
         'no connection to the server',
         'could not receive data from server',

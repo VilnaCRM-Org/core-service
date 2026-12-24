@@ -141,7 +141,7 @@ More than 1 percent of the requests end in a 5xx.
 
 1. Find the error in the logs. Lines of a request that came with a `traceparent` header share its `trace_id`. The access log and requests without that header have none.
 2. After a new release: do a [rollback](#rollback).
-3. `/api/health` answers 500: the database is not reachable. Check the pooler and the cluster in the namespace of the databases. The pods are not restarted by this, and recover without help: a connection attempt fails after 3 seconds, and a worker drops a dead connection after one failed request.
+3. `/api/health` answers 500: the database is not reachable. Check the pooler and the cluster in the namespace of the databases. The pods are not restarted by this. They recover without help when the database closed the connections: a connection attempt fails after 3 seconds, and a worker drops a dead connection after one failed request. When a node vanished without closing them, a worker can wait for many minutes. Restart the Rollout if pods stay unready after the database is back.
 
 ### CoreServiceLatencyHigh
 

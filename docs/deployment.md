@@ -37,7 +37,7 @@ Required production values include:
 - `MESSENGER_RETRY_DELAY_MS`
 - `CUSTOMER_CACHE_DETAIL_TTL`, `CUSTOMER_CACHE_LOOKUP_TTL`, `CUSTOMER_CACHE_COLLECTION_TTL`, `CUSTOMER_CACHE_REFERENCE_TTL` and `CUSTOMER_CACHE_NEGATIVE_LOOKUP_TTL`
 
-The service has no default for any of them: a missing one fails the first request that needs it. The chart sets all of them (`deploy/chart/values.yaml`). The `AWS_SQS_*` and `*_QUEUE_NAME` variables are only parts of the `sqs://` addresses in `.env`; a transport without SQS does not need them.
+The service has no default for any of them: a missing one fails the first request that needs it. For the chart, the image sets `APP_ENV`, a Secret holds `APP_SECRET`, `DATABASE_URL` and `REDIS_URL`, and `deploy/chart/values.yaml` sets the others. The `AWS_SQS_*` and `*_QUEUE_NAME` variables are only parts of the `sqs://` addresses in `.env`; a transport without SQS does not need them.
 
 The production image holds none of these values. It runs as an unprivileged user with a read-only file system and writes only to `/tmp`. `make image-check IMAGE=<reference>` proves both.
 
@@ -86,7 +86,7 @@ Use `/ping` for liveness and the health endpoint for readiness ([operational.md]
 curl --include http://localhost/api/health
 ```
 
-The answer 204 confirms that the application reaches its database. For deeper release validation, also confirm that API documentation loads and an authenticated API flow can create, read, update, and delete a test customer in a non-production environment.
+The answer 204 confirms that the application reaches its database. For deeper release validation, also confirm that API documentation loads and an API flow can create, read, update, and delete a test customer in a non-production environment.
 
 ## Rollback
 

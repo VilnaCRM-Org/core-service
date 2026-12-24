@@ -43,24 +43,29 @@ final class OperationFieldLimitRule extends ValidationRule
             NodeKind::OPERATION_DEFINITION => function (
                 OperationDefinitionNode $operation
             ) use ($context): void {
-                if ($operation->operation !== $this->operation) {
-                    return;
-                }
-
-                $names = [];
-                $fragments = [];
-                $this->collect($operation->selectionSet, $context, $names, $fragments);
-                $count = count(array_unique($names));
-                if ($count > $this->maxFields) {
-                    $context->reportError(new Error(sprintf(
-                        'A request can run at most %d %s but has %d.',
-                        $this->maxFields,
-                        $this->plural,
-                        $count
-                    ), [$operation]));
+                if ($operation->operation === $this->operation) {
+                    $this->checkCount($operation, $context);
                 }
             },
         ];
+    }
+
+    private function checkCount(
+        OperationDefinitionNode $operation,
+        QueryValidationContext $context
+    ): void {
+        $names = [];
+        $fragments = [];
+        $this->collect($operation->selectionSet, $context, $names, $fragments);
+        $count = count(array_unique($names));
+        if ($count > $this->maxFields) {
+            $context->reportError(new Error(sprintf(
+                'A request can run at most %d %s but has %d.',
+                $this->maxFields,
+                $this->plural,
+                $count
+            ), [$operation]));
+        }
     }
 
     /**

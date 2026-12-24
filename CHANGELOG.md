@@ -8,6 +8,7 @@
 - **#335:** `itemsPerPage` and GraphQL `first` return at most 30 items.
 - **#335:** a GraphQL `last` above 30 is refused.
 - **#344:** a GraphQL request with more than 5 mutations is refused.
+- **#352:** when two requests create a customer with the same e-mail address at the same time, the second one gets `422`. It used to get `500`.
 - **#343:** a GraphQL request with more than 10 queries is refused. Aliases of one query count too.
 - **#410:** an outage of the cache or the message broker no longer fails `/api/health`. A database outage still does.
 - **#421:** customers with equal sort values are now ordered by ULID, in the direction of the last requested order, instead of by insertion.
@@ -17,6 +18,7 @@
 - **#401:** the containers serve plain HTTP on port 8080; TLS ends at the edge of the platform. The Mercure hub, the EMF metrics and the direct AWS calls are removed. Metrics are Prometheus series on port 9090.
 - **#401:** the local address is `http://localhost`. `HTTPS_PORT` and `HTTP3_PORT` have no effect any more.
 - **#401:** the production image holds no settings; every value comes from the environment ([deployment.md](docs/deployment.md)).
+- **#403:** the OpenAPI specification marks the page links of a collection as nullable. This comes from the updated API Platform.
 - **#401:** a Helm chart in `deploy/chart` runs the service on Kubernetes. A job migrates the database before the new pods start.
 - **#403:** the packages with known security advisories are updated.
 
