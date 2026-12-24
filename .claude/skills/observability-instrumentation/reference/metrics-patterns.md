@@ -6,13 +6,13 @@ Guide to implementing business metrics that Prometheus scrapes. Caddy already pr
 
 Business metrics track domain events and business value - things that matter to the business, not infrastructure.
 
-| Business Metrics (Track These) | Infrastructure Metrics (Caddy Has)    |
-| ------------------------------ | ------------------------------------- |
-| CustomersCreated               | Request latency (p50, p95, p99)       |
-| OrdersPlaced                   | Error rates                           |
-| PaymentsProcessed              | Requests per second                   |
-| OrderValue (amount)            | CPU/Memory usage                      |
-| LoginAttempts                  | Connection counts                     |
+| Business Metrics (Track These) | Infrastructure Metrics (Caddy Has) |
+| ------------------------------ | ---------------------------------- |
+| CustomersCreated               | Request latency (p50, p95, p99)    |
+| OrdersPlaced                   | Error rates                        |
+| PaymentsProcessed              | Requests per second                |
+| OrderValue (amount)            | CPU/Memory usage                   |
+| LoginAttempts                  | Connection counts                  |
 
 ---
 

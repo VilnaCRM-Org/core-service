@@ -14,7 +14,7 @@ on:
     paths-ignore:
       - deploy/chart/release.yaml
 
-permissions: { }
+permissions: {}
 
 # Never cancel a publish on main: a run that is cancelled after the push leaves a digest that nobody signed.
 concurrency:
