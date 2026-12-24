@@ -56,7 +56,8 @@ if [ -z "${healthy:-}" ]; then
 fi
 
 location="$(docker exec "${container}" php -r '
-  $options = ["http" => ["follow_location" => 0, "ignore_errors" => true]];
+  $options = ["http" => ["follow_location" => 0, "ignore_errors" => true,
+    "header" => ["X-Forwarded-Uri: /?phone=leak-check", "X-Original-Uri: /?phone=leak-check"]]];
   file_get_contents("http://127.0.0.1:8080/api/customers/?phone=leak-check", false,
     stream_context_create($options));
   echo implode("\n", preg_grep("/^location:/i", $http_response_header));')"

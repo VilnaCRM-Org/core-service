@@ -20,7 +20,7 @@ use GraphQL\Validator\Rules\ValidationRule;
  * The depth and complexity limits hardly see the number of aliased top-level fields, so a single
  * request could write hundreds of rows (#344) or count all customers hundreds of times (#343).
  * The server runs one field per distinct response name, also when it comes from a fragment, so
- * that is what is counted. Each walk through a fragment spends the work budget of the validation,
+ * that is what is counted. Each selection that is walked spends the work budget of the validation,
  * so a document with many operations and fragments cannot keep a worker busy.
  */
 final class OperationFieldLimitRule extends ValidationRule
@@ -79,6 +79,8 @@ final class OperationFieldLimitRule extends ValidationRule
         array &$names,
         array &$fragments
     ): void {
+        $context->spendFragmentWork(count($selectionSet->selections));
+
         foreach ($selectionSet->selections as $selection) {
             if ($selection instanceof FieldNode) {
                 $names[($selection->alias ?? $selection->name)->value] = true;
@@ -109,7 +111,6 @@ final class OperationFieldLimitRule extends ValidationRule
             return;
         }
 
-        $context->spendFragmentWork(count($fragment->selectionSet->selections));
         $fragments[$name] = true;
         $this->collect($fragment->selectionSet, $context, $names, $fragments);
     }

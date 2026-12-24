@@ -65,7 +65,7 @@ Learn more about [Developer Guide](developer-guide.md).
 
 A type or status that customers still use cannot be deleted; the API answers `409`.
 
-A text with a NUL character and an e-mail address that another customer already has are refused with `422`, also when two requests create the same address at the same time.
+In a create or update request, a text with a NUL character and an e-mail address that another customer already has are refused with `422`, also when two requests create the same address at the same time.
 
 ### Health Check
 

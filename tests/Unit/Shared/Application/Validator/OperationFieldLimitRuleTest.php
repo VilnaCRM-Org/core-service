@@ -65,7 +65,7 @@ final class OperationFieldLimitRuleTest extends UnitTestCase
     {
         $document = <<<'GRAPHQL'
             fragment A on Query { ...B a }
-            fragment B on Query { a b a }
+            fragment B on Query { a ... { b a } }
             query P { a ...A }
             query Q { ...A b }
             query R { ...A b }
@@ -73,7 +73,7 @@ final class OperationFieldLimitRuleTest extends UnitTestCase
 
         $aborted = ['Fragment work limit reached. Validation aborted.'];
 
-        foreach ([15 => [], 14 => $aborted] as $budget => $expected) {
+        foreach ([24 => [], 23 => $aborted] as $budget => $expected) {
             $errors = DocumentValidator::validate(
                 BuildSchema::build('type Query { a: Int b: Int }'),
                 Parser::parse($document),
