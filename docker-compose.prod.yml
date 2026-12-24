@@ -1,6 +1,8 @@
 # Production environment override
 services:
   php:
+    # The image holds no settings. This file has the values for local use only.
+    env_file: .env
     environment:
+      APP_ENV: prod
       APP_SECRET: ${APP_SECRET}
-      MERCURE_JWT_SECRET: ${CADDY_MERCURE_JWT_SECRET}

@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Shared\Infrastructure\Bus\Event\Async;
 
-use App\Shared\Application\Observability\Metric\SqsDispatchFailureMetric;
+use App\Shared\Application\Observability\Metric\MessagingDispatchFailureMetric;
 use App\Shared\Infrastructure\Bus\Event\Async\ResilientAsyncEventDispatcher;
+use App\Shared\Infrastructure\Observability\Factory\MessagingDispatchFailureMetricFactory;
 use App\Shared\Infrastructure\Observability\Factory\MetricDimensionsFactory;
-use App\Shared\Infrastructure\Observability\Factory\SqsDispatchFailureMetricFactory;
 use App\Tests\Unit\Shared\Infrastructure\Bus\Event\Async\Stub\TestDomainEvent;
 use App\Tests\Unit\Shared\Infrastructure\Observability\BusinessMetricsEmitterSpy;
 use App\Tests\Unit\UnitTestCase;
@@ -18,13 +18,13 @@ use Symfony\Component\Messenger\MessageBusInterface;
 final class ResilientAsyncEventDispatcherTest extends UnitTestCase
 {
     private BusinessMetricsEmitterSpy $metricsEmitter;
-    private SqsDispatchFailureMetricFactory $metricFactory;
+    private MessagingDispatchFailureMetricFactory $metricFactory;
 
     protected function setUp(): void
     {
         parent::setUp();
         $this->metricsEmitter = new BusinessMetricsEmitterSpy();
-        $this->metricFactory = new SqsDispatchFailureMetricFactory(new MetricDimensionsFactory());
+        $this->metricFactory = new MessagingDispatchFailureMetricFactory(new MetricDimensionsFactory());
     }
 
     public function testDispatchesEventToMessageBus(): void
@@ -76,7 +76,7 @@ final class ResilientAsyncEventDispatcherTest extends UnitTestCase
     {
         $messageBus = $this->createMock(MessageBusInterface::class);
         $messageBus->method('dispatch')
-            ->willThrowException(new \RuntimeException('SQS unavailable'));
+            ->willThrowException(new \RuntimeException('Broker unavailable'));
 
         $dispatcher = new ResilientAsyncEventDispatcher(
             $messageBus,
@@ -95,7 +95,7 @@ final class ResilientAsyncEventDispatcherTest extends UnitTestCase
     {
         $messageBus = $this->createMock(MessageBusInterface::class);
         $messageBus->method('dispatch')
-            ->willThrowException(new \RuntimeException('SQS unavailable'));
+            ->willThrowException(new \RuntimeException('Broker unavailable'));
 
         $dispatcher = new ResilientAsyncEventDispatcher(
             $messageBus,
@@ -115,7 +115,7 @@ final class ResilientAsyncEventDispatcherTest extends UnitTestCase
     {
         $messageBus = $this->createMock(MessageBusInterface::class);
         $messageBus->method('dispatch')
-            ->willThrowException(new \RuntimeException('SQS unavailable'));
+            ->willThrowException(new \RuntimeException('Broker unavailable'));
 
         $dispatcher = new ResilientAsyncEventDispatcher(
             $messageBus,
@@ -129,8 +129,8 @@ final class ResilientAsyncEventDispatcherTest extends UnitTestCase
 
         self::assertSame(1, $this->metricsEmitter->count());
         $emittedMetric = $this->metricsEmitter->emitted()->all()[0];
-        self::assertInstanceOf(SqsDispatchFailureMetric::class, $emittedMetric);
-        self::assertSame('SqsDispatchFailures', $emittedMetric->name());
+        self::assertInstanceOf(MessagingDispatchFailureMetric::class, $emittedMetric);
+        self::assertSame('MessagingDispatchFailures', $emittedMetric->name());
     }
 
     public function testDispatchesMultipleEvents(): void
@@ -192,7 +192,7 @@ final class ResilientAsyncEventDispatcherTest extends UnitTestCase
     {
         $messageBus = $this->createMock(MessageBusInterface::class);
         $messageBus->method('dispatch')
-            ->willThrowException(new \RuntimeException('SQS unavailable'));
+            ->willThrowException(new \RuntimeException('Broker unavailable'));
 
         $this->metricsEmitter->failOnNextCall();
 
@@ -244,7 +244,7 @@ final class ResilientAsyncEventDispatcherTest extends UnitTestCase
     {
         $messageBus = $this->createMock(MessageBusInterface::class);
         $messageBus->method('dispatch')
-            ->willThrowException(new \RuntimeException('SQS unavailable'));
+            ->willThrowException(new \RuntimeException('Broker unavailable'));
 
         $capturedContext = [];
         $logger = $this->createMock(\Psr\Log\LoggerInterface::class);
@@ -268,7 +268,7 @@ final class ResilientAsyncEventDispatcherTest extends UnitTestCase
         self::assertSame($event->eventId(), $capturedContext['event_id']);
         self::assertSame(TestDomainEvent::class, $capturedContext['event_type']);
         self::assertSame($event->eventName(), $capturedContext['event_name']);
-        self::assertSame('SQS unavailable', $capturedContext['error']);
+        self::assertSame('Broker unavailable', $capturedContext['error']);
         self::assertSame(\RuntimeException::class, $capturedContext['exception_class']);
     }
 
@@ -276,7 +276,7 @@ final class ResilientAsyncEventDispatcherTest extends UnitTestCase
     {
         $messageBus = $this->createMock(MessageBusInterface::class);
         $messageBus->method('dispatch')
-            ->willThrowException(new \RuntimeException('SQS unavailable'));
+            ->willThrowException(new \RuntimeException('Broker unavailable'));
 
         $this->metricsEmitter->failOnNextCall();
 
@@ -284,7 +284,7 @@ final class ResilientAsyncEventDispatcherTest extends UnitTestCase
         $logger = $this->createMock(\Psr\Log\LoggerInterface::class);
         $logger->method('warning')
             ->willReturnCallback(static function (string $message, array $context) use (&$capturedContext): void {
-                if ($message === 'Failed to emit SQS dispatch failure metric') {
+                if ($message === 'Failed to emit message dispatch failure metric') {
                     $capturedContext = $context;
                 }
             });

@@ -44,23 +44,30 @@ final class ApiEndpointMetricDimensionsResolverTest extends UnitTestCase
         self::assertSame('CustomerType', $dimensions->endpoint());
     }
 
-    public function testEndpointFallsBackToPathWhenNoResourceClass(): void
+    public function testUsesTheRouteWithoutAResource(): void
     {
         $request = Request::create('/api/graphql', 'POST');
+        $request->attributes->set('_api_resource_class', '');
+        $request->attributes->set('_api_operation_name', '');
+        $request->attributes->set('_route', 'api_graphql_entrypoint');
 
         $dimensions = $this->resolver->dimensions($request);
 
-        self::assertSame('/api/graphql', $dimensions->endpoint());
+        self::assertSame('api_graphql_entrypoint', $dimensions->endpoint());
+        self::assertSame('api_graphql_entrypoint', $dimensions->operation());
     }
 
-    public function testEndpointFallsBackToPathWhenResourceClassIsEmpty(): void
+    public function testThousandUnknownPathsAndMethodsShareOneSeries(): void
     {
-        $request = Request::create('/api/health', 'GET');
-        $request->attributes->set('_api_resource_class', '');
+        $series = [];
+        for ($i = 0; $i < 1000; ++$i) {
+            $dimensions = $this->resolver->dimensions(
+                Request::create('/api/junk' . $i . '?q=' . $i, 'METHOD' . $i)
+            );
+            $series[$dimensions->endpoint() . '|' . $dimensions->operation()] = true;
+        }
 
-        $dimensions = $this->resolver->dimensions($request);
-
-        self::assertSame('/api/health', $dimensions->endpoint());
+        self::assertSame(['unmatched|unmatched' => true], $series);
     }
 
     public function testOperationUsesOperationNameWhenAvailable(): void
@@ -73,36 +80,6 @@ final class ApiEndpointMetricDimensionsResolverTest extends UnitTestCase
         self::assertSame('_api_/customers/{ulid}_get', $dimensions->operation());
     }
 
-    public function testOperationFallsBackToHttpMethodWhenNoOperationName(): void
-    {
-        $request = Request::create('/api/customers', 'PATCH');
-
-        $dimensions = $this->resolver->dimensions($request);
-
-        self::assertSame('patch', $dimensions->operation());
-    }
-
-    public function testOperationFallsBackToHttpMethodWhenOperationNameIsEmpty(): void
-    {
-        $request = Request::create('/api/customers', 'DELETE');
-        $request->attributes->set('_api_operation_name', '');
-
-        $dimensions = $this->resolver->dimensions($request);
-
-        self::assertSame('delete', $dimensions->operation());
-    }
-
-    public function testOperationLowercasesHttpMethod(): void
-    {
-        foreach ($this->httpMethodCases() as [$method, $expected]) {
-            $request = Request::create('/api/test', $method);
-
-            $dimensions = $this->resolver->dimensions($request);
-
-            self::assertSame($expected, $dimensions->operation());
-        }
-    }
-
     public function testHandlesNestedResourceClass(): void
     {
         $request = Request::create('/api/customer-statuses', 'GET');
@@ -113,17 +90,5 @@ final class ApiEndpointMetricDimensionsResolverTest extends UnitTestCase
 
         self::assertSame('CustomerStatus', $dimensions->endpoint());
         self::assertSame('_api_/customer-statuses_get_collection', $dimensions->operation());
-    }
-
-    /**
-     * @return iterable<string, array{0: string, 1: string}>
-     */
-    private function httpMethodCases(): iterable
-    {
-        yield 'GET' => ['GET', 'get'];
-        yield 'POST' => ['POST', 'post'];
-        yield 'PUT' => ['PUT', 'put'];
-        yield 'PATCH' => ['PATCH', 'patch'];
-        yield 'DELETE' => ['DELETE', 'delete'];
     }
 }

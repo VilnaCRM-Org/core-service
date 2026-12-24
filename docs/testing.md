@@ -107,7 +107,7 @@ make ci
 
 GitHub Actions runs this suite through `.github/workflows/memory-tests.yml` as separate `Memory leak tests (dev env)`, `Memory leak tests (test env)`, and `Memory leak tests (prod env)` checks. The workflow boots the FrankenPHP worker stack for each environment using only `make` entrypoints, executes the object-level PHPUnit memory suite in the test-environment job, reruns the K6 smoke suite against the live worker in every environment, and fails if the memory-support helper coverage drops below 100% or if the worker memory guardrail detects sustained growth across the soak loop. The guardrail smooths each checkpoint with multiple `docker stats` reads so borderline failures are driven by real sustained growth instead of a single noisy sample, and it allows the workflow to require extra warmup passes before the measured baseline in environments that still finish lazy dev-only initialization after the first endpoint sweep.
 
-The development-environment row intentionally uses `APP_ENV=dev` with `APP_DEBUG=0` and disables the `hot_reload` and `watch` helper snippets during the leak gate. Symfony allows `APP_ENV` and `APP_DEBUG` to vary independently, and this keeps the gate focused on the long-running worker contract instead of profiler/debug collectors or live-reload watchers. The workflow still covers the dev kernel and full endpoint inventory, but it does so without the development-only diagnostics that intentionally retain extra request metadata.
+The development-environment row intentionally uses `APP_ENV=dev` with `APP_DEBUG=0` and disables the `watch` helper snippet during the leak gate. Symfony allows `APP_ENV` and `APP_DEBUG` to vary independently, and this keeps the gate focused on the long-running worker contract instead of profiler/debug collectors or file watchers. The workflow still covers the dev kernel and full endpoint inventory, but it does so without the development-only diagnostics that intentionally retain extra request metadata.
 
 ## API Contract Validation
 
@@ -176,7 +176,7 @@ There is a wide range of customizable options, starting with a global setting fo
 {
   "apiHost": "localhost",
   "apiPort": "443",
-  "apiScheme": "https",
+  "apiScheme": "http",
   "delayBetweenScenarios": 60,
   "batchSize": 50,
   "resultsDirectory": "results",
@@ -185,7 +185,7 @@ There is a wide range of customizable options, starting with a global setting fo
 }
 ```
 
-**Note:** Update `apiHost` with your actual domain when running load tests against production or staging environments. Local FrankenPHP runs use HTTPS with the self-signed development certificate, so the bundled K6 scenarios keep TLS verification disabled for that local-only path.
+**Note:** Update `apiHost` with your actual domain when running load tests against production or staging environments. Local runs use plain HTTP.
 
 Also, you can customize plenty of options for each separate script, and even for each load type. Here is an example:
 

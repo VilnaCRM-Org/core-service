@@ -1,0 +1,34 @@
+# Security blockers of the production exposure
+
+Story S15.1 of epic E15 ([issue 408](https://github.com/VilnaCRM-Org/core-service/issues/408)): core-service gets no public route in production while one of these findings is open. The list is `deploy/security-blockers.json`; `make security-blockers-guard` reads the state of each issue on GitHub and fails while one is open.
+
+The guard is not part of `make ci`, because an open finding must not stop unrelated work. Whoever promotes the service to production runs it first ([runbook](operational.md#promote)).
+
+## State
+
+| Issue | Finding | Evidence in the code | State after this work |
+| --- | --- | --- | --- |
+| [330](https://github.com/VilnaCRM-Org/core-service/issues/330) | Anonymous access to all customer data | No security bundle in `config/bundles.php`, no `security` key in `config/api_platform/resources/` | **Open.** Needs the decision which component proves the caller (requirements CS-1 and CS-9). Until then the service has no route: see below |
+| [332](https://github.com/VilnaCRM-Org/core-service/issues/332) | Anyone may change customer types and statuses | The same; the write operations of both resources have no role | **Open**, for the same reason. `deploy/routes/core-service.json` leaves these writes and GraphQL out |
+| [335](https://github.com/VilnaCRM-Org/core-service/issues/335) | The client chooses the page size without a limit | `config/packages/api_platform.yaml` had no `pagination_maximum_items_per_page` | **Closed by this work**: at most 30 items; a GraphQL `last` above 30 is refused. `tests/Integration/RequestLimitsTest.php` |
+| [343](https://github.com/VilnaCRM-Org/core-service/issues/343) | Filters on reference values read the whole collection | `config/doctrine/Customer.mongodb.xml` has no index that such a filter can use | **Open.** The mapping belongs to the move to PostgreSQL (E32), where the index must be created |
+| [344](https://github.com/VilnaCRM-Org/core-service/issues/344) | One GraphQL request can hold any number of aliased mutations | No rule counted them | **Closed by this work**: at most 5 mutation fields, parameter `app.graphql.max_mutation_fields`. `MutationFieldLimitRuleTest`, `RequestLimitsTest` |
+
+"Closed by this work" means that the fix and its test are in the code. A maintainer closes the issue after the merge; the guard counts it as open until then.
+
+## Other findings this work changes
+
+| Issue | Change |
+| --- | --- |
+| [336](https://github.com/VilnaCRM-Org/core-service/issues/336) | Metric labels come from the route, no longer from the raw path. The number of series per pod is limited |
+| [340](https://github.com/VilnaCRM-Org/core-service/issues/340) | Neither the access log nor the application log holds query strings, referrers or e-mail addresses |
+| [348](https://github.com/VilnaCRM-Org/core-service/issues/348) | In part: JSON logs with a trace id, metrics and alerts. An audit line that names the actor needs a proven caller first |
+| [355](https://github.com/VilnaCRM-Org/core-service/issues/355) | The Mercure hub is removed |
+
+## What protects the service until 330 and 332 are closed
+
+- The Service has the type `ClusterIP`. The chart has no Ingress and no route object.
+- The network policies of the platform must let only the namespace of the API gateway reach port 8080 ([platform.md](platform.md#tenant)).
+- Every route of `deploy/routes/core-service.json` has `anonymous: false`. A test refuses another value.
+
+These points limit who can reach the service. They do not replace the check inside the service: any pod that reaches port 8080 can still read and change all customers.

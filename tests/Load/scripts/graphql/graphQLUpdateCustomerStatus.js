@@ -12,7 +12,7 @@ export const options = scenarioUtils.getOptions();
 
 export function setup() {
   // Fetch existing customer statuses created by prepareCustomers script
-  const response = http.get(`${utils.getBaseUrl()}/customer_statuses?itemsPerPage=100`);
+  const response = http.get(`${utils.getBaseUrl()}/customer_statuses?itemsPerPage=30`);
 
   if (response.status !== 200) {
     throw new Error(

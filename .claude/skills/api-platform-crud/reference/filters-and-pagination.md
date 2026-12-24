@@ -211,4 +211,4 @@ Check available filters in OpenAPI documentation:
 make generate-openapi-spec
 ```
 
-View filter parameters in Swagger UI at `https://localhost/api/docs`.
+View filter parameters in Swagger UI at `http://localhost/api/docs`.

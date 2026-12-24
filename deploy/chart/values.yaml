@@ -1,0 +1,101 @@
+# Values shared by all environments (docs/platform.md). The keys below `vilna-service` belong to the
+# library chart and are documented in bootstrap-infrastructure docs/vilna-service-chart.md.
+
+# Each key becomes an environment variable of the pod, read from the Secret of that name.
+credentials:
+  secretName: core-service
+  keys: [APP_SECRET, DB_URL, REDIS_URL]
+
+# The same Secret, sealed for one cluster and namespace (docs/platform.md, "Credentials").
+sealedSecret:
+  enabled: false
+  encryptedData: {}
+
+# The analysis steps of the canary: queries on the pods of the new version only.
+canaryHealth:
+  prometheusAddress: http://vmsingle-metrics.observability.svc:8428
+  # The first scrape of a new pod needs a moment.
+  initialDelay: 90s
+  interval: 30s
+  count: 5
+  window: 2m
+  maxErrorRatio: 0.01
+  maxP95Seconds: 1
+
+observability:
+  enabled: true
+
+# A Job after each sync: GET requests and one GraphQL query against the new release (files/gate.js).
+gate:
+  enabled: false
+  # k6 1.8.3, the only k6 image that the admission policy of the platform admits.
+  image: docker.io/grafana/k6@sha256:2cd9cd09e4119340a122aaf06f30cf3009c19db23b87954909fba0d3eda58e08
+  deadlineSeconds: 300
+  maxP95Milliseconds: 1000
+  priorityClassName: ''
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 192Mi
+
+vilna-service:
+  name: core-service
+  image:
+    # No digest here on purpose: a render without one fails, so an unreleased chart cannot run.
+    repository: ghcr.io/vilnacrm-org/core-service
+  ports:
+    - name: http
+      port: 8080
+      containerPort: 8080
+      protocol: TCP
+  metrics:
+    enabled: true
+    name: metrics
+    port: 9090
+    path: /metrics
+    # templates/servicemonitor.yaml has two paths, the library chart knows one.
+    serviceMonitor:
+      enabled: false
+  # /ping answers without PHP and the database, so an outage of the database restarts no pod. A
+  # request to /api/health can take the whole connect timeout of the database.
+  probes:
+    startup:
+      path: /ping
+    readiness:
+      path: /api/health
+      periodSeconds: 10
+      timeoutSeconds: 5
+    liveness:
+      path: /ping
+  # The namespaces of the PostgreSQL pooler and of Valkey.
+  egress:
+    classes: [databases, valkey]
+  resources:
+    requests:
+      cpu: 100m
+      memory: 192Mi
+    limits:
+      memory: 384Mi
+  config:
+    LOG_LEVEL: warning
+    # The pod network of k3s: only a proxy in the cluster may name the client address.
+    TRUSTED_PROXIES: 10.42.0.0/16
+    # A fixed count, because the default is twice the CPUs of the node.
+    FRANKENPHP_CONFIG: num_threads 5
+    FRANKENPHP_WORKER_CONFIG: num 4
+    FRANKENPHP_LOOP_MAX: '500'
+    # Handled in the request until Kafka is there (docs/platform.md, "Messages").
+    MESSAGE_BROKER_ADDRESS: ''
+    DOMAIN_EVENTS_TRANSPORT_DSN: sync://
+    FAILED_DOMAIN_EVENTS_TRANSPORT_DSN: sync://
+    DEAD_DOMAIN_EVENTS_TRANSPORT_DSN: sync://
+    CACHE_REFRESH_TRANSPORT_DSN: sync://
+    FAILED_CACHE_REFRESH_TRANSPORT_DSN: sync://
+    MESSENGER_RETRY_DELAY_MS: '60000'
+    CUSTOMER_CACHE_DETAIL_TTL: '600'
+    CUSTOMER_CACHE_LOOKUP_TTL: '300'
+    CUSTOMER_CACHE_COLLECTION_TTL: '300'
+    CUSTOMER_CACHE_REFERENCE_TTL: '1800'
+    CUSTOMER_CACHE_NEGATIVE_LOOKUP_TTL: '60'

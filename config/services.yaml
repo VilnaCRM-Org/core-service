@@ -9,6 +9,12 @@ parameters:
   app.customer_cache.collection_ttl: '%env(int:CUSTOMER_CACHE_COLLECTION_TTL)%'
   app.customer_cache.reference_ttl: '%env(int:CUSTOMER_CACHE_REFERENCE_TTL)%'
   app.customer_cache.negative_lookup_ttl: '%env(int:CUSTOMER_CACHE_NEGATIVE_LOOKUP_TTL)%'
+  # The lowest level that production writes to stderr
+  env(LOG_LEVEL): 'warning'
+  # One GraphQL request runs at most this many mutations, aliases and fragments included (#344).
+  app.graphql.max_mutation_fields: 5
+  # The largest page a client can ask for, in REST and in GraphQL (#335).
+  app.max_page_items: 30
 
 services:
   # default configuration for services in *this* file
@@ -102,9 +108,22 @@ services:
       - '../src/Shared/Kernel.php'
       - '../src/Shared/Application/Validator/LoggingMutationInputValidator.php'
 
-  App\Shared\Infrastructure\Observability\Factory\EmfAwsMetadataFactory:
+  app.cache.adapter.valkey:
+    parent: 'cache.adapter.redis'
+    abstract: true
+    tags:
+      - { name: 'cache.pool', namespace: 'cs' }
+
+  App\Internal\HealthCheck\Application\EventSub\BrokerCheckSubscriber:
     arguments:
-      $namespace: '%env(AWS_EMF_NAMESPACE)%'
+      $brokerAddress: '%env(MESSAGE_BROKER_ADDRESS)%'
+
+  App\Shared\Application\Validator\Executor\RequestLimitingExecutor:
+    decorates: 'api_platform.graphql.executor'
+    arguments:
+      $inner: '@.inner'
+      $maxMutationFields: '%app.graphql.max_mutation_fields%'
+      $maxPageItems: '%app.max_page_items%'
 
   App\Shared\Infrastructure\RetryStrategy\InfiniteRetryStrategy:
     arguments:
@@ -274,8 +293,8 @@ services:
   # ===========================================
   # RESILIENT ASYNC EVENT BUS (AP from CAP)
   # ===========================================
-  # For resilient async event processing via SQS:
-  # - Layer 1: ResilientAsyncEventDispatcher catches SQS failures
+  # For resilient async event processing via the message broker:
+  # - Layer 1: ResilientAsyncEventDispatcher catches broker failures
   # - Layer 2: DomainEventMessageHandler catches subscriber failures
   # All failures are logged + emit metrics (self-healing pipeline)
 
@@ -292,15 +311,6 @@ services:
   # Switch to InMemorySymfonyEventBus for sync processing if needed
   App\Shared\Domain\Bus\Event\EventBusInterface:
     alias: App\Shared\Infrastructure\Bus\Event\Async\ResilientAsyncEventBus
-
-  Aws\Sqs\SqsClient:
-    arguments:
-      - version: '%env(AWS_SQS_VERSION)%'
-        region: '%env(AWS_SQS_REGION)%'
-        endpoint: '%env(AWS_SQS_ENDPOINT)%'
-        credentials:
-          key: '%env(AWS_SQS_KEY)%'
-          secret: '%env(AWS_SQS_SECRET)%'
 
   App\Shared\Application\OpenApi\OpenApiFactory:
     decorates: 'api_platform.openapi.factory'
@@ -385,3 +395,13 @@ services:
     decoration_priority: 5
     arguments:
       $decorated: '@App\Shared\Application\OpenApi\Serializer\OpenApiNormalizer.inner'
+
+when@prod:
+  services:
+    # One JSON object per line on stderr, with the trace id of the request.
+    logger:
+      class: Symfony\Component\HttpKernel\Log\Logger
+      arguments:
+        $minLevel: '%env(LOG_LEVEL)%'
+        $output: 'php://stderr'
+        $formatter: '@App\Shared\Infrastructure\Observability\Formatter\JsonLogFormatter'

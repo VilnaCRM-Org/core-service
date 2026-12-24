@@ -1,12 +1,12 @@
-# Business Metrics with AWS EMF
+# Business Metrics for Prometheus
 
-Guide to implementing business metrics using AWS CloudWatch Embedded Metric Format (EMF). This codebase uses AWS AppRunner which provides infrastructure metrics (latency, errors, RPS) automatically - this guide focuses on **business metrics only**.
+Guide to implementing business metrics that Prometheus scrapes. Caddy already provides infrastructure metrics (latency, errors, RPS) automatically - this guide focuses on **business metrics only**.
 
 ## What Are Business Metrics?
 
 Business metrics track domain events and business value - things that matter to the business, not infrastructure.
 
-| Business Metrics (Track These) | Infrastructure Metrics (AWS Provides) |
+| Business Metrics (Track These) | Infrastructure Metrics (Caddy Has)    |
 | ------------------------------ | ------------------------------------- |
 | CustomersCreated               | Request latency (p50, p95, p99)       |
 | OrdersPlaced                   | Error rates                           |
@@ -100,35 +100,21 @@ final readonly class CustomerCreatedMetricsSubscriber implements DomainEventSubs
 
 ---
 
-## AWS EMF Format
+## Prometheus Format
 
-AWS Embedded Metric Format allows logs to be automatically extracted as CloudWatch metrics.
+`PrometheusSampleFactory` turns the name of the metric into snake case with the suffix `_total`, and each dimension into a label.
 
-### EMF Log Structure
+- `MetricUnit::COUNT` becomes a counter, `MetricUnit::NONE` a gauge without the suffix. Other units are refused.
+- A dimension must be in `PrometheusSampleFactory::LABELS`. Add a new one there first, or the metric is not recorded and an error is logged.
 
-```json
-{
-  "_aws": {
-    "Timestamp": 1702425600000,
-    "CloudWatchMetrics": [
-      {
-        "Namespace": "CCore/BusinessMetrics",
-        "Dimensions": [["Endpoint", "Operation"]],
-        "Metrics": [{ "Name": "CustomersCreated", "Unit": "Count" }]
-      }
-    ]
-  },
-  "Endpoint": "Customer",
-  "Operation": "create",
-  "CustomersCreated": 1
-}
+### Exposed Series
+
+```text
+# TYPE customers_created_total counter
+customers_created_total{endpoint="Customer",operation="create"} 1
 ```
 
-When written to stdout via Monolog EMF channel, CloudWatch automatically:
-
-1. Extracts `CustomersCreated` as a metric
-2. Associates it with the `CCore/BusinessMetrics` namespace
-3. Applies dimensions `Endpoint` and `Operation`
+The counters start at zero with each new pod, so queries use `rate()` or `increase()`.
 
 ---
 
@@ -201,7 +187,7 @@ $this->metricsEmitter->emitCollection(new MetricCollection(
 - Timestamps
 - Email addresses
 
-High-cardinality dimensions create too many unique metric streams and increase CloudWatch costs significantly.
+High-cardinality dimensions create too many unique metric streams and fill the memory of the pod and of Prometheus.
 
 ---
 
@@ -269,33 +255,23 @@ final readonly class OrderPlacedMetricsSubscriber implements DomainEventSubscrib
 
 ---
 
-## CloudWatch Queries
+## Queries
 
 After deploying, query your business metrics:
 
-```sql
--- Total endpoint invocations by resource
-SELECT SUM(EndpointInvocations)
-FROM "CCore/BusinessMetrics"
-GROUP BY Endpoint
+```promql
+# Requests by resource
+sum by (endpoint) (rate(endpoint_invocations_total[5m]))
 
--- Customers created over time
-SELECT SUM(CustomersCreated)
-FROM "CCore/BusinessMetrics"
-WHERE Endpoint = 'Customer'
-
--- Order value by payment method
-SELECT AVG(OrderValue)
-FROM "CCore/BusinessMetrics"
-WHERE Endpoint = 'Order'
-GROUP BY PaymentMethod
+# Customers created in a day
+sum(increase(customers_created_total[1d]))
 ```
 
 ---
 
 ## What NOT to Track
 
-AWS AppRunner already provides infrastructure metrics. Do NOT implement:
+Caddy already provides infrastructure metrics. Do NOT implement:
 
 - Request latency (p50, p95, p99)
 - Error rates and counts
@@ -377,7 +353,7 @@ final class CustomerCreatedMetricsSubscriberTest extends TestCase
 - Metric names use PascalCase naming convention
 - Dimensions have low cardinality (no IDs, timestamps)
 - Unit tests verify metric emission
-- EMF format outputs to stdout via Monolog for CloudWatch extraction
+- Prometheus scrapes the series from `/metrics/app`
 - Namespace is `CCore/BusinessMetrics`
 
 ---

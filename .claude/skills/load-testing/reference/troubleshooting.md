@@ -213,12 +213,12 @@ console.log('Request payload:', payload);
 
    ```bash
    # Check if endpoint requires authentication (REST API)
-   curl -X POST https://localhost/api/customers \
+   curl -X POST http://localhost/api/customers \
      -H "Content-Type: application/ld+json" \
      -d '{"email":"test@example.com"}'
 
    # For GraphQL endpoint
-   curl -X POST https://localhost/api/graphql \
+   curl -X POST http://localhost/api/graphql \
      -H "Content-Type: application/json" \
      -d '{"query":"{ customers { collection { id } } }"}'
    ```
@@ -707,12 +707,12 @@ export default function (data) {
 
 ```bash
 # REST API request (uses application/ld+json)
-curl -X POST https://localhost/api/customers \
+curl -X POST http://localhost/api/customers \
   -H "Content-Type: application/ld+json" \
   -d '{"email":"test@example.com","type":"/api/customer_types/01234"}'
 
 # GraphQL request (uses application/json)
-curl -X POST https://localhost/api/graphql \
+curl -X POST http://localhost/api/graphql \
   -H "Content-Type: application/json" \
   -d '{"query":"mutation { createCustomer(input: {email:\"test@example.com\"}) { customer { id } } }"}'
 ```

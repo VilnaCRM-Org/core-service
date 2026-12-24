@@ -23,8 +23,20 @@ public/bundles/
 tests/
 var/
 vendor/
+# Tooling, plans and deployment files: nothing the application reads at run time.
+.agents/
+.claude/
+.devcontainer/
+bmalph/
+deploy/
+features/
+infrastructure/
+scripts/
+specs/
+Makefile
+behat.yml.dist
+workspace.dsl
 .editorconfig
-.env.*.local
-.env.local
-.env.local.php
-.env.test
+# No .env file reaches the image: the settings come from the environment.
+**/.env
+**/.env.*

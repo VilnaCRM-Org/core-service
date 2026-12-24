@@ -1,0 +1,59 @@
+# The alerts of the service. The template replaces the namespace with that of the release.
+groups:
+  - name: core-service
+    rules:
+      - alert: CoreServiceDown
+        expr: (max(up{namespace="core-service",pod=~"core-service-.*"}) or vector(0)) == 0
+        for: 5m
+        labels: { severity: critical, owner: core-service }
+        annotations:
+          summary: No pod of core-service answers its metrics scrape.
+          runbook_url: https://github.com/VilnaCRM-Org/core-service/blob/main/docs/operational.md#coreservicedown
+      - alert: CoreServiceErrorRatioHigh
+        expr: |
+          sum(rate(caddy_http_request_duration_seconds_count{namespace="core-service",pod=~"core-service-.*",handler="php",server="srv0",code=~"5.."}[5m]))
+          / sum(rate(caddy_http_request_duration_seconds_count{namespace="core-service",pod=~"core-service-.*",handler="php",server="srv0"}[5m]))
+          > 0.01
+        for: 5m
+        labels: { severity: critical, owner: core-service }
+        annotations:
+          summary: More than 1 percent of the requests end in a 5xx.
+          runbook_url: https://github.com/VilnaCRM-Org/core-service/blob/main/docs/operational.md#coreserviceerrorratiohigh
+      - alert: CoreServiceLatencyHigh
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(caddy_http_request_duration_seconds_bucket{namespace="core-service",pod=~"core-service-.*",handler="php",server="srv0"}[5m])))
+          > 1
+        for: 10m
+        labels: { severity: warning, owner: core-service }
+        annotations:
+          summary: The p95 of the requests is above 1 second.
+          runbook_url: https://github.com/VilnaCRM-Org/core-service/blob/main/docs/operational.md#coreservicelatencyhigh
+      - alert: CoreServiceRestarts
+        expr: |
+          sum(increase(kube_pod_container_status_restarts_total{exported_namespace="core-service",exported_pod=~"core-service-.*"}[15m])) > 2
+        labels: { severity: warning, owner: core-service }
+        annotations:
+          summary: The containers restarted more than twice in 15 minutes.
+          runbook_url: https://github.com/VilnaCRM-Org/core-service/blob/main/docs/operational.md#coreservicerestarts
+      - alert: CoreServiceBrokerDown
+        expr: min(messaging_broker_up{namespace="core-service"}) == 0
+        for: 5m
+        labels: { severity: warning, owner: core-service }
+        annotations:
+          summary: The service does not reach the message broker.
+          runbook_url: https://github.com/VilnaCRM-Org/core-service/blob/main/docs/operational.md#coreservicebrokerdown
+      - alert: CoreServiceDeadLetters
+        expr: sum(increase(dlq_routed_total{namespace="core-service"}[15m])) > 0
+        labels: { severity: warning, owner: core-service }
+        annotations:
+          summary: A message was moved to the dead letters.
+          runbook_url: https://github.com/VilnaCRM-Org/core-service/blob/main/docs/operational.md#coreservicedeadletters
+      - alert: CoreServiceEventFailures
+        expr: |
+          (sum(increase(event_subscriber_failures_total{namespace="core-service"}[15m])) or vector(0))
+          + (sum(increase(messaging_dispatch_failures_total{namespace="core-service"}[15m])) or vector(0))
+          > 0
+        labels: { severity: warning, owner: core-service }
+        annotations:
+          summary: An event was not sent or not handled. The request itself succeeded.
+          runbook_url: https://github.com/VilnaCRM-Org/core-service/blob/main/docs/operational.md#coreserviceeventfailures

@@ -1,11 +1,11 @@
-# Quick Start: Business Metrics with AWS EMF
+# Quick Start: Business Metrics for Prometheus
 
-Add business metrics to your code in 5 minutes using AWS CloudWatch Embedded Metric Format.
+Add business metrics to your code in 5 minutes that Prometheus scrapes.
 
 ## What You'll Add
 
 - **Business metrics** - Track domain events (CustomersCreated, OrdersPlaced)
-- **EMF format** - Logs automatically become CloudWatch metrics
+- **Prometheus series** - Scraped from `/metrics/app` on port 9090
 - **Low overhead** - Emit metrics in dedicated domain event subscribers
 
 ## The 3-Step Pattern
@@ -62,7 +62,7 @@ public function testEmitsBusinessMetric(): void
 }
 ```
 
-**Done! Your business metric will appear in CloudWatch.**
+**Done! Your business metric will appear in Prometheus.**
 
 ---
 
@@ -277,7 +277,7 @@ final class YourEntityCreatedMetricsSubscriberTest extends UnitTestCase
 
 ## What NOT to Track
 
-AWS AppRunner provides infrastructure metrics automatically. Don't add:
+Caddy already provides infrastructure metrics automatically. Don't add:
 
 - ❌ Request latency
 - ❌ Error rates

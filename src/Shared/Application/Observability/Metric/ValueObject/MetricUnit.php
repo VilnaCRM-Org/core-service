@@ -7,7 +7,7 @@ namespace App\Shared\Application\Observability\Metric\ValueObject;
 use InvalidArgumentException;
 
 /**
- * CloudWatch metric unit as per AWS EMF specification.
+ * The unit of a business metric.
  *
  * Value Object instead of enum to keep a richer DDD model and allow behavior.
  */

@@ -18,7 +18,7 @@ final class RetryStrategyMetricTest extends UnitTestCase
             'RuntimeException'
         );
 
-        self::assertSame('MessengerRetryAttempts', $metric->name());
+        self::assertSame('RetryAttempts', $metric->name());
         self::assertSame(1, $metric->value());
         self::assertSame(MetricUnit::COUNT, $metric->unit()->value());
         self::assertSame('Messenger', $metric->dimensions()->values()->get('Endpoint'));
@@ -41,7 +41,7 @@ final class RetryStrategyMetricTest extends UnitTestCase
             2
         );
 
-        self::assertSame('MessengerDlqRoutings', $metric->name());
+        self::assertSame('DlqRouted', $metric->name());
         self::assertSame(2, $metric->value());
         self::assertSame(MetricUnit::COUNT, $metric->unit()->value());
         self::assertSame('Messenger', $metric->dimensions()->values()->get('Endpoint'));

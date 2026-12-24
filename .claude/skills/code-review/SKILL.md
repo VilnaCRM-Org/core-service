@@ -170,20 +170,15 @@ Factories provide maintainability, flexibility, and testability for object creat
 // ❌ BAD: Direct instantiation with configuration
 public function emit(BusinessMetric $metric): void
 {
-    $timestamp = (int)(microtime(true) * 1000);
-    $payload = new EmfPayload(
-        new EmfAwsMetadata($timestamp, new EmfCloudWatchMetricConfig(...)),
-        new EmfDimensionValueCollection(...),
-        new EmfMetricValueCollection(...)
-    );
-    $this->logger->info($payload);
+    $name = strtolower($metric->name()) . '_total';
+    $labels = array_map(...);
+    $this->storage->record(new PrometheusSample($name, 'counter', $labels, $metric->value()));
 }
 
 // ✅ GOOD: Factory handles complexity
 public function emit(BusinessMetric $metric): void
 {
-    $payload = $this->payloadFactory->createFromMetric($metric);
-    $this->logger->info($payload);
+    $this->storage->record($this->sampleFactory->create($metric));
 }
 ```
 
@@ -191,7 +186,7 @@ public function emit(BusinessMetric $metric): void
 
 - `{ObjectName}Factory` - creates `{ObjectName}` instances
 - Location: Same namespace as the object being created
-- Example: `EmfPayloadFactory` creates `EmfPayload`
+- Example: `PrometheusSampleFactory` creates `PrometheusSample`
 
 **When factories are REQUIRED** (in production code):
 
@@ -570,34 +565,30 @@ public function emit(MetricCollection $metrics): void
 
 ```php
 ❌ WRONG: Direct instantiation with configuration
-final class AwsEmfBusinessMetricsEmitter
+final class PrometheusBusinessMetricsEmitter
 {
     public function emit(BusinessMetric $metric): void
     {
-        $timestamp = (int)(microtime(true) * 1000);
-        $dimensionValues = [];
-        foreach ($metric->dimensions()->toArray() as $key => $value) {
-            $dimensionValues[] = new EmfDimensionValue($key, $value);
+        $labels = [];
+        foreach ($metric->dimensions()->values() as $dimension) {
+            $labels[strtolower($dimension->key())] = $dimension->value();
         }
-        $payload = new EmfPayload(
-            new EmfAwsMetadata($timestamp, new EmfCloudWatchMetricConfig(...)),
-            new EmfDimensionValueCollection(...$dimensionValues),
-            new EmfMetricValueCollection(new EmfMetricValue($metric->name(), $metric->value()))
-        );
+        $name = strtolower($metric->name()) . '_total';
+        $this->storage->record(new PrometheusSample($name, 'counter', $labels, $metric->value()));
         // Complex construction logic mixed with business logic
     }
 }
 
 ✅ CORRECT: Factory encapsulates complexity
-final class AwsEmfBusinessMetricsEmitter
+final class PrometheusBusinessMetricsEmitter
 {
     public function __construct(
-        private EmfPayloadFactory $payloadFactory  // Factory injected
+        private PrometheusSampleFactory $sampleFactory  // Factory injected
     ) {}
 
     public function emit(BusinessMetric $metric): void
     {
-        $payload = $this->payloadFactory->createFromMetric($metric);
+        $this->storage->record($this->sampleFactory->create($metric));
         // Clean separation - emitter only handles emission
     }
 }

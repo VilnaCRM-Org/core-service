@@ -1,0 +1,21 @@
+# A local cluster of the platform with Tilt (deploy/Tiltfile). Create the Secret `core-service`
+# there by hand; it needs no seal.
+canaryHealth:
+  initialDelay: 10s
+  count: 1
+
+observability:
+  enabled: false
+
+vilna-service:
+  replicas: 1
+  image:
+    # Tilt replaces the reference with the image that it built.
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  topologySpread:
+    whenUnsatisfiable: ScheduleAnyway
+  canary:
+    steps:
+      - setWeight: 100
+  config:
+    LOG_LEVEL: debug

@@ -1,0 +1,43 @@
+{{- $c := .Values.canaryHealth }}
+{{- $name := index .Values "vilna-service" "name" }}
+{{- $pod := printf "%s-{{args.canary-hash}}-.*" $name }}
+{{- $pods := printf "namespace=%q,pod=~%q" .Release.Namespace $pod }}
+{{- $api := printf "%s,handler=\"php\",server=\"srv0\"" $pods }}
+{{- /* A missing series fails each check: the probes alone give every healthy pod requests. */}}
+{{- $checks := list
+  (dict "name" "pods-up"
+    "query" (printf "min(up{%s}) or vector(0)" $pods)
+    "condition" "result[0] == 1")
+  (dict "name" "error-ratio"
+    "query" (printf "(sum(rate(caddy_http_request_duration_seconds_count{%s,code=~\"5..\"}[%s])) or vector(0)) / sum(rate(caddy_http_request_duration_seconds_count{%s}[%s])) or vector(1)" $api $c.window $api $c.window)
+    "condition" (printf "result[0] <= %v" $c.maxErrorRatio))
+  (dict "name" "latency-p95"
+    "query" (printf "histogram_quantile(0.95, sum by (le) (rate(caddy_http_request_duration_seconds_bucket{%s}[%s]))) or vector(+Inf)" $api $c.window)
+    "condition" (printf "result[0] <= %v" $c.maxP95Seconds))
+  (dict "name" "restarts"
+    "query" (printf "sum(kube_pod_container_status_restarts_total{exported_namespace=%q,exported_pod=~%q}) or vector(1)" .Release.Namespace $pod)
+    "condition" "result[0] == 0")
+}}
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: canary-health
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "core-service.labels" . | nindent 4 }}
+spec:
+  args:
+    - name: canary-hash
+  metrics:
+    {{- range $check := $checks }}
+    - name: {{ $check.name }}
+      initialDelay: {{ $c.initialDelay }}
+      interval: {{ $c.interval }}
+      count: {{ $c.count }}
+      failureLimit: 0
+      successCondition: {{ $check.condition | quote }}
+      provider:
+        prometheus:
+          address: {{ $c.prometheusAddress | quote }}
+          query: {{ $check.query | quote }}
+    {{- end }}

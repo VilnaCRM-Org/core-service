@@ -227,11 +227,11 @@ export default class Utils {
   }
 
   getCustomerTypes() {
-    return http.get(`${this.baseUrl}/customer_types?itemsPerPage=100`, this.getJsonHeader());
+    return http.get(`${this.baseUrl}/customer_types?itemsPerPage=30`, this.getJsonHeader());
   }
 
   getCustomerStatuses() {
-    return http.get(`${this.baseUrl}/customer_statuses?itemsPerPage=100`, this.getJsonHeader());
+    return http.get(`${this.baseUrl}/customer_statuses?itemsPerPage=30`, this.getJsonHeader());
   }
 
   executeGraphQL(query) {

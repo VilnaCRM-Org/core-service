@@ -1,0 +1,73 @@
+name: Kubernetes
+
+on:
+  pull_request:
+    paths:
+      - '.dockerignore'
+      - '.env*'
+      - '.github/openapi-spec/**'
+      - '.github/workflows/kubernetes.yml'
+      - '.github/workflows/publish.yml'
+      - 'Dockerfile'
+      - 'Makefile'
+      - 'composer.*'
+      - 'config/**'
+      - 'deploy/**'
+      - 'docker-compose*.yml'
+      - 'docs/operational.md'
+      - 'frankenphp/**'
+      - 'public/**'
+      - 'scripts/**'
+      - 'src/**'
+      - 'templates/**'
+      - 'translations/**'
+      - 'workspace.dsl'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  chart:
+    name: Chart, alerts and helpers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+
+      - name: Install the Python tools
+        run: python3 -m pip install --user --break-system-packages pytest==9.1.1 PyYAML==6.0.3
+
+      - name: Refuse the removed stack
+        run: make forbid-legacy-stack
+
+      - name: Test the helpers
+        run: make helper-tests
+
+      - name: Test the chart
+        run: make chart-test
+
+      - name: Test the alerts
+        run: make alerts-test
+
+  image:
+    name: Production image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+
+      - name: Build the image
+        run: docker build --target frankenphp_prod --tag core-service:check .
+
+      - name: Check the image
+        run: make image-check IMAGE=core-service:check

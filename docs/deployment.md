@@ -1,15 +1,15 @@
 # Deployment
 
-This guide covers the deployment concerns that are specific to Core Service. It assumes the target platform already provides container orchestration, TLS termination, secret management, and observability.
+The Kubernetes clusters of VilnaCRM have their own page: [platform.md](platform.md). This guide covers the deployment concerns that are specific to Core Service. It assumes the target platform already provides container orchestration, TLS termination, secret management, and observability.
 
 ## Runtime Components
 
 Core Service runs as a PHP/Symfony application with these required dependencies:
 
 - PHP application container
-- Caddy or another HTTP edge for local and deployed HTTP routing
+- An HTTP edge that ends TLS: the container serves plain HTTP on port 8080
 - MongoDB for customer, customer type, and customer status documents
-- Redis for cache storage
+- Valkey (or Redis) for cache storage
 - Amazon SQS-compatible queue transport for asynchronous work
 - Structurizr workspace service for architecture diagrams when enabled
 
@@ -24,15 +24,20 @@ Required production values include:
 - `APP_ENV=prod`
 - `APP_SECRET`
 - `DB_URL`
+- `REDIS_URL`
+- `TRUSTED_PROXIES`, the networks whose `X-Forwarded-*` headers count
+- `MESSAGE_BROKER_ADDRESS`, empty without a broker
 - `DOMAIN_EVENTS_TRANSPORT_DSN`
 - `FAILED_DOMAIN_EVENTS_TRANSPORT_DSN`
+- `DEAD_DOMAIN_EVENTS_TRANSPORT_DSN`
 - `CACHE_REFRESH_TRANSPORT_DSN`
 - `FAILED_CACHE_REFRESH_TRANSPORT_DSN`
 - `AWS_SQS_REGION`
 - `AWS_SQS_KEY`
 - `AWS_SQS_SECRET`
 - `EMAIL_QUEUE_NAME`
-- `SERVER_NAME`
+
+The production image holds none of these values. It runs as an unprivileged user with a read-only file system and writes only to `/tmp`. `make image-check IMAGE=<reference>` proves both.
 
 See [advanced-configuration.md](advanced-configuration.md) for the complete environment-variable catalogue.
 
@@ -68,13 +73,13 @@ Queue configuration is handled by Symfony Messenger. Ensure the configured queue
 
 ## Health and Smoke Checks
 
-Use the health endpoint for readiness checks:
+Use `/ping` for liveness and the health endpoint for readiness ([operational.md](operational.md#health-monitoring)):
 
 ```bash
-curl -k https://localhost/api/health
+curl --include http://localhost/api/health
 ```
 
-A healthy response confirms that the application can execute its configured health subscribers. For deeper release validation, also confirm that API documentation loads and an authenticated API flow can create, read, update, and delete a test customer in a non-production environment.
+The answer 204 confirms that the application reaches its database. For deeper release validation, also confirm that API documentation loads and an authenticated API flow can create, read, update, and delete a test customer in a non-production environment.
 
 ## Rollback
 

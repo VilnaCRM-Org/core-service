@@ -58,9 +58,9 @@ As you will see, we use Make commands to manage the project. Run `make help` aft
 
    Once the service runs, you can check these **local** URLs for a list of available endpoints and detailed info about them.
 
-   [REST API docs](https://localhost/api/docs) (available when running locally)
+   [REST API docs](http://localhost/api/docs) (available when running locally)
 
-   [GraphQL docs](https://localhost/api/graphql) (available when running locally)
+   [GraphQL docs](http://localhost/api/graphql) (available when running locally)
 
    [Architecture Diagrams](http://localhost:8080/workspace/diagrams) (available when running locally)
 

@@ -19,7 +19,7 @@ final readonly class DlqRoutingMetric extends BusinessMetric
 
     public function name(): string
     {
-        return 'MessengerDlqRoutings';
+        return 'DlqRouted';
     }
 
     public function dimensions(): RetryStrategyMetricDimensions

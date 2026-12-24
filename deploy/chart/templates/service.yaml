@@ -1,0 +1,10 @@
+{{- /* Every object of the library chart. Only its Rollout is changed (_helpers.tpl). */}}
+{{- range $document := splitList "\n---\n" (include "vilna-service.all" .) }}
+{{- $object := fromYaml $document }}
+---
+{{- if eq $object.kind "Rollout" }}
+{{ include "core-service.rollout" (dict "root" $ "rollout" $object) }}
+{{- else }}
+{{ $document }}
+{{- end }}
+{{- end }}

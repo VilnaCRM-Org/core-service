@@ -18,6 +18,9 @@ api_platform:
 
   defaults:
     paginationClientItemsPerPage: true
+    # The largest page a client can ask for, in REST and in GraphQL, as the OpenAPI
+    # document has always said (#335).
+    paginationMaximumItemsPerPage: '%app.max_page_items%'
     extra_properties:
       rfc_7807_compliant_errors: true
 

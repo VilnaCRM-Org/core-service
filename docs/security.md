@@ -40,12 +40,22 @@ Our CI pipeline incorporates security checks to ensure the ongoing security of t
 
 - **Symfony Security Check:** The Symfony security check is part of our CI pipeline, ensuring that our Symfony application does not have known vulnerabilities. This check is performed by the Symfony CLI tool, which scans the project's dependencies against the Symfony security advisories database. You can check the last execution result [here](https://github.com/VilnaCRM-Org/core-service/actions/workflows/symfony.yml?query=branch%3Amain).
 
+## Kubernetes Baseline
+
+- **Container:** user 33 without capabilities, read-only file system, image by digest and signed.
+- **Secrets:** none in the image or in Git. The cluster opens a `SealedSecret` for one namespace.
+- **Network:** plain HTTP inside the cluster, TLS at the edge. Metrics are on a port of their own. Only listed proxies may name the address of a client.
+- **Logs:** query strings, referrers and e-mail addresses are taken out of the access log and the application log. A phone number in an error message is not recognised.
+- **Limits:** 30 items per page, 5 mutations per GraphQL request.
+
+The service has **no authentication of its own** yet. It must not be reachable from outside the cluster until the blockers of [security-blockers.md](security-blockers.md) are closed.
+
 ## Reporting Security Vulnerabilities
 
 - Please disclose any security issues or vulnerabilities found to the maintainers privately through the [GitHub security system](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing/privately-reporting-a-security-vulnerability) and do not disclose them publicly until they have been addressed.
 
 ## Known Vulnerabilities
 
-TBD
+See [security-blockers.md](security-blockers.md) and the open issues with the title `[SECURITY]`.
 
 Learn more about [Performance and Optimization](performance.md).

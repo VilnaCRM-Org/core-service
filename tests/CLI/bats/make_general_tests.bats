@@ -179,31 +179,34 @@ load 'bats-assert/load'
   assert_output --partial 'aws --endpoint-url=http://localhost:4566 sqs list-queues'
 }
 
-@test "dev and load-test FrankenPHP overrides keep the official automatic HTTPS flow" {
-  run grep -n 'CADDY_GLOBAL_OPTIONS: auto_https off' docker-compose.override.yml docker-compose.load_test.override.yml
-  assert_equal "$status" "1"
+@test "FrankenPHP serves plain HTTP and never asks for a certificate" {
+  run grep -cE '^[[:space:]]*auto_https off$' frankenphp/Caddyfile
+  assert_success
+  assert_output '1'
+
+  run grep -niE 'https|tls_|:443' docker-compose.yml docker-compose.override.yml docker-compose.prod.yml docker-compose.load_test.override.yml
+  assert_failure
+  assert_output ''
 }
 
-@test "dev FrankenPHP override keeps hot reload defaults but allows CI to disable them" {
+@test "dev FrankenPHP override watches files but allows CI to disable it" {
   run sed -n '/^services:/,/^  structurizr:/p' docker-compose.override.yml
   assert_success
   assert_output --partial 'APP_DEBUG: ${APP_DEBUG:-1}'
-  assert_output --partial 'FRANKENPHP_SITE_CONFIG: ${FRANKENPHP_SITE_CONFIG-hot_reload}'
+  assert_output --partial 'FRANKENPHP_SITE_CONFIG: ${FRANKENPHP_SITE_CONFIG-}'
   assert_output --partial 'FRANKENPHP_WORKER_CONFIG: ${FRANKENPHP_WORKER_CONFIG-watch}'
 }
 
-@test "Behat targets the FrankenPHP HTTPS endpoint" {
+@test "Behat targets the FrankenPHP HTTP endpoint" {
   run sed -n '1,40p' behat.yml.dist
   assert_success
-  assert_output --partial 'base_url: "https://localhost"'
-  assert_output --partial 'verify_host: false'
-  assert_output --partial 'verify_peer: false'
+  assert_output --partial 'base_url: "http://localhost:8080"'
 }
 
-@test ".env.test aligns BASE_URL with the FrankenPHP HTTPS listener" {
+@test ".env.test aligns BASE_URL with the FrankenPHP HTTP listener" {
   run sed -n '1,20p' .env.test
   assert_success
-  assert_output --partial 'BASE_URL=https://localhost'
+  assert_output --partial 'BASE_URL=http://localhost:8080'
 }
 
 @test "symfony checks workflow uses make-only Docker entrypoints" {

@@ -1,6 +1,21 @@
 {
 	skip_install_trust
 
+	# Plain HTTP only: TLS ends at the edge of the platform. The image holds no
+	# certificate and this server never asks for one.
+	auto_https off
+	persist_config off
+	grace_period {$CADDY_GRACE_PERIOD:20s}
+
+	# Request counters and latencies, served on the management port below.
+	metrics
+
+	servers {
+		# Whose X-Forwarded-* headers count. docker-entrypoint derives the value
+		# from TRUSTED_PROXIES, which Symfony reads too.
+		trusted_proxies static {$CADDY_TRUSTED_PROXIES:private_ranges}
+	}
+
 	{$CADDY_GLOBAL_OPTIONS}
 
 	frankenphp {
@@ -10,28 +25,25 @@
 
 {$CADDY_EXTRA_CONFIG}
 
-{$SERVER_NAME:localhost} {
+{$SERVER_NAME::8080} {
 	log {
 		{$CADDY_SERVER_LOG_OPTIONS}
 		format filter {
-			request>uri query {
-				replace authorization REDACTED
-			}
+			# A query can hold the e-mail or phone filter of a customer.
+			request>uri regexp \?.* ?REDACTED
+			request>headers>Referer delete
 		}
+	}
+
+	# Liveness: answers without PHP, the database, the cache or the broker.
+	handle /ping {
+		header Cache-Control "no-store"
+		header X-Build-Digest "{$BUILD_DIGEST:unknown}"
+		respond "pong" 200
 	}
 
 	root /srv/app/public
 	encode zstd br gzip
-
-	mercure {
-		publisher_jwt {env.MERCURE_PUBLISHER_JWT_KEY} {env.MERCURE_PUBLISHER_JWT_ALG}
-		subscriber_jwt {env.MERCURE_SUBSCRIBER_JWT_KEY} {env.MERCURE_SUBSCRIBER_JWT_ALG}
-		anonymous
-		subscriptions
-		{$MERCURE_EXTRA_DIRECTIVES}
-	}
-
-	vulcain
 
 	{$CADDY_SERVER_EXTRA_DIRECTIVES}
 
@@ -50,7 +62,7 @@
 	}
 
 	@phpRoute {
-		not path /.well-known/mercure*
+		not path /ping
 		not file {path}
 	}
 	rewrite @phpRoute index.php
@@ -68,5 +80,29 @@
 
 	file_server {
 		hide *.php
+	}
+}
+
+# The management port, for the metrics scraper only: no Service of the gateway and
+# no route names it.
+{$METRICS_ADDRESS::9090} {
+	root /srv/app/public
+
+	# Requests, latencies and PHP threads.
+	handle /metrics {
+		metrics
+	}
+
+	# The business metrics of the application. APP_METRICS_LISTENER is a server
+	# variable, which no client can set: on the API port the same path is a 404.
+	handle /metrics/app {
+		rewrite index.php
+		php {
+			env APP_METRICS_LISTENER 1
+		}
+	}
+
+	handle {
+		respond 404
 	}
 }

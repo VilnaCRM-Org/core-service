@@ -15,7 +15,9 @@ This directory is the maintained documentation hub for VilnaCRM Core Service. St
 | Database        | [database.md](database.md)                               | MongoDB collections, indexes, schema ownership, and migrations  |
 | Testing         | [testing.md](testing.md)                                 | Unit, integration, Behat, mutation, load, and API tests         |
 | Deployment      | [deployment.md](deployment.md)                           | Environment setup, release steps, and runtime dependencies      |
-| Operations      | [operational.md](operational.md)                         | Runtime checks, security posture, and support operations        |
+| Platform        | [platform.md](platform.md)                               | Kubernetes clusters: chart, prerequisites, first deploy         |
+| Blockers        | [security-blockers.md](security-blockers.md)             | Findings that keep production closed                            |
+| Operations      | [operational.md](operational.md)                         | Probes, metrics, alerts and runbooks                            |
 | Troubleshooting | [troubleshooting.md](troubleshooting.md)                 | Common local, CI, database, queue, and API issues               |
 | Configuration   | [advanced-configuration.md](advanced-configuration.md)   | Environment variables and load-test configuration               |
 | Security        | [security.md](security.md)                               | Secure development and dependency practices                     |
@@ -44,8 +46,8 @@ make docs
 
 When the local stack is running, API Platform exposes interactive documentation at:
 
-- REST/OpenAPI: `https://localhost/api/docs`
-- GraphQL: `https://localhost/api/graphql`
+- REST/OpenAPI: `http://localhost/api/docs`
+- GraphQL: `http://localhost/api/graphql`
 
 Static API contract files used by CI live under `.github/openapi-spec/` and `.github/graphql-spec/`.
 

@@ -10,10 +10,14 @@ use Symfony\Component\HttpFoundation\Request;
 /**
  * Resolves API endpoint dimensions from HTTP request.
  *
- * Creates pure Value Objects without service dependencies.
+ * Creates pure Value Objects without service dependencies. The values come only from the
+ * matched API resource or route, never from the path or the method that a client sent: each distinct
+ * value is a series of its own in the metrics store (#336).
  */
 final readonly class ApiEndpointMetricDimensionsResolver
 {
+    private const UNMATCHED = 'unmatched';
+
     public function dimensions(Request $request): EndpointOperationMetricDimensions
     {
         return new EndpointOperationMetricDimensions(
@@ -24,10 +28,9 @@ final readonly class ApiEndpointMetricDimensionsResolver
 
     private function endpoint(Request $request): string
     {
-        $path = $request->getPathInfo();
         $resourceClass = $request->attributes->getString('_api_resource_class', '');
         if ($resourceClass === '') {
-            return $path;
+            return $this->route($request);
         }
 
         $parts = explode('\\', $resourceClass);
@@ -42,6 +45,13 @@ final readonly class ApiEndpointMetricDimensionsResolver
             return $operationName;
         }
 
-        return strtolower($request->getMethod());
+        return $this->route($request);
+    }
+
+    private function route(Request $request): string
+    {
+        $route = $request->attributes->getString('_route', '');
+
+        return $route === '' ? self::UNMATCHED : $route;
     }
 }

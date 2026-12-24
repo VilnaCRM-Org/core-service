@@ -39,7 +39,7 @@ Both interfaces provide full CRUD (Create, Read, Update, Delete) operations for 
 
 ```bash
 curl -X POST \
-  https://localhost/api/customers \
+  http://localhost/api/customers \
   -H 'Content-Type: application/json' \
   -d '{
     "initials": "John Doe",
@@ -84,7 +84,7 @@ mutation {
 
 ```bash
 curl -X GET \
-  https://localhost/api/customers/{id}
+  http://localhost/api/customers/{id}
 ```
 
 **Note:** Replace `localhost` with your actual domain when deployed in production.
@@ -93,7 +93,7 @@ curl -X GET \
 
 ```bash
 curl -X GET \
-  'https://localhost/api/customers?page=1&itemsPerPage=10'
+  'http://localhost/api/customers?page=1&itemsPerPage=10'
 ```
 
 **Note:** Replace `localhost` with your actual domain when deployed in production.
@@ -126,7 +126,7 @@ query {
 
 ```bash
 curl -X PATCH \
-  https://localhost/api/customers/{id} \
+  http://localhost/api/customers/{id} \
   -H 'Content-Type: application/merge-patch+json' \
   -d '{
     "phone": "+1987654321"
@@ -139,7 +139,7 @@ curl -X PATCH \
 
 ```bash
 curl -X PUT \
-  https://localhost/api/customers/{id} \
+  http://localhost/api/customers/{id} \
   -H 'Content-Type: application/json' \
   -d '{
     "initials": "John Doe",
@@ -173,7 +173,7 @@ mutation {
 
 ```bash
 curl -X DELETE \
-  https://localhost/api/customers/{id}
+  http://localhost/api/customers/{id}
 ```
 
 **Note:** Replace `localhost` with your actual domain when deployed in production.
@@ -198,7 +198,7 @@ Customer types categorize your customers (e.g., "Individual", "Business", "Enter
 
 ```bash
 curl -X POST \
-  https://localhost/api/customer_types \
+  http://localhost/api/customer_types \
   -H 'Content-Type: application/json' \
   -d '{
     "value": "Enterprise"
@@ -211,7 +211,7 @@ curl -X POST \
 
 ```bash
 curl -X GET \
-  https://localhost/api/customer_types
+  http://localhost/api/customer_types
 ```
 
 **Note:** Replace `localhost` with your actual domain when deployed in production.
@@ -224,7 +224,7 @@ Customer statuses track the lifecycle stage (e.g., "Lead", "Active", "Inactive")
 
 ```bash
 curl -X POST \
-  https://localhost/api/customer_statuses \
+  http://localhost/api/customer_statuses \
   -H 'Content-Type: application/json' \
   -d '{
     "value": "Active"
@@ -237,7 +237,7 @@ curl -X POST \
 
 ```bash
 curl -X GET \
-  https://localhost/api/customer_statuses
+  http://localhost/api/customer_statuses
 ```
 
 **Note:** Replace `localhost` with your actual domain when deployed in production.
@@ -248,7 +248,7 @@ Verify the service is running:
 
 ```bash
 curl -X GET \
-  https://localhost/api/health
+  http://localhost/api/health
 ```
 
 **Note:** Replace `localhost` with your actual domain when deployed in production.
@@ -257,7 +257,7 @@ curl -X GET \
 
 Access interactive API documentation when running locally:
 
-- **REST API (OpenAPI)**: `https://localhost/api/docs`
-- **GraphQL Playground**: `https://localhost/api/graphql`
+- **REST API (OpenAPI)**: `http://localhost/api/docs`
+- **GraphQL Playground**: `http://localhost/api/graphql`
 
 Learn more about OAuth and other endpoints in [API Endpoints](api-endpoints.md).

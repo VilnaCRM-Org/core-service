@@ -19,7 +19,7 @@ final readonly class RetryAttemptMetric extends BusinessMetric
 
     public function name(): string
     {
-        return 'MessengerRetryAttempts';
+        return 'RetryAttempts';
     }
 
     public function dimensions(): RetryStrategyMetricDimensions

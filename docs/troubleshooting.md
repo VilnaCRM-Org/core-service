@@ -43,7 +43,7 @@ Check that the HTTP stack is running:
 
 ```bash
 make up
-curl -k https://localhost/api/docs
+curl http://localhost/api/docs
 ```
 
 If the route returns an error, inspect application logs:

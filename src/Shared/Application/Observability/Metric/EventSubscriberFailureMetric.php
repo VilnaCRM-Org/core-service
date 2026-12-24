@@ -11,7 +11,7 @@ use App\Shared\Application\Observability\Metric\ValueObject\MetricUnit;
 /**
  * Metric emitted when an event subscriber fails during execution.
  *
- * Used for self-healing: triggers CloudWatch alarm -> GitHub issue -> AI fix.
+ * An alert rule of the chart watches it.
  * Uses pure Value Objects without service dependencies (DDD compliant).
  */
 final readonly class EventSubscriberFailureMetric extends BusinessMetric

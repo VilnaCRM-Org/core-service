@@ -1,0 +1,91 @@
+suite: rollout
+templates: [service.yaml]
+release: { name: core-service, namespace: core-service-test }
+values: [../values-test.yaml]
+tests:
+  - it: runs the image by digest and reports the digest on /ping
+    set:
+      vilna-service.image.digest: sha256:1111111111111111111111111111111111111111111111111111111111111111
+    documentSelector: { path: kind, value: Rollout }
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/vilnacrm-org/core-service@sha256:1111111111111111111111111111111111111111111111111111111111111111
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: BUILD_DIGEST
+            value: sha256:1111111111111111111111111111111111111111111111111111111111111111
+  - it: takes each credential from the Secret
+    documentSelector: { path: kind, value: Rollout }
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: APP_SECRET, valueFrom: { secretKeyRef: { name: core-service, key: APP_SECRET } } }
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: DB_URL, valueFrom: { secretKeyRef: { name: core-service, key: DB_URL } } }
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: REDIS_URL, valueFrom: { secretKeyRef: { name: core-service, key: REDIS_URL } } }
+  - it: restarts the pods when a sealed value changes
+    set:
+      sealedSecret.encryptedData.DB_URL: AgAnotherSealedValueOfTheSameKey
+    documentSelector: { path: kind, value: Rollout }
+    asserts:
+      - notEqual:
+          path: spec.template.metadata.annotations["checksum/sealed-secret"]
+          value: d7c1833c00ce8fbb379d1c88d1c24cab74fc69a6d0bfd1d0682314c0cdad7b53
+  - it: runs without rights, with a read-only file system
+    documentSelector: { path: kind, value: Rollout }
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities: { drop: [ALL] }
+      - equal: { path: spec.template.spec.automountServiceAccountToken, value: false }
+  - it: restarts no pod for an outage of the database
+    documentSelector: { path: kind, value: Rollout }
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].livenessProbe.httpGet.path', value: /ping }
+      - equal: { path: 'spec.template.spec.containers[0].startupProbe.httpGet.path', value: /ping }
+      - equal: { path: 'spec.template.spec.containers[0].readinessProbe.httpGet.path', value: /api/health }
+  - it: asks the tenancy for PostgreSQL and Valkey only
+    documentSelector: { path: kind, value: Rollout }
+    asserts:
+      - equal: { path: 'spec.template.metadata.labels["vilna.io/egress-databases"]', value: 'true' }
+      - equal: { path: 'spec.template.metadata.labels["vilna.io/egress-valkey"]', value: 'true' }
+      - notExists: { path: 'spec.template.metadata.labels["vilna.io/egress"]' }
+  - it: never has fewer pods than asked for
+    documentSelector: { path: kind, value: Rollout }
+    asserts:
+      - equal: { path: spec.strategy.canary.maxUnavailable, value: 0 }
+  - it: measures the new pods of the test cluster once
+    documentSelector: { path: kind, value: Rollout }
+    asserts:
+      - equal: { path: spec.replicas, value: 1 }
+      - equal: { path: spec.template.spec.priorityClassName, value: vilna-test }
+      - equal:
+          path: spec.strategy.canary.steps
+          value:
+            - setWeight: 50
+            - &analysis
+              analysis:
+                templates: [{ templateName: canary-health }]
+                args: [{ name: canary-hash, valueFrom: { podTemplateHashValue: Latest } }]
+  - it: measures the new pods of the production cluster at each step
+    values: [../values-prod.yaml]
+    documentSelector: { path: kind, value: Rollout }
+    asserts:
+      - equal: { path: spec.replicas, value: 2 }
+      - equal: { path: spec.template.spec.priorityClassName, value: vilna-prod }
+      - equal:
+          path: spec.strategy.canary.steps
+          value:
+            - setWeight: 25
+            - *analysis
+            - setWeight: 50
+            - *analysis

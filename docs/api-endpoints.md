@@ -6,7 +6,7 @@ This document outlines the API endpoints in the Core Service, as defined in the 
 
 You can go [here](https://github.com/VilnaCRM-Org/core-service/blob/main/.github/openapi-spec/spec.yaml), to get our OpenAPI specification as a `.yaml` file, and then use [Swagger Editor](https://editor.swagger.io/) to browse it.
 
-If you've set up Core Service **locally**, you can check [this URL](https://localhost/api/docs) to see the same OpenAPI specification with an interactive interface.
+If you've set up Core Service **locally**, you can check [this URL](http://localhost/api/docs) to see the same OpenAPI specification with an interactive interface.
 
 ### How to read the documentation
 
@@ -16,7 +16,7 @@ You can also send a request, by clicking the `Try it out` button in the upper ri
 
 ## GraphQL specification
 
-If you've set up Core Service **locally**, you can check [this URL](https://localhost/api/graphql) to see the GraphQL specification with an interactive GraphQL playground interface.
+If you've set up Core Service **locally**, you can check [this URL](http://localhost/api/graphql) to see the GraphQL specification with an interactive GraphQL playground interface.
 
 ### How to read the documentation
 

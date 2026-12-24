@@ -399,7 +399,7 @@ make doctrine-migrations-migrate
 
 ### Check API Documentation
 
-Visit: `https://localhost/api/docs`
+Visit: `http://localhost/api/docs`
 
 Verify:
 
@@ -411,7 +411,7 @@ Verify:
 
 ```bash
 # Create customer
-curl -X POST https://localhost/api/customers \
+curl -X POST http://localhost/api/customers \
   -H "Content-Type: application/ld+json" \
   -d '{
     "name": "Test Customer",
@@ -423,15 +423,15 @@ curl -X POST https://localhost/api/customers \
   }'
 
 # Get collection
-curl https://localhost/api/customers
+curl http://localhost/api/customers
 
 # Get single customer
-curl https://localhost/api/customers/{id}
+curl http://localhost/api/customers/{id}
 ```
 
 ### Test GraphQL API
 
-Visit: `https://localhost/api/graphql`
+Visit: `http://localhost/api/graphql`
 
 ```graphql
 mutation CreateCustomer {

@@ -21,7 +21,7 @@ final class CacheRefreshMetricTest extends UnitTestCase
         $metric = new CacheHitMetric('customer', 'detail', 2);
         $defaultMetric = new CacheHitMetric('customer', 'detail');
 
-        self::assertSame('CacheHit', $metric->name());
+        self::assertSame('CacheHits', $metric->name());
         self::assertSame(2, $metric->value());
         self::assertSame(1, $defaultMetric->value());
         self::assertSame(MetricUnit::COUNT, $metric->unit()->value());
@@ -35,7 +35,7 @@ final class CacheRefreshMetricTest extends UnitTestCase
     {
         $metric = new CacheMissMetric('customer', 'lookup');
 
-        self::assertSame('CacheMiss', $metric->name());
+        self::assertSame('CacheMisses', $metric->name());
         self::assertSame(1, $metric->value());
         self::assertSame(MetricUnit::COUNT, $metric->unit()->value());
         self::assertSame('customer', $metric->dimensions()->values()->get('Context'));

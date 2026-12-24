@@ -1,0 +1,82 @@
+{{- if .Values.gate.enabled }}
+{{- $g := .Values.gate }}
+{{- $v := index .Values "vilna-service" }}
+{{- $name := printf "%s-gate" $v.name }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "core-service.labels" . | nindent 4 }}
+data:
+  gate.js: |-
+    {{- .Files.Get "files/gate.js" | nindent 4 }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "core-service.labels" . | nindent 4 }}
+  annotations:
+    # Argo CD starts it when the rollout is healthy. A failure fails the sync; it rolls nothing back.
+    argocd.argoproj.io/hook: PostSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  # One attempt: a gate that passes on the second try hides a flaky release.
+  backoffLimit: 0
+  activeDeadlineSeconds: {{ $g.deadlineSeconds }}
+  template:
+    metadata:
+      # Not the labels of the service, which would route requests to this pod. It needs no egress
+      # label: the tenancy lets the pods of one namespace reach each other.
+      labels:
+        app.kubernetes.io/name: {{ $name | quote }}
+        app.kubernetes.io/part-of: vilnacrm
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- with $g.priorityClassName }}
+      priorityClassName: {{ . | quote }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 12345
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: k6
+          image: {{ $g.image | quote }}
+          imagePullPolicy: IfNotPresent
+          args: [run, --no-usage-report, /scripts/gate.js]
+          workingDir: /tmp
+          env:
+            - name: HOME
+              value: /tmp
+            - name: BASE_URL
+              value: {{ printf "http://%s:8080" $v.name | quote }}
+            - name: EXPECTED_DIGEST
+              value: {{ $v.image.digest | quote }}
+            - name: MAX_P95_MS
+              value: {{ $g.maxP95Milliseconds | quote }}
+          resources:
+            {{- toYaml $g.resources | nindent 12 }}
+          securityContext:
+            {{- include "vilna-service.containerSecurityContext" . | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: scripts
+          configMap:
+            name: {{ $name | quote }}
+{{- end }}

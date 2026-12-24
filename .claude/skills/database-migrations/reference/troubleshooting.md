@@ -664,7 +664,7 @@ APP_ENV=dev
 APP_DEBUG=true
 ```
 
-Visit `https://localhost/api/customers` then check profiler toolbar for database queries.
+Visit `http://localhost/api/customers` then check profiler toolbar for database queries.
 
 ### Manual Database Inspection
 

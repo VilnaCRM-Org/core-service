@@ -1,0 +1,27 @@
+# The test cluster, namespace core-service-test (docs/platform.md lists what must exist first).
+sealedSecret:
+  enabled: true
+  # Replace each value with the output of kubeseal for this cluster and namespace.
+  encryptedData:
+    APP_SECRET: AgPlaceholderReplaceWithKubesealOutput
+    DB_URL: AgPlaceholderReplaceWithKubesealOutput
+    REDIS_URL: AgPlaceholderReplaceWithKubesealOutput
+
+gate:
+  enabled: true
+  priorityClassName: vilna-test
+
+vilna-service:
+  replicas: 1
+  priorityClassName: vilna-test
+  image:
+    # Argo CD sets the released digest from release.yaml. This one only renders.
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  canary:
+    steps:
+      - setWeight: 50
+      - analysis:
+          templates:
+            - templateName: canary-health
+  config:
+    LOG_LEVEL: info

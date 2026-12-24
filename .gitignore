@@ -52,3 +52,9 @@ summary.log
 .ralph/logs/
 _bmad/
 _bmad-output/
+
+# The library chart, downloaded by `make chart-library`
+/deploy/chart/charts/
+# Python
+__pycache__/
+.pytest_cache/

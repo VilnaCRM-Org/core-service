@@ -129,7 +129,7 @@ load 'bats-assert/load'
   run cat tests/Load/execute-load-test.sh
   assert_success
   assert_output --partial '-e "K6_SKIP_DURATION_THRESHOLDS=${K6_SKIP_DURATION_THRESHOLDS:-}"'
-  assert_output --partial '-e "LOAD_TEST_API_SCHEME=${LOAD_TEST_API_SCHEME:-https}"'
+  assert_output --partial '-e "LOAD_TEST_API_SCHEME=${LOAD_TEST_API_SCHEME:-http}"'
 }
 
 @test "customer dependency bootstrap tolerates empty collection responses in worker-mode smoke setup" {
@@ -149,15 +149,15 @@ load 'bats-assert/load'
   assert_output --partial "config.apiScheme || 'http'"
 }
 
-@test "worker-mode verification targets the HTTPS listener used by official FrankenPHP Docker" {
+@test "worker-mode verification targets the plain HTTP listener" {
   run sed -n '/^worker-mode-verification:/,/^export-memory-coverage:/p' Makefile
   assert_success
-  assert_output --partial 'LOAD_TEST_API_SCHEME="$${LOAD_TEST_API_SCHEME:-https}"'
-  assert_output --partial 'if [ "$${LOAD_TEST_API_SCHEME:-https}" = "http" ]'
+  assert_output --partial 'LOAD_TEST_API_SCHEME="$${LOAD_TEST_API_SCHEME:-http}"'
+  assert_output --partial 'if [ "$${LOAD_TEST_API_SCHEME:-http}" = "http" ]'
   assert_output --partial 'LOAD_TEST_API_PORT="$${LOAD_TEST_API_PORT:-$$default_load_test_port}"'
 }
 
-@test "Dockerfile uses the labs frontend for COPY --exclude and keeps the var volume in the runtime stage only" {
+@test "Dockerfile uses the labs frontend for COPY --exclude and declares no volume for a read-only root file system" {
   run cat Dockerfile
   assert_success
   assert_output --partial '#syntax=docker/dockerfile:1-labs'
@@ -166,9 +166,9 @@ load 'bats-assert/load'
   assert_output --partial 'frankenphp/healthcheck.php'
   assert_output --partial 'HEALTHCHECK --start-period=60s CMD ["/usr/local/bin/frankenphp-healthcheck"]'
 
-  run grep -c '^VOLUME /srv/app/var/$' Dockerfile
-  assert_success
-  assert_output '1'
+  run grep -c '^VOLUME' Dockerfile
+  assert_failure
+  assert_output '0'
 }
 
 @test "make execute-load-tests-script with scenario parameter" {

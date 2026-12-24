@@ -20,7 +20,7 @@ final readonly class CacheHitMetric extends BusinessMetric
 
     public function name(): string
     {
-        return 'CacheHit';
+        return 'CacheHits';
     }
 
     public function dimensions(): MetricDimensionsInterface

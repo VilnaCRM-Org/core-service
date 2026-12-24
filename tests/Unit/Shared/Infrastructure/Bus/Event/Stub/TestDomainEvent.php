@@ -28,16 +28,14 @@ final class TestDomainEvent extends DomainEvent
         return 'test.domain_event';
     }
 
+    /**
+     * @return array<string, string>
+     */
     public function toPrimitives(): array
     {
         return [
             'id' => $this->id,
             'value' => $this->value,
         ];
-    }
-
-    private function generateEventId(): string
-    {
-        return uniqid('test_domain_event_', true);
     }
 }

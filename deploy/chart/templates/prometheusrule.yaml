@@ -1,0 +1,12 @@
+{{- if .Values.observability.enabled }}
+# files/alerts.yaml, which `make alerts-test` also loads as it is, with the namespace of this release.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ index .Values "vilna-service" "name" | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "core-service.labels" . | nindent 4 }}
+spec:
+  {{- .Files.Get "files/alerts.yaml" | replace "namespace=\"core-service\"" (printf "namespace=%q" .Release.Namespace) | nindent 2 }}
+{{- end }}

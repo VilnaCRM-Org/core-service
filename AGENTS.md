@@ -126,6 +126,9 @@ This project enforces **strict quality thresholds** that MUST NOT be lowered:
 |                  | `make infection`             | Mutation testing        | `testing-workflow`         |
 | **Load Testing** | `make smoke-load-tests`      | Minimal load test       | `load-testing`             |
 |                  | `make load-tests`            | All load tests          | `load-testing`             |
+| **Kubernetes**   | `make chart-test`            | Check the Helm chart    | -                          |
+|                  | `make alerts-test`           | Test alerts, runbooks   | -                          |
+|                  | `make helper-tests`          | Test `scripts/` helpers | -                          |
 | **CI**           | `make ci`                    | Run all CI checks       | `ci-workflow`              |
 | **Database**     | `make setup-test-db`         | Reset test MongoDB      | `database-migrations`      |
 | **API Docs**     | `make generate-openapi-spec` | Export OpenAPI          | `developing-openapi-specs` |

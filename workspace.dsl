@@ -128,13 +128,16 @@ workspace {
                     eventBus = component "InMemorySymfonyEventBus" "Handles event publishing" "EventBus" {
                         tags "Item"
                     }
-                    awsEmfMetricsEmitter = component "AwsEmfBusinessMetricsEmitter" "Emits metrics in AWS EMF format" "Emitter" {
+                    prometheusMetricsEmitter = component "PrometheusBusinessMetricsEmitter" "Counts business metrics in the memory of the pod" "Emitter" {
                         tags "Item"
                     }
                     apiEndpointMetricsSubscriber = component "ApiEndpointBusinessMetricsSubscriber" "Emits metrics for API endpoint invocations" "EventSubscriber" {
                         tags "Item"
                     }
-                    emfPayloadFactory = component "EmfPayloadFactory" "Creates EMF payload objects" "Factory" {
+                    metricsController = component "MetricsController" "Serves /metrics/app on the management port" "Controller" {
+                        tags "Item"
+                    }
+                    prometheusStorage = component "ApcuPrometheusStorage" "Keeps the series that all workers of the pod share" "Storage" {
                         tags "Item"
                     }
                     kernelTerminateEvent = component "KernelTerminateEvent" "Symfony kernel event fired after response is sent" "FrameworkEvent" {
@@ -145,13 +148,13 @@ workspace {
                 database = component "Database" "Stores application data" "MongoDB" {
                     tags "Database"
                 }
-                cache = component "Cache" "Caches application data" "Redis" {
+                cache = component "Cache" "Caches application data" "Valkey" {
                     tags "Database"
                 }
                 messageBroker = component "Message Broker" "Handles asynchronous messaging" "AWS SQS" {
                     tags "Database"
                 }
-                cloudWatch = component "CloudWatch" "AWS CloudWatch for metrics and monitoring" "AWS CloudWatch" {
+                prometheus = component "Prometheus" "Scrapes the metrics and judges a canary" "Prometheus-compatible store" {
                     tags "ExternalService"
                 }
 
@@ -217,9 +220,10 @@ workspace {
                 cachedCustomerRepository -> cacheRefreshPolicyResolver "resolves cache policies"
                 cachedCustomerRepository -> cache "reads and stores entries"
                 cachedCustomerRepository -> mongoCustomerRepository "falls back on misses"
-                businessMetricsEmitterInterface -> awsEmfMetricsEmitter "implemented by"
-                awsEmfMetricsEmitter -> emfPayloadFactory "uses"
-                awsEmfMetricsEmitter -> cloudWatch "sends EMF logs to"
+                businessMetricsEmitterInterface -> prometheusMetricsEmitter "implemented by"
+                prometheusMetricsEmitter -> prometheusStorage "adds to"
+                metricsController -> prometheusStorage "reads"
+                prometheus -> metricsController "scrapes on the management port"
                 apiEndpointMetricsSubscriber -> businessMetricsEmitterInterface "emits via"
             }
         }

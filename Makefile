@@ -42,7 +42,7 @@ DOCKER        = docker
 DOCKER_COMPOSE = docker compose
 SCHEMATHESIS_VERSION ?= 4.15.1
 SCHEMATHESIS_IMAGE ?= schemathesis/schemathesis:$(SCHEMATHESIS_VERSION)
-SCHEMATHESIS_API_URL ?= https://localhost$(if $(strip $(HTTPS_PORT)),:$(HTTPS_PORT),)
+SCHEMATHESIS_API_URL ?= http://localhost$(if $(strip $(HTTP_PORT)),:$(HTTP_PORT),)
 SCHEMATHESIS_REPORT_DIR ?= /tmp/$(PROJECT)-schemathesis-report
 SCHEMATHESIS_OUTPUT_LOG ?= $(SCHEMATHESIS_REPORT_DIR)/schemathesis-output.log
 SCHEMATHESIS_PHASES ?= examples,coverage,fuzzing
@@ -71,6 +71,7 @@ PHP_CS_FIXER  = ./vendor/bin/php-cs-fixer
 DEPTRAC       = ./vendor/bin/deptrac
 INFECTION     = ./vendor/bin/infection
 INFECTION_JOBS ?= 4
+PROMETHEUS_IMAGE = prom/prometheus:v3.8.0@sha256:d936808bdea528155c0154a922cd42fd75716b8bb7ba302641350f9f3eaeba09
 
 # Misc
 .DEFAULT_GOAL = help
@@ -192,6 +193,32 @@ forbid-static-methods: ## Prevent static method declarations in project PHP file
 
 architecture-guard: ## Prevent forbidden production source patterns
 	$(EXEC_ENV) php scripts/check-architecture.php
+
+forbid-legacy-stack: ## Fail when Mercure, EMF or TLS in the container comes back
+	bash scripts/forbid-legacy-stack.sh
+
+security-blockers-guard: ## Fail while a security blocker of the production exposure is open
+	python3 scripts/security_blockers_guard.py
+
+helper-tests: ## Run the tests of the Python helpers in scripts/
+	python3 -m pytest -q -p no:cacheprovider scripts/tests
+
+image-check: ## Check the production image given by IMAGE
+	bash scripts/check-image.sh "$(IMAGE)"
+
+chart-library: ## Download the pinned library chart of the platform
+	bash scripts/chart/library.sh
+
+chart-test: chart-library ## Lint, test and check the Helm chart against the platform
+	bash scripts/chart/test.sh
+
+chart-readiness: ## Refuse placeholders in the values of CHART_ENV (test or prod)
+	python3 scripts/chart/readiness.py --env $(or $(CHART_ENV),test)
+
+alerts-test: ## Test the alert rules and the links to their runbooks
+	$(DOCKER) run --rm -v "$(CURDIR)/deploy/chart:/chart:ro" -v "$(CURDIR)/deploy/tests:/tests:ro" \
+		--entrypoint promtool $(PROMETHEUS_IMAGE) test rules /tests/alerts_test.yaml
+	python3 -m pytest -q -p no:cacheprovider scripts/tests/test_alert_runbooks.py
 
 psalm: forbid-static-methods architecture-guard ## A static analysis tool for finding errors in PHP applications
 	$(EXEC_ENV) $(PSALM)
@@ -355,8 +382,8 @@ negative-tests-with-coverage: ensure-coverage-driver ## Run negative tests with 
 all-tests: unit-tests integration-tests memory-tests behat ## Run unit, integration, memory and e2e tests
 
 worker-mode-verification: ## Run repeated smoke load tests against the running FrankenPHP worker mode stack
-	@default_load_test_port=$$(if [ "$${LOAD_TEST_API_SCHEME:-https}" = "http" ]; then printf '%s' "$${HTTP_PORT:-80}"; else printf '%s' "$${HTTPS_PORT:-443}"; fi); \
-	LOAD_TEST_API_SCHEME="$${LOAD_TEST_API_SCHEME:-https}" \
+	@default_load_test_port=$$(if [ "$${LOAD_TEST_API_SCHEME:-http}" = "http" ]; then printf '%s' "$${HTTP_PORT:-80}"; else printf '%s' "$${HTTPS_PORT:-443}"; fi); \
+	LOAD_TEST_API_SCHEME="$${LOAD_TEST_API_SCHEME:-http}" \
 	LOAD_TEST_API_HOST="$${LOAD_TEST_API_HOST:-localhost}" \
 	LOAD_TEST_API_PORT="$${LOAD_TEST_API_PORT:-$$default_load_test_port}" \
 	SOAK_ITERATIONS="$(SOAK_ITERATIONS)" \
@@ -541,7 +568,6 @@ schemathesis-validate: ensure-test-services reset-db generate-openapi-spec ## Ru
 		-v "$(SCHEMATHESIS_REPORT_DIR):/reports" \
 		$(SCHEMATHESIS_IMAGE) run /schema/spec.yaml \
 		--url "$(SCHEMATHESIS_API_URL)" \
-		--tls-verify false \
 		--checks all \
 		--exclude-checks "$(SCHEMATHESIS_EXCLUDED_CHECKS)" \
 		--phases="$$phases" \
@@ -594,6 +620,7 @@ ci: ## Run comprehensive CI checks (excludes bats and load tests)
 	@failed_checks=""; \
 	echo "1️⃣  Validating repository configuration..."; \
 	if ! make validate-configuration; then failed_checks="$$failed_checks\n❌ configuration validation"; fi; \
+	if ! make forbid-legacy-stack; then failed_checks="$$failed_checks\n❌ legacy stack"; fi; \
 	echo "2️⃣  Validating composer.json and composer.lock..."; \
 	if ! make composer-validate; then failed_checks="$$failed_checks\n❌ composer validation"; fi; \
 	echo "3️⃣  Checking Symfony requirements..."; \

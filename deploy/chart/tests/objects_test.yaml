@@ -1,0 +1,75 @@
+suite: other objects
+release: { name: core-service, namespace: core-service-test }
+values: [../values-test.yaml]
+tests:
+  - it: refuses a sealed Secret without a key that the pod needs
+    template: sealed-secret.yaml
+    set:
+      credentials.keys: [APP_SECRET, DB_URL, REDIS_URL, KAFKA_PASSWORD]
+    asserts:
+      - failedTemplate: { errorPattern: lacks KAFKA_PASSWORD }
+  - it: refuses a sealed key that no pod reads
+    template: sealed-secret.yaml
+    set:
+      credentials.keys: [APP_SECRET, DB_URL]
+    asserts:
+      - failedTemplate: { errorPattern: has REDIS_URL }
+  - it: refuses a plain value as a sealed one
+    template: sealed-secret.yaml
+    set:
+      sealedSecret.encryptedData.APP_SECRET: plain-text
+    asserts:
+      - failedTemplate: { errorPattern: APP_SECRET }
+  - it: refuses a credential in the ConfigMap
+    template: service.yaml
+    set:
+      vilna-service.config.DB_URL: postgresql://user:password@host/db
+    asserts:
+      - failedTemplate: { errorPattern: "invalid propertyName 'DB_URL'" }
+  - it: refuses a public route
+    template: service.yaml
+    set:
+      vilna-service.httpRoute.enabled: true
+    asserts:
+      - failedTemplate: { errorPattern: httpRoute }
+  - it: judges the canary by queries, never by a Job
+    template: analysis.yaml
+    asserts:
+      - lengthEqual: { path: spec.metrics, count: 4 }
+      - notExists: { path: 'spec.metrics[*].provider.job' }
+      - matchRegex: { path: 'spec.metrics[1].provider.prometheus.query', pattern: 'pod=~"core-service-\{\{args\.canary-hash}}-\.\*"' }
+      - equal: { path: 'spec.metrics[1].failureLimit', value: 0 }
+  - it: gates the release that was just deployed
+    template: gate.yaml
+    documentSelector: { path: kind, value: Job }
+    set:
+      vilna-service.image.digest: sha256:1111111111111111111111111111111111111111111111111111111111111111
+    asserts:
+      - equal: { path: 'metadata.annotations["argocd.argoproj.io/hook"]', value: PostSync }
+      - equal: { path: spec.backoffLimit, value: 0 }
+      - equal: { path: spec.template.spec.restartPolicy, value: Never }
+      - equal: { path: spec.template.spec.priorityClassName, value: vilna-test }
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EXPECTED_DIGEST
+            value: sha256:1111111111111111111111111111111111111111111111111111111111111111
+      - notExists: { path: 'spec.template.spec.containers[0].envFrom' }
+  - it: refuses a gate that could run for more than 15 minutes
+    template: gate.yaml
+    set:
+      gate.deadlineSeconds: 901
+    asserts:
+      - failedTemplate: { errorPattern: deadlineSeconds }
+  - it: scrapes both metric paths
+    template: servicemonitor.yaml
+    asserts:
+      - equal:
+          path: spec.endpoints
+          value:
+            - { port: metrics, path: /metrics }
+            - { port: metrics, path: /metrics/app }
+  - it: looks for alerts in the namespace of the release only
+    template: prometheusrule.yaml
+    asserts:
+      - matchRegex: { path: 'spec.groups[0].rules[0].expr', pattern: 'namespace="core-service-test"' }

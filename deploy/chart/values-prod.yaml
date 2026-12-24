@@ -1,0 +1,30 @@
+# The production cluster, namespace core-service (docs/platform.md lists what must exist first).
+sealedSecret:
+  enabled: true
+  # Replace each value with the output of kubeseal for this cluster and namespace.
+  encryptedData:
+    APP_SECRET: AgPlaceholderReplaceWithKubesealOutput
+    DB_URL: AgPlaceholderReplaceWithKubesealOutput
+    REDIS_URL: AgPlaceholderReplaceWithKubesealOutput
+
+gate:
+  enabled: true
+  priorityClassName: vilna-batch
+
+vilna-service:
+  # Requests of 2 x 192Mi, and 192Mi more during a rollout. A third replica breaks the 0.50 GB that
+  # the epic gives this service.
+  replicas: 2
+  priorityClassName: vilna-prod
+  image:
+    # Argo CD sets the released digest from release.yaml. This one only renders.
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  canary:
+    # Shares of the pods: with two replicas, one new pod serves about a third of the requests.
+    steps:
+      - setWeight: 25
+      - analysis: &measured
+          templates:
+            - templateName: canary-health
+      - setWeight: 50
+      - analysis: *measured

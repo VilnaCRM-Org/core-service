@@ -182,7 +182,7 @@ if (response.status === 201) {
 ```javascript
 // Use IRI directly in HTTP requests
 http.del(`${utils.getBaseHttpUrl()}${resourceIri}`);
-// Results in: DELETE https://localhost/api/resources/01234
+// Results in: DELETE http://localhost/api/resources/01234
 ```
 
 ### Extracting IDs from IRIs

@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "core-service chart values",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["canaryHealth", "credentials", "gate", "observability", "sealedSecret", "vilna-service"],
+  "properties": {
+    "global": { "type": "object" },
+    "credentials": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["secretName", "keys"],
+      "properties": {
+        "secretName": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+        "keys": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$" }
+        }
+      }
+    },
+    "sealedSecret": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "encryptedData"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "encryptedData": {
+          "description": "Output of kubeseal --raw. A plain value does not have this form and is refused.",
+          "type": "object",
+          "additionalProperties": { "type": "string", "pattern": "^Ag[A-Za-z0-9+/]{16,}={0,2}$" }
+        }
+      }
+    },
+    "canaryHealth": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "prometheusAddress",
+        "initialDelay",
+        "interval",
+        "count",
+        "window",
+        "maxErrorRatio",
+        "maxP95Seconds"
+      ],
+      "properties": {
+        "prometheusAddress": { "type": "string", "pattern": "^http://" },
+        "initialDelay": { "$ref": "#/$defs/duration" },
+        "interval": { "$ref": "#/$defs/duration" },
+        "count": { "type": "integer", "minimum": 1 },
+        "window": { "$ref": "#/$defs/duration" },
+        "maxErrorRatio": { "type": "number", "minimum": 0, "maximum": 0.01 },
+        "maxP95Seconds": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 }
+      }
+    },
+    "observability": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled"],
+      "properties": { "enabled": { "type": "boolean" } }
+    },
+    "gate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "image", "deadlineSeconds", "maxP95Milliseconds", "resources"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "image": { "type": "string", "pattern": "^docker\\.io/grafana/k6@sha256:[0-9a-f]{64}$" },
+        "deadlineSeconds": { "type": "integer", "minimum": 30, "maximum": 900 },
+        "maxP95Milliseconds": { "type": "integer", "minimum": 1, "maximum": 1000 },
+        "priorityClassName": { "type": "string" },
+        "resources": { "type": "object" }
+      }
+    },
+    "vilna-service": {
+      "description": "Rules of this service on top of the library's own schema.",
+      "type": "object",
+      "required": ["name", "image", "config"],
+      "properties": {
+        "name": { "const": "core-service" },
+        "image": {
+          "type": "object",
+          "properties": { "repository": { "const": "ghcr.io/vilnacrm-org/core-service" } }
+        },
+        "config": {
+          "description": "Goes into a ConfigMap, so a credential has no place here.",
+          "type": "object",
+          "propertyNames": {
+            "not": { "pattern": "SECRET|PASSWORD|TOKEN|CREDENTIAL|(DB|DATABASE|REDIS|VALKEY)_URL|_KEY$" }
+          }
+        },
+        "httpRoute": {
+          "description": "The API gateway is the only way in (docs/platform.md).",
+          "type": "object",
+          "properties": { "enabled": { "const": false } }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "duration": { "type": "string", "pattern": "^[1-9][0-9]*[smh]$" }
+  }
+}
