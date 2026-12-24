@@ -6,6 +6,7 @@ Usage: scripts/chart/readiness.py --env test|prod [--values FILE]
 It prints names, never a value. Exit status: 0 the values are complete, 1 a placeholder is left.
 """
 import argparse
+import json
 import re
 import sys
 from pathlib import Path
@@ -18,6 +19,21 @@ BLOB = re.compile(r"[A-Za-z0-9+/]{600,}={0,2}")
 
 
 def findings(values):
+    return sealed_findings(values) + keyset_findings(values)
+
+
+def keyset_findings(values):
+    """Without the public key of user-service the service refuses every request."""
+    config = (values.get("vilna-service") or {}).get("config") or {}
+    try:
+        keys = json.loads(config["JWT_PUBLIC_KEYSET"])["keys"]
+        valid = bool(keys) and all(key["kty"] == "RSA" and key["n"] and "d" not in key for key in keys)
+    except (KeyError, TypeError, ValueError):
+        valid = False
+    return [] if valid else ["vilna-service.config.JWT_PUBLIC_KEYSET holds no public RSA key"]
+
+
+def sealed_findings(values):
     sealed = (values.get("sealedSecret") or {}).get("encryptedData") or {}
     if not sealed:
         return ["sealedSecret.encryptedData is empty"]

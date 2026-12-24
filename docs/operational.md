@@ -110,11 +110,22 @@ The Job `core-service-gate` failed after a sync. **The new version already serve
 1. Read the cause: `kubectl -n core-service logs job/core-service-gate`.
 2. `the service runs …, expected …`: the rollout did not finish or was aborted. Look at its analysis: `kubectl -n core-service get analysisrun`.
 3. A failed check names the endpoint. If users are affected, do a [rollback](#rollback).
-4. Only the limit for the p95 latency failed: compare with `CoreServiceLatencyHigh`, and sync again when the load is normal.
+4. `… needs a token` failed: the service answers a request without a token. Treat it as an incident, and do a [rollback](#rollback) at once.
+5. Only the limit for the p95 latency failed: compare with `CoreServiceLatencyHigh`, and sync again when the load is normal.
 
 ### Out of sync
 
 Argo CD shows `OutOfSync`. See the difference with `argocd app diff`. A manual change is reverted by a sync. If the sync itself fails, its message names the refused object: admission, quota (`kubectl -n core-service describe resourcequota`) or a `SealedSecret` that was sealed for another cluster or namespace.
+
+### Every request gets 401
+
+No alert reports this, because 401 is not an error of the service. The gate cannot see it either: it has no token.
+
+1. `kubectl -n core-service get configmap -o yaml` shows `JWT_ISSUER`, `JWT_AUDIENCE` and `JWT_PUBLIC_KEYSET`. An empty key set refuses everybody.
+2. user-service signs with a new key: add its public half to `JWT_PUBLIC_KEYSET` in the values file and keep the old one. The pods restart by themselves.
+3. The gateway does not pass the token on: its upstream needs `forwardCredentials: true` ([platform.md](platform.md#who-may-call-the-service)).
+4. The log says why a token was refused: `An error occurred while decoding and validating the token`, with the reason in `context.error` and never the token. An expired token gives the same line, so single lines are normal.
+5. The clocks of the nodes differ: the service accepts no token from the future.
 
 ### CoreServiceDown
 

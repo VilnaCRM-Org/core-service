@@ -4,6 +4,7 @@ App\Internal\HealthCheck\Domain\ValueObject\HealthCheck:
       uriTemplate: '/health'
       controller: 'App\Internal\HealthCheck\Application\Controller\HealthCheckController'
       openapi:
+        security: []
         responses:
           '204':
             description: 'Health check passed with no content to return.'

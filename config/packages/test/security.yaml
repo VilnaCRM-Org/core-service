@@ -1,0 +1,4 @@
+# Every test client is an administrator, unless a test says otherwise (tests/access_token.php).
+parameters:
+  test.client.parameters:
+    HTTP_AUTHORIZATION: 'Bearer %env(TEST_ACCESS_TOKEN)%'

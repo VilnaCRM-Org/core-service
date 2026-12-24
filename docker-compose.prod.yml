@@ -1,8 +1,11 @@
 # Production environment override
 services:
   php:
-    # The image holds no settings. This file has the values for local use only.
-    env_file: .env
+    # The image holds no settings. These files have the values for local use only; `make start` or
+    # `make up` writes the second one.
+    env_file:
+      - .env
+      - .jwt/keyset.env
     environment:
       APP_ENV: prod
       APP_SECRET: ${APP_SECRET}

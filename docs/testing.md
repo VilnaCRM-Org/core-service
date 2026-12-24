@@ -94,7 +94,6 @@ FrankenPHP worker mode keeps the Symfony kernel and container alive across reque
 
 - The application now runs through FrankenPHP worker mode in the default Docker stack, but the PHPUnit suite itself remains the primary retained-object detector because it can pinpoint specific leaked objects and reset failures.
 - The current PHPUnit stack is `10.5`, while the upstream `ObjectDeallocationCheckerKernelTestCaseTrait` from `shipmonk/memory-scanner` targets PHPUnit 11+. The repository therefore uses a local manual bridge around `ObjectDeallocationChecker` until PHPUnit is upgraded.
-- The committed repository still lacks a real authenticated route and firewall configuration, so authenticated same-kernel memory coverage remains blocked on a follow-up implementation.
 
 ### Execution
 

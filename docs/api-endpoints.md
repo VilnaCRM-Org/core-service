@@ -28,6 +28,22 @@ Learn more about [GraphQL Queries and Mutations](https://graphql.org/learn/queri
 
 Learn more about [Developer Guide](developer-guide.md).
 
+## Access token
+
+Every endpoint needs an access token, except `/api/health` and `/api/docs`. Customer types and statuses can only be changed with `ROLE_ADMIN` ([Security](security.md#authentication-and-authorization)). On the local stack, print a token that is valid for one hour:
+
+```bash
+make dev-token
+```
+
+Paste it into **Authorize** on the page of the API documentation, or send it yourself:
+
+```bash
+curl --header "Authorization: Bearer $(make --silent dev-token ROLE=ROLE_USER)" http://localhost/api/customers
+```
+
+In the GraphQL IDE, add `{"Authorization": "Bearer <token>"}` under **Headers**.
+
 ## Available REST API Endpoints
 
 ### Customer Endpoints

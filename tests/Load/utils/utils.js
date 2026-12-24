@@ -77,9 +77,18 @@ export default class Utils {
     return this.graphQLIdPrefix;
   }
 
+  getAuthorization() {
+    return { Authorization: `Bearer ${__ENV.LOAD_TEST_ACCESS_TOKEN}` };
+  }
+
+  getAuthorizedHeader() {
+    return { headers: this.getAuthorization() };
+  }
+
   getJsonHeader() {
     return {
       headers: {
+        ...this.getAuthorization(),
         Accept: 'application/ld+json',
         'Content-Type': 'application/ld+json',
       },
@@ -89,6 +98,7 @@ export default class Utils {
   getGraphQLHeader() {
     return {
       headers: {
+        ...this.getAuthorization(),
         'Content-Type': 'application/json',
       },
     };
@@ -97,6 +107,7 @@ export default class Utils {
   getMergePatchHeader() {
     return {
       headers: {
+        ...this.getAuthorization(),
         'Content-Type': 'application/merge-patch+json',
       },
     };

@@ -26,6 +26,7 @@ Required production values include:
 - `DB_URL`
 - `REDIS_URL`
 - `TRUSTED_PROXIES`, the networks whose `X-Forwarded-*` headers count
+- `JWT_ISSUER`, `JWT_AUDIENCE` and `JWT_PUBLIC_KEYSET`, the tokens that the service accepts
 - `MESSAGE_BROKER_ADDRESS`, empty without a broker
 - `DOMAIN_EVENTS_TRANSPORT_DSN`
 - `FAILED_DOMAIN_EVENTS_TRANSPORT_DSN`
@@ -54,7 +55,7 @@ See [advanced-configuration.md](advanced-configuration.md) for the complete envi
    - `make behat`
 4. Publish the immutable image to the registry used by the deployment platform.
 5. Roll out the image with the approved production environment variables.
-6. Run smoke checks against `/api/health`, `/api/docs`, and one read-only collection endpoint.
+6. Run smoke checks against `/api/health`, `/api/docs`, and check that `/api/customers` answers 401 without a token and 200 with one.
 
 ## Database and Queue Preparation
 

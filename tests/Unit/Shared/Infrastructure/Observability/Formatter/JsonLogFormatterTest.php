@@ -24,6 +24,7 @@ final class JsonLogFormatterTest extends UnitTestCase
             'none' => null,
             'exception' => $exception,
             'request' => new Request(),
+            'trace' => '#0 a.php(1): f()',
         ]);
 
         self::assertStringContainsString('GET /a/b', $line);

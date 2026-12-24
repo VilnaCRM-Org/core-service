@@ -1,5 +1,4 @@
 """Tests of scripts/chart/platform_check.py and scripts/chart/readiness.py."""
-import copy
 
 import pytest
 
@@ -43,10 +42,22 @@ def test_what_the_platform_owns_or_refuses_is_reported():
     assert len(problems) == 3
 
 
+def ready(sealed=None, keyset='{"keys": [{"kty": "RSA", "n": "AQAB", "e": "AQAB"}]}'):
+    return {"sealedSecret": {"encryptedData": sealed or {"DB_URL": "Ag" + "A" * 700}},
+            "vilna-service": {"config": {"JWT_PUBLIC_KEYSET": keyset}}}
+
+
 def test_only_the_output_of_kubeseal_is_ready():
-    values = {"sealedSecret": {"encryptedData": {"DB_URL": "Ag" + "A" * 700, "APP_SECRET": "AgPlaceholder"}}}
-    assert readiness.findings(values) == ["sealedSecret.encryptedData.APP_SECRET is no output of kubeseal --raw"]
-    complete = copy.deepcopy(values)
-    complete["sealedSecret"]["encryptedData"].pop("APP_SECRET")
-    assert readiness.findings(complete) == []
-    assert readiness.findings({}) == ["sealedSecret.encryptedData is empty"]
+    assert readiness.findings(ready()) == []
+    assert readiness.findings(ready({"DB_URL": "Ag" + "A" * 700, "APP_SECRET": "AgPlaceholder"})) == [
+        "sealedSecret.encryptedData.APP_SECRET is no output of kubeseal --raw"]
+    assert "sealedSecret.encryptedData is empty" in readiness.findings({})
+
+
+@pytest.mark.parametrize("keyset", [
+    None, "", "no json", "[]", '{"keys": []}', '{"keys": [{"kty": "oct", "k": "AQAB"}]}',
+    '{"keys": [{"kty": "RSA", "n": "AQAB", "e": "AQAB", "d": "AQAB"}]}',
+])
+def test_a_keyset_without_a_public_key_is_not_ready(keyset):
+    assert readiness.findings(ready(keyset=keyset)) == [
+        "vilna-service.config.JWT_PUBLIC_KEYSET holds no public RSA key"]

@@ -1,4 +1,4 @@
-// The gate after a deploy: GET requests and one GraphQL query, no write. Run by templates/gate.yaml.
+// The gate after a deploy: health, release and closed doors, no write. Run by templates/gate.yaml.
 import http from 'k6/http';
 import { check } from 'k6';
 
@@ -23,28 +23,26 @@ export function setup() {
   }
 }
 
-function collection(path) {
-  const response = http.get(`${url}${path}`, { headers: { Accept: 'application/ld+json' } });
-  check(response, {
-    [`${path} answers 200`]: r => r.status === 200,
-    [`${path} is a collection`]: r => Array.isArray(r.json('member')),
-  });
+// Without a token the service must refuse, so the gate reads no data. A token for the gate would
+// need an account of its own (docs/platform.md, "Who may call the service").
+function refusesAStranger(name, response) {
+  check(response, { [`${name} needs a token`]: r => r.status === 401 });
 }
 
 export default function gate() {
   check(http.get(`${url}/api/health`), { 'the service is healthy': r => r.status === 204 });
 
-  collection('/api/customers?itemsPerPage=1');
-  collection('/api/customer_types?itemsPerPage=1');
-  collection('/api/customer_statuses?itemsPerPage=1');
+  const refused = { responseCallback: http.expectedStatuses(401) };
+  for (const path of ['/api/customers', '/api/customer_types', '/api/customer_statuses']) {
+    refusesAStranger(path, http.get(`${url}${path}`, refused));
+  }
 
   const query = JSON.stringify({ query: '{ customers(first: 1) { edges { node { id } } } }' });
   const answer = http.post(`${url}/api/graphql`, query, {
     headers: { 'Content-Type': 'application/json' },
+    ...refused,
   });
-  check(answer, {
-    'GraphQL answers without an error': r => r.status === 200 && r.json('errors') === undefined,
-  });
+  refusesAStranger('GraphQL', answer);
 
   const metrics = http.get(`${url}/metrics/app`, { responseCallback: http.expectedStatuses(404) });
   check(metrics, { 'the API port serves no metrics': r => r.status === 404 });

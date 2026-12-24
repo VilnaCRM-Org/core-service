@@ -48,7 +48,7 @@ private function getStatusName(string $statusId): string
 
 ```bash
 # Run the endpoint
-curl http://localhost/api/customers
+curl -H "Authorization: Bearer $(make --silent dev-token)" http://localhost/api/customers
 
 # Check profiler
 open http://localhost/_profiler
@@ -79,7 +79,7 @@ db.setProfilingLevel(2, { slowms: 100 })
 
 ```bash
 # Run endpoint
-curl http://localhost/api/customers
+curl -H "Authorization: Bearer $(make --silent dev-token)" http://localhost/api/customers
 ```
 
 ```javascript
@@ -301,7 +301,7 @@ db.setProfilingLevel(2, { slowms: 100 });
 ### Step 2: Run Endpoint Again
 
 ```bash
-curl http://localhost/api/customers
+curl -H "Authorization: Bearer $(make --silent dev-token)" http://localhost/api/customers
 ```
 
 ### Step 3: Check Query Count

@@ -22,6 +22,7 @@ default:
       contexts:
         - App\Tests\Behat\CustomerContext\CustomerContext
         - App\Tests\Behat\GraphQLContext\GraphQLContext
+        - App\Tests\Behat\SecurityContext\SecurityContext
         - TwentytwoLabs\BehatOpenApiExtension\Context\DebugContext: ~
         - TwentytwoLabs\BehatOpenApiExtension\Context\RestContext: ~
         - TwentytwoLabs\BehatOpenApiExtension\Context\JsonContext: ~

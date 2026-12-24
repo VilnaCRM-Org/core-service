@@ -55,6 +55,10 @@ make execute-load-tests-script scenario=cacheReadWriteRace
 ./tests/Load/execute-load-test.sh cacheReadWriteRace false true false false average-
 ```
 
+### Access Token
+
+The scripts sign a token of an administrator with `scripts/dev_token.py`. It is valid for one hour and only for the local stack. To test another environment, put a token of that environment into `LOAD_TEST_ACCESS_TOKEN`.
+
 ### Available Test Types
 
 Load test parameters are configured in `config.json.dist`:

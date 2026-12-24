@@ -76,7 +76,7 @@ db.setProfilingLevel(2, { slowms: 100 });
 
 ```bash
 # Test endpoint
-curl http://localhost/api/your-endpoint
+curl -H "Authorization: Bearer $(make --silent dev-token)" http://localhost/api/your-endpoint
 ```
 
 ```javascript

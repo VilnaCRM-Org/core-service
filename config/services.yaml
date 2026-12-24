@@ -125,6 +125,11 @@ services:
       $maxMutationFields: '%app.graphql.max_mutation_fields%'
       $maxPageItems: '%app.max_page_items%'
 
+  App\Shared\Infrastructure\Validator\StrictAccessTokenValidator:
+    decorates: 'security.access_token_handler.main'
+    arguments:
+      $inner: '@.inner'
+
   App\Shared\Infrastructure\RetryStrategy\InfiniteRetryStrategy:
     arguments:
       $delayMs: '%env(int:MESSENGER_RETRY_DELAY_MS)%'

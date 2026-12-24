@@ -22,6 +22,7 @@ docs/
 public/bundles/
 tests/
 var/
+.jwt/
 vendor/
 # Tooling, plans and deployment files: nothing the application reads at run time.
 .agents/

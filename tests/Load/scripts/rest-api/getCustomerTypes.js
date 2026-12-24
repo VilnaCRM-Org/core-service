@@ -34,7 +34,10 @@ export default function getCustomerTypes() {
   const filters = ['', '?page=1', '?itemsPerPage=10', '?order[ulid]=desc', '?order[value]=asc'];
 
   const filter = filters[Math.floor(Math.random() * filters.length)];
-  const response = http.get(`${utils.getBaseUrl()}/customer_types${filter}`);
+  const response = http.get(
+    `${utils.getBaseUrl()}/customer_types${filter}`,
+    utils.getAuthorizedHeader()
+  );
 
   utils.checkResponse(response, 'is status 200', res => res.status === 200);
 }
@@ -43,7 +46,7 @@ export function teardown(data) {
   // Clean up test customer types
   if (data.typeIds) {
     data.typeIds.forEach(typeId => {
-      http.del(`${utils.getBaseDomain()}${typeId}`);
+      http.del(`${utils.getBaseDomain()}${typeId}`, null, utils.getAuthorizedHeader());
     });
   }
 }

@@ -82,6 +82,12 @@ vilna-service:
     LOG_LEVEL: warning
     # The pod network of k3s: only a proxy in the cluster may name the client address.
     TRUSTED_PROXIES: 10.42.0.0/16
+    # The service checks the access token of each request itself. It accepts the tokens of
+    # user-service that one of these public keys signed (a JSON Web Key Set). No key: every request
+    # gets 401.
+    JWT_ISSUER: vilnacrm-user-service
+    JWT_AUDIENCE: vilnacrm-api
+    JWT_PUBLIC_KEYSET: '{"keys":[]}'
     # A fixed count, because the default is twice the CPUs of the node.
     FRANKENPHP_CONFIG: num_threads 5
     FRANKENPHP_WORKER_CONFIG: num 4

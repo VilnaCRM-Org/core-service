@@ -8,14 +8,14 @@ What the k3s platform of `VilnaCRM-Org/bootstrap-infrastructure` accepts, how `d
 
 | Story                             | State                                                                                                                                                                                                                                                                     |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| S15.1 Security blockers           | List, guard and two of five fixes are done ([security-blockers.md](security-blockers.md)). 330, 332 and 343 are open                                                                                                                                                      |
+| S15.1 Security blockers           | List, guard and four of five fixes are done ([security-blockers.md](security-blockers.md)). 343 is open                                                                                                                                                                   |
 | S15.2 Mercure, plain HTTP, image  | Done                                                                                                                                                                                                                                                                      |
 | S15.3 Kafka, UUID v7, worker      | Only the event ids are UUID v7. The rest is described under [Messages](#messages)                                                                                                                                                                                         |
-| S15.4 Metrics and probes          | Partly. Open: the audit log line, because no caller is proven yet; the ban of all SQS references, because the local queue needs them until Kafka; the metrics of the worker, see [Messages](#messages)                                                                    |
+| S15.4 Metrics and probes          | Partly. Open: the audit log line (the caller is known now, the line is not written); the ban of all SQS references, because the local queue needs them until Kafka; the metrics of the worker, see [Messages](#messages)                                                  |
 | S15.5 Valkey and flags            | Valkey is done ([advanced-configuration.md](advanced-configuration.md#valkey)). The flag platform is not part of this work                                                                                                                                                |
 | S15.6 Chart, values, Tilt, routes | Done and checked by rendering, not in a cluster. `deploy/Tiltfile` was never run. The migration Job, the worker and the topics follow with E32 and Kafka                                                                                                                  |
-| S15.7 Import of live data         | Not started. It applies only if live data exists, and needs PostgreSQL                                                                                                                                                                                                    |
-| S15.8 Exposure in steps           | Not started. It needs a deployed service and closed blockers                                                                                                                                                                                                              |
+| S15.7 Import of live data         | Not needed: the epic calls it superseded, because no live store exists (decision of the owner, 2026-12-12)                                                                                                                                                                |
+| S15.8 Exposure in steps           | Not started. It needs a deployed service, a closed blocker 343, and the token of a test user                                                                                                                                                                              |
 | S15.9 Gate and runbooks           | Gate, alerts and [runbooks](operational.md#runbooks) are done and tested without a cluster. Missing: a dashboard, which the platform cannot load, and `deployed-verify.yml` with the status `deploy/verify` (S37.3), which does not exist in bootstrap-infrastructure yet |
 
 ## What the platform accepts and what the chart does
@@ -33,7 +33,7 @@ What the k3s platform of `VilnaCRM-Org/bootstrap-infrastructure` accepts, how `d
 
 `make chart-test` repeats the comparison: it renders both environments as Argo CD does, checks the schemas, runs the checker of the pinned commit and adds up the quota.
 
-**The canary is weaker than a test of the endpoints.** While nobody calls the service, only the probes make requests. The canary then proves that the new pods start, reach the database and answer the health check. The gate Job after the sync calls the endpoints.
+**The canary is weaker than a test of the endpoints.** While nobody calls the service, only the probes make requests. The canary then proves that the new pods start, reach the database and answer the health check. The gate Job after the sync checks the health, the release and that a request without a token is refused. It has no token, so it reads no data.
 
 ## Prerequisites before the first deploy
 
@@ -52,7 +52,20 @@ Nothing of this section exists today.
 | Offline checker | `SealedSecret` as an admitted kind (`AD005`)                                                                             |
 | Observability   | The namespace in `watch`, `watchNamespaces`, `targets` and `platform/rbac/observability.yaml`, and a receiver for alerts |
 | Releases        | `release-pr.yml`, `promote.yml` and the release baselines know only `website`                                            |
-| Routes          | The gateway must read `deploy/routes/core-service.json`, after blockers 330 and 332 are closed                           |
+| Routes          | The gateway must read `deploy/routes/core-service.json`, after blocker 343 is closed                                     |
+
+### Who may call the service
+
+The gateway and the service both check the access token of user-service ([security.md](security.md#authentication-and-authorization)). This needs:
+
+| Who          | What                                                                                                                                                                                                      |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| API gateway  | The upstream of core-service with `forwardCredentials: true`. Without it the gateway removes the token, and every request gets 401                                                                        |
+| user-service | Its public signing key as a JSON Web Key Set, one per environment. It goes into `vilna-service.config.JWT_PUBLIC_KEYSET` of the values file. It is no secret; `make chart-readiness` refuses an empty set |
+| user-service | `ROLE_ADMIN` in the token of an administrator. Nobody gets it today                                                                                                                                       |
+| Platform     | A test account for the gate, so that it can read data                                                                                                                                                     |
+
+`deploy/routes/core-service.json` still leaves out GraphQL and the writes on types and statuses. Add them when an administrator can get a token.
 
 ### Data services
 
@@ -105,9 +118,9 @@ What S15.3 needs, in this order. The outbox is a table, so it must follow the mo
 
 1. Merge the move to PostgreSQL (E32), with an index for the filters of blocker 343 and the migration Job.
 2. Create the tenant, the database and the Valkey user in the test cluster.
-3. Seal the three values for test and commit them.
+3. Seal the three values for test, add the public key of user-service, and commit both.
 4. Create the environment `publish` with its two secrets, then set `CORE_SERVICE_PUBLISH_ENABLED` to `true`.
 5. Merge to `main`. The release App opens a pull request with the digest; merge it, and Argo CD deploys to test.
 6. Check the gate and the alerts in test.
-7. Close 330 and 332, then run `make security-blockers-guard`. It must pass before production gets a route.
+7. Close the issues of the blockers, then run `make security-blockers-guard`. It must pass before production gets a route.
 8. Repeat steps 2 and 3 for production, and promote.

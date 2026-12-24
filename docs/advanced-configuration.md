@@ -37,6 +37,10 @@ The Core Service utilizes environment variables for configuration to ensure that
 - `DEAD_DOMAIN_EVENTS_TRANSPORT_DSN`: The Messenger DSN for domain events that failed for good.
 - `LOG_LEVEL`: The lowest level that the production log shows.
 - `TRUSTED_PROXIES`: The networks whose `X-Forwarded-*` headers count, for Caddy and Symfony. Empty: nobody is trusted.
+- `JWT_ISSUER`: The `iss` of the access tokens that the service accepts.
+- `JWT_AUDIENCE`: The `aud` of these tokens.
+- `JWT_PUBLIC_KEYSET`: The public RSA keys of user-service as a JSON Web Key Set, in the production environment. With `{"keys":[]}` every request gets 401.
+- `JWT_PUBLIC_KEYSET_FILE`: A file with this set, in the dev and test environments: `.jwt/keyset.json` by default. `make start` writes it.
 - `BUILD_DIGEST`: The release that `/ping` names in `X-Build-Digest`.
 - `SERVER_NAME`: The listen address of the API, `:8080` by default. The container never serves TLS.
 - `METRICS_ADDRESS`: The listen address of the metrics, `:9090` by default. Do not publish it.

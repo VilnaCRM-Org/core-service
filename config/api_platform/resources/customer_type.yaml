@@ -15,17 +15,21 @@ App\Core\Customer\Domain\Entity\CustomerType:
         - mongodb.range
     ApiPlatform\Metadata\Get: ~
     ApiPlatform\Metadata\Put:
+      security: "is_granted('ROLE_ADMIN')"
       input: App\Core\Customer\Application\DTO\TypePut
       processor: App\Core\Customer\Application\Processor\CustomerTypePutProcessor
       denormalizationContext:
         allow_extra_attributes: false
     ApiPlatform\Metadata\Patch:
+      security: "is_granted('ROLE_ADMIN')"
       input: App\Core\Customer\Application\DTO\TypePatch
       processor: App\Core\Customer\Application\Processor\CustomerTypePatchProcessor
       denormalizationContext:
         allow_extra_attributes: true
-    ApiPlatform\Metadata\Delete: ~
+    ApiPlatform\Metadata\Delete:
+      security: "is_granted('ROLE_ADMIN')"
     ApiPlatform\Metadata\Post:
+      security: "is_granted('ROLE_ADMIN')"
       input: App\Core\Customer\Application\DTO\TypeCreate
       processor: App\Core\Customer\Application\Processor\CreateTypeProcessor
       denormalizationContext:
@@ -46,6 +50,7 @@ App\Core\Customer\Domain\Entity\CustomerType:
       paginationType: cursor
     ApiPlatform\Metadata\GraphQl\Mutation:
       name: create
+      security: "is_granted('ROLE_ADMIN')"
       input: App\Core\Customer\Application\DTO\TypeCreate
       processor: App\Core\Customer\Application\Processor\CreateTypeProcessor
       denormalizationContext:
@@ -53,11 +58,13 @@ App\Core\Customer\Domain\Entity\CustomerType:
     update_mutation:
       class: ApiPlatform\Metadata\GraphQl\Mutation
       name: update
+      security: "is_granted('ROLE_ADMIN')"
       input: App\Core\Customer\Application\DTO\TypePatch
       processor: App\Core\Customer\Application\Processor\CustomerTypePatchProcessor
       denormalizationContext:
         allow_extra_attributes: true
     ApiPlatform\Metadata\GraphQl\DeleteMutation:
       name: delete
+      security: "is_granted('ROLE_ADMIN')"
       normalizationContext:
         groups: ['deleteMutationOutput']

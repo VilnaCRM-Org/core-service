@@ -48,7 +48,26 @@ Our CI pipeline incorporates security checks to ensure the ongoing security of t
 - **Logs:** query strings, referrers and e-mail addresses are taken out of the access log and the application log. A phone number in an error message is not recognised.
 - **Limits:** 30 items per page, 5 mutations per GraphQL request.
 
-The service has **no authentication of its own** yet. It must not be reachable from outside the cluster until the blockers of [security-blockers.md](security-blockers.md) are closed.
+## Authentication and Authorization
+
+The API gateway checks the caller, and the service checks the same access token again. So a request that goes around the gateway gets nothing. The rules are in `config/packages/security.yaml`.
+
+| Subject   | Rule                                                                                                                  |
+| --------- | --------------------------------------------------------------------------------------------------------------------- |
+| Token     | A JWT that user-service signed with RS256, in the header `Authorization: Bearer` or in the cookie `__Host-auth_token` |
+| Checked   | Signature, issuer, audience, `exp`, `nbf` and `iat`, without a tolerance: the clocks of the nodes must agree          |
+| Roles     | A token without a list of roles is refused                                                                            |
+| No token  | Only `/api/health`, `/api/docs` and the page of the GraphQL IDE, which is off in production                           |
+| Customers | Any user (`ROLE_USER`). The token of another service (`ROLE_SERVICE`) gets 403                                        |
+| Reference | Everybody with `ROLE_USER` reads customer types and statuses. Only `ROLE_ADMIN` creates, changes or deletes them      |
+| Answers   | 401 without a valid token, always with the same text; 403 without the role                                            |
+
+Limits of this design:
+
+- The service cannot see that a session was revoked. The gateway does; the service accepts the token until it expires. user-service and the gateway set the limit of 15 minutes; this service does not check it.
+- The service relies on the gateway for the protection against cross-site requests with the cookie.
+- user-service issues no `ROLE_ADMIN` yet. Until it does, nobody changes types and statuses through the API.
+- A new signing key must be in `JWT_PUBLIC_KEYSET` before user-service uses it. The set can hold the old and the new key at the same time.
 
 ## Reporting Security Vulnerabilities
 

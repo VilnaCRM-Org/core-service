@@ -11,6 +11,7 @@ Before you begin, ensure you have the following installed on your system:
 - Docker 25.0.3+
 - Docker Compose 2.24.5+
 - Git 2.34.1+
+- Python 3.8+ and OpenSSL, for the local access tokens
 
 If you prefer a workspace-managed environment, use the included devcontainer setup in `.devcontainer/` and skip local prerequisite installation.
 

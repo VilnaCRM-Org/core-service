@@ -79,7 +79,7 @@ export function setup() {
     console.error(`Response: ${statusResponse.body}`);
 
     // Clean up type before returning
-    http.del(`${utils.getBaseDomain()}${type['@id']}`);
+    http.del(`${utils.getBaseDomain()}${type['@id']}`, null, utils.getAuthorizedHeader());
     return { type: null, status: null };
   }
 
@@ -192,7 +192,11 @@ export function teardown(data) {
     console.log(`Cleaning up ${data.createdCustomers.length} customers...`);
 
     data.createdCustomers.forEach(customerIri => {
-      const response = http.del(`${utils.getBaseDomain()}${customerIri}`);
+      const response = http.del(
+        `${utils.getBaseDomain()}${customerIri}`,
+        null,
+        utils.getAuthorizedHeader()
+      );
 
       if (response.status === 204) {
         console.log(`Deleted customer: ${customerIri}`);
@@ -204,7 +208,11 @@ export function teardown(data) {
 
   // Clean up customer status
   if (data.status) {
-    const response = http.del(`${utils.getBaseDomain()}${data.status['@id']}`);
+    const response = http.del(
+      `${utils.getBaseDomain()}${data.status['@id']}`,
+      null,
+      utils.getAuthorizedHeader()
+    );
 
     if (response.status === 204) {
       console.log(`Deleted status: ${data.status['@id']}`);
@@ -215,7 +223,11 @@ export function teardown(data) {
 
   // Clean up customer type
   if (data.type) {
-    const response = http.del(`${utils.getBaseDomain()}${data.type['@id']}`);
+    const response = http.del(
+      `${utils.getBaseDomain()}${data.type['@id']}`,
+      null,
+      utils.getAuthorizedHeader()
+    );
 
     if (response.status === 204) {
       console.log(`Deleted type: ${data.type['@id']}`);

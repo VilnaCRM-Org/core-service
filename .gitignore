@@ -7,6 +7,7 @@
 /config/reference.php
 /public/bundles/
 /var/
+/.jwt/
 /vendor/
 ###< symfony/framework-bundle ###
 

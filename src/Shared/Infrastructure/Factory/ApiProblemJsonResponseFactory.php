@@ -10,14 +10,31 @@ final class ApiProblemJsonResponseFactory
 {
     public function createNotFoundResponse(): JsonResponse
     {
+        return $this->create(JsonResponse::HTTP_NOT_FOUND, 'An error occurred', 'Not Found');
+    }
+
+    public function createUnauthorizedResponse(): JsonResponse
+    {
+        $response = $this->create(
+            JsonResponse::HTTP_UNAUTHORIZED,
+            'Unauthorized',
+            'Authentication credentials are missing or invalid.'
+        );
+        $response->headers->set('WWW-Authenticate', 'Bearer');
+
+        return $response;
+    }
+
+    private function create(int $status, string $title, string $detail): JsonResponse
+    {
         $response = new JsonResponse(
             [
-                'title' => 'An error occurred',
-                'detail' => 'Not Found',
-                'status' => JsonResponse::HTTP_NOT_FOUND,
-                'type' => '/errors/404',
+                'title' => $title,
+                'detail' => $detail,
+                'status' => $status,
+                'type' => sprintf('/errors/%d', $status),
             ],
-            JsonResponse::HTTP_NOT_FOUND
+            $status
         );
         $response->headers->set('Content-Type', 'application/problem+json; charset=utf-8');
 

@@ -13,7 +13,10 @@ export const options = scenarioUtils.getOptions();
 
 export function setup() {
   // Fetch existing customer statuses created by prepareCustomers script
-  const response = http.get(`${utils.getBaseUrl()}/customer_statuses?itemsPerPage=30`);
+  const response = http.get(
+    `${utils.getBaseUrl()}/customer_statuses?itemsPerPage=30`,
+    utils.getAuthorizedHeader()
+  );
 
   if (response.status !== 200) {
     throw new Error('Failed to fetch customer statuses for update customer status load test.');
@@ -49,9 +52,7 @@ export default function updateCustomerStatus(data) {
   const response = http.patch(
     `${utils.getBaseDomain()}${status['@id']}`,
     JSON.stringify(updateData),
-    {
-      headers: { 'Content-Type': 'application/merge-patch+json' },
-    }
+    utils.getMergePatchHeader()
   );
 
   utils.checkResponse(response, 'is status 200', res => res.status === 200);

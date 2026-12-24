@@ -26,7 +26,7 @@ export default function deleteCustomerStatus(data) {
 
   const { '@id': id } = status;
 
-  const response = http.del(`${utils.getBaseDomain()}${id}`);
+  const response = http.del(`${utils.getBaseDomain()}${id}`, null, utils.getAuthorizedHeader());
 
   utils.checkResponse(response, 'is status 204', res => res.status === 204);
 }

@@ -50,6 +50,9 @@ if [ -z "$RESULTS_DIR" ]; then
     exit 1
 fi
 
+# The test changes types and statuses too, so it signs in as an administrator.
+export LOAD_TEST_ACCESS_TOKEN=${LOAD_TEST_ACCESS_TOKEN:-$(scripts/dev_token.py)}
+
 K6=(
     docker run
     --user "$(id -u):$(id -g)"
@@ -60,6 +63,7 @@ K6=(
     -e "LOAD_TEST_API_SCHEME=${LOAD_TEST_API_SCHEME:-http}"
     -e "LOAD_TEST_API_HOST=${LOAD_TEST_API_HOST:-localhost}"
     -e "LOAD_TEST_API_PORT=${LOAD_TEST_API_PORT:-80}"
+    -e LOAD_TEST_ACCESS_TOKEN
     -e "LOAD_TEST_FIXTURE_SUFFIX=${LOAD_TEST_FIXTURE_SUFFIX:-}"
     k6 run
     "--summary-trend-stats=avg,min,med,max,p(95),p(99)"

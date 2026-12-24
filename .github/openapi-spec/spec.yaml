@@ -3076,6 +3076,7 @@ paths:
           description: 'Health check failed.'
       summary: 'Retrieves a HealthCheck resource.'
       description: 'Retrieves a HealthCheck resource.'
+      security: []
 components:
   schemas:
     ConstraintViolation:
@@ -3513,7 +3514,15 @@ components:
       properties:
         ulid:
           type: string
-security: []
+  securitySchemes:
+    bearerAuth:
+      type: http
+      description: 'Value for the http bearer parameter.'
+      scheme: bearer
+      bearerFormat: JWT
+security:
+  -
+    bearerAuth: []
 tags:
   -
     name: Customer

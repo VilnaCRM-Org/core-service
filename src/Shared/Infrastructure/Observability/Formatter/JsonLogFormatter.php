@@ -10,8 +10,8 @@ use Symfony\Component\HttpFoundation\RequestStack;
 /**
  * One log record as one line of JSON, with the trace id of the W3C `traceparent` header.
  *
- * Of the context only scalars and the place of an exception are written: objects such as
- * a request or an entity can hold personal data. Messages of the framework can too, so the
+ * Of the context only scalars and the place of an exception are written, and no stack trace,
+ * which Symfony adds for every refused token: objects such as a request or an entity can hold personal data. Messages of the framework can too, so the
  * referrer, query strings and e-mail addresses are taken out of every text.
  */
 final readonly class JsonLogFormatter
@@ -37,7 +37,10 @@ final readonly class JsonLogFormatter
             'level' => $level,
             'message' => $this->redact($message),
             'trace_id' => $this->traceId(),
-            'context' => array_map($this->describe(...), $context),
+            'context' => array_map(
+                $this->describe(...),
+                array_diff_key($context, array_flip(['trace']))
+            ),
         ]), JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
     }
 

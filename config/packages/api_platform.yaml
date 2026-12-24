@@ -24,6 +24,10 @@ api_platform:
     extra_properties:
       rfc_7807_compliant_errors: true
 
+  swagger:
+    http_auth:
+      bearerAuth: { scheme: bearer, bearerFormat: JWT }
+
   formats:
     jsonld: ['application/ld+json']
 

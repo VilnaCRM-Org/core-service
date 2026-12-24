@@ -412,6 +412,7 @@ Verify:
 ```bash
 # Create customer
 curl -X POST http://localhost/api/customers \
+  -H "Authorization: Bearer $(make --silent dev-token)" \
   -H "Content-Type: application/ld+json" \
   -d '{
     "name": "Test Customer",
@@ -423,10 +424,10 @@ curl -X POST http://localhost/api/customers \
   }'
 
 # Get collection
-curl http://localhost/api/customers
+curl -H "Authorization: Bearer $(make --silent dev-token)" http://localhost/api/customers
 
 # Get single customer
-curl http://localhost/api/customers/{id}
+curl -H "Authorization: Bearer $(make --silent dev-token)" http://localhost/api/customers/{id}
 ```
 
 ### Test GraphQL API

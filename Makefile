@@ -280,6 +280,7 @@ deptrac-debug: ## Find files unassigned for Deptrac
 	$(EXEC_ENV) $(DEPTRAC) debug:unassigned --config-file=deptrac.yaml
 
 ensure-test-services: ## Ensure required Docker services for test suites are running
+	@scripts/dev_token.py --key-only
 	@attempt=1; \
 	max_attempts=$${DOCKER_COMPOSE_UP_RETRIES:-5}; \
 	retry_delay=$${DOCKER_COMPOSE_UP_RETRY_DELAY_SECONDS:-5}; \
@@ -499,9 +500,11 @@ purge: ## Purge cache and logs
 	fi
 
 up: ## Start the docker hub (FrankenPHP, database, redis, support services)
+	@scripts/dev_token.py --key-only
 	$(DOCKER_COMPOSE) up --detach
 
 build: ## Builds the images (FrankenPHP and support services)
+	@scripts/dev_token.py --key-only
 	$(DOCKER_COMPOSE) build --pull --no-cache
 
 down: ## Stop the docker hub
@@ -525,6 +528,9 @@ start-load-test-stack: ## Start a benchmark-friendly worker-mode stack without d
 
 setup-load-test-db: ## Reset the benchmark-friendly load-test stack database
 	$(LOAD_TEST_STACK_ENV) $(MAKE) setup-test-db
+
+dev-token: ## Print an access token for the local stack, ROLE=ROLE_USER for one without administrator rights
+	@scripts/dev_token.py $(or $(ROLE),ROLE_ADMIN)
 
 ps: ## Check docker containers
 	$(DOCKER_COMPOSE) ps
@@ -556,6 +562,7 @@ schemathesis-validate: ensure-test-services reset-db generate-openapi-spec ## Ru
 	@chmod 0777 "$(SCHEMATHESIS_REPORT_DIR)"
 	$(EXEC_PHP) php bin/console app:seed-schemathesis-data
 	@phases="$(SCHEMATHESIS_PHASES)"; \
+	token="$$(scripts/dev_token.py)"; \
 	output_log="$(SCHEMATHESIS_OUTPUT_LOG)"; \
 	if grep -Eq '^[[:space:]]+links:' .github/openapi-spec/spec.yaml; then \
 		phases="$$phases,stateful"; \
@@ -588,8 +595,10 @@ schemathesis-validate: ensure-test-services reset-db generate-openapi-spec ## Ru
 		--coverage-report-html-path /reports/schema-coverage.html \
 		--coverage-report-markdown-path /reports/schema-coverage.md \
 		--coverage-show-missing parameters \
+		--header "Authorization: Bearer $$token" \
 		--header "X-Schemathesis-Test: cleanup-customers" > "$$output_log" 2>&1; \
 	status=$$?; \
+	grep -rlF "$$token" "$(SCHEMATHESIS_REPORT_DIR)" | xargs -r sed -i "s/$$token/[token]/g"; \
 	cat "$$output_log"; \
 	if [ $$status -ne 0 ]; then \
 		exit $$status; \

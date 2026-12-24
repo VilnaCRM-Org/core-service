@@ -41,7 +41,7 @@ db.setProfilingLevel(2, { slowms: 100 })
 ## Step 2: Execute Query
 
 ```bash
-curl "http://localhost/api/customers?search=john"
+curl -H "Authorization: Bearer $(make --silent dev-token)" "http://localhost/api/customers?search=john"
 ```
 
 ---

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Behat\GraphQLContext\Service;
 
+use App\Tests\Support\Security\AccessTokenFactory;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\KernelInterface;
@@ -33,7 +34,10 @@ final class GraphQLRequestSender
             [],
             [],
             [],
-            ['CONTENT_TYPE' => 'application/json'],
+            [
+                'CONTENT_TYPE' => 'application/json',
+                'HTTP_AUTHORIZATION' => 'Bearer ' . (new AccessTokenFactory())->create('ROLE_ADMIN'),
+            ],
             json_encode($requestData)
         );
 

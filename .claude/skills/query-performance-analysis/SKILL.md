@@ -84,7 +84,7 @@ db.getProfilingStatus()
 
 ```bash
 # Test endpoint
-curl http://localhost/api/customers
+curl -H "Authorization: Bearer $(make --silent dev-token)" http://localhost/api/customers
 ```
 
 ### Step 3: Analyze Query Patterns

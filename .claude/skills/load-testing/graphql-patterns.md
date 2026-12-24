@@ -47,7 +47,11 @@ export function teardown(data) {
   // Use REST API for faster cleanup
   if (data.dependency) {
     try {
-      const deleteResponse = http.del(`${utils.getBaseHttpUrl()}${data.dependency['@id']}`);
+      const deleteResponse = http.del(
+        `${utils.getBaseHttpUrl()}${data.dependency['@id']}`,
+        null,
+        utils.getAuthorizedHeader()
+      );
       if (
         deleteResponse.status !== 204 &&
         deleteResponse.status !== 200 &&
@@ -417,7 +421,7 @@ export function setup() {
 export function teardown(data) {
   // ✅ GOOD: Use REST for faster cleanup
   if (data.type) {
-    http.del(`${utils.getBaseHttpUrl()}${data.type['@id']}`);
+    http.del(`${utils.getBaseHttpUrl()}${data.type['@id']}`, null, utils.getAuthorizedHeader());
   }
 }
 ```
