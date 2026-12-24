@@ -104,12 +104,12 @@ For the local three-way runtime benchmark between php-fpm, FrankenPHP without wo
 
 ## PostgreSQL Baseline
 
-Smoke load on PostgreSQL 19 on 2026-12-23, after the move from MongoDB. All 35 scenarios met their limit. The machine was a shared container with 4 cores and 15 GB of memory. Compare these numbers only with runs on the same machine: the tables under [Benchmarks](#benchmarks) were measured on another one, with MongoDB.
+Smoke load on PostgreSQL 19 on 2026-12-23, after the move from MongoDB. All 35 scenarios met their limit. The machine was a shared container with 4 cores and 15 GB of memory. Compare these numbers only with runs on the same machine: the tables under [Benchmarks](#benchmarks) were measured on another one, with MongoDB. The GraphQL value of "Get customers" was measured again on 2026-12-24, with 30 customers per page.
 
 | Operation (P(99) in ms) | REST | REST limit | GraphQL | GraphQL limit |
 | ----------------------- | ---- | ---------- | ------- | ------------- |
 | Get customer            | 14   | 200        | 16      | 200           |
-| Get customers           | 34   | 100        | 25      | 200           |
+| Get customers           | 34   | 100        | 24      | 200           |
 | Create customer         | 41   | 500        | 76      | 500           |
 | Update customer         | 27   | 400        | 32      | 400           |
 | Replace customer        | 33   | 400        | -       | -             |
