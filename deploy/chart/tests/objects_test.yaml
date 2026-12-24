@@ -37,7 +37,11 @@ tests:
     asserts:
       - lengthEqual: { path: spec.metrics, count: 4 }
       - notExists: { path: 'spec.metrics[*].provider.job' }
-      - matchRegex: { path: 'spec.metrics[1].provider.prometheus.query', pattern: 'pod=~"core-service-\{\{args\.canary-hash}}-\.\*"' }
+      - matchRegex:
+          {
+            path: 'spec.metrics[1].provider.prometheus.query',
+            pattern: 'pod=~"core-service-\{\{args\.canary-hash}}-\.\*"',
+          }
       - equal: { path: 'spec.metrics[1].failureLimit', value: 0 }
   - it: gates the release that was just deployed
     template: gate.yaml
@@ -72,4 +76,5 @@ tests:
   - it: looks for alerts in the namespace of the release only
     template: prometheusrule.yaml
     asserts:
-      - matchRegex: { path: 'spec.groups[0].rules[0].expr', pattern: 'namespace="core-service-test"' }
+      - matchRegex:
+          { path: 'spec.groups[0].rules[0].expr', pattern: 'namespace="core-service-test"' }

@@ -59,10 +59,10 @@ The repository now follows the official FrankenPHP + Symfony Docker layout:
 
 The cache pools use one Valkey (or Redis) server, given by `REDIS_URL`. Every key starts with `cs:`, so the server can limit the login of this service to `~cs:*`.
 
-| Form | Use |
-| --- | --- |
-| `redis://host:6379/0?timeout=0.5&read_timeout=1` | One server, without TLS |
-| `rediss://user:password@host:6379/0?timeout=0.5&read_timeout=1` | One server with TLS and an ACL user |
+| Form                                                                                                   | Use                                                      |
+| ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------- |
+| `redis://host:6379/0?timeout=0.5&read_timeout=1`                                                       | One server, without TLS                                  |
+| `rediss://user:password@host:6379/0?timeout=0.5&read_timeout=1`                                        | One server with TLS and an ACL user                      |
 | `redis:?host[sentinel-1:26379]&host[sentinel-2:26379]&redis_sentinel=<set>&timeout=0.5&read_timeout=1` | Sentinel. Not tested here: the platform plans one server |
 
 Keep both timeouts. Without them a server that does not answer blocks a request for the default of PHP, 60 seconds. When the server is gone, reads go to the database.

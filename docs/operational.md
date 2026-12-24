@@ -53,12 +53,12 @@ The service includes custom validators:
 
 ### Health Monitoring
 
-| Address | Port | Answers | Used by |
-| --- | --- | --- | --- |
-| `/ping` | 8080 | 200 without PHP or the database, with the release in `X-Build-Digest` | Startup and liveness probe |
-| `/api/health` | 8080 | 204, or 500 when the database fails | Readiness probe |
-| `/metrics` | 9090 | Requests, latency, PHP threads | Prometheus |
-| `/metrics/app` | 9090 | Business metrics and `messaging_broker_up` | Prometheus |
+| Address        | Port | Answers                                                               | Used by                    |
+| -------------- | ---- | --------------------------------------------------------------------- | -------------------------- |
+| `/ping`        | 8080 | 200 without PHP or the database, with the release in `X-Build-Digest` | Startup and liveness probe |
+| `/api/health`  | 8080 | 204, or 500 when the database fails                                   | Readiness probe            |
+| `/metrics`     | 9090 | Requests, latency, PHP threads                                        | Prometheus                 |
+| `/metrics/app` | 9090 | Business metrics and `messaging_broker_up`                            | Prometheus                 |
 
 An outage of the cache or of the message broker does not make the service unhealthy: it is logged and measured. Port 9090 is not published, and `/metrics` does not exist on port 8080.
 
