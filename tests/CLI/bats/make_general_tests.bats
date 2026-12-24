@@ -217,3 +217,18 @@ load 'bats-assert/load'
   refute_output --partial 'setup-php'
   refute_output --partial 'composer install'
 }
+
+@test "make publishes HTTPS on port 8443 on GitHub runners only" {
+  run env -u HTTPS_PORT -u HTTP3_PORT GITHUB_ACTIONS=true make -pn help
+  assert_success
+  assert_output --partial 'HTTPS_PORT := 8443'
+  assert_output --partial 'HTTP3_PORT := 8443'
+
+  run env -u HTTPS_PORT -u HTTP3_PORT -u GITHUB_ACTIONS make -pn help
+  assert_success
+  refute_output --partial 'HTTPS_PORT := 8443'
+
+  run env GITHUB_ACTIONS=true HTTPS_PORT=9443 make -pn help
+  assert_success
+  assert_output --partial 'HTTPS_PORT := 9443'
+}

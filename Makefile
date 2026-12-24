@@ -1,3 +1,9 @@
+# Something on the GitHub runners sometimes holds port 443, so CI publishes HTTPS on 8443.
+ifeq ($(GITHUB_ACTIONS),true)
+HTTPS_PORT ?= 8443
+HTTP3_PORT ?= 8443
+endif
+
 # Preserve environment-provided workspace port overrides before loading .env.test.
 HTTP_PORT_OVERRIDE := $(value HTTP_PORT)
 HTTPS_PORT_OVERRIDE := $(value HTTPS_PORT)
