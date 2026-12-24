@@ -70,8 +70,8 @@ final class OperationFieldLimitRule extends ValidationRule
     }
 
     /**
-     * @param array<string, true> $names
-     * @param array<string, true> $fragments
+     * @param array<string, string> $names
+     * @param array<string, string> $fragments
      */
     private function collect(
         SelectionSetNode $selectionSet,
@@ -83,7 +83,8 @@ final class OperationFieldLimitRule extends ValidationRule
 
         foreach ($selectionSet->selections as $selection) {
             if ($selection instanceof FieldNode) {
-                $names[($selection->alias ?? $selection->name)->value] = true;
+                $name = ($selection->alias ?? $selection->name)->value;
+                $names[$name] = $name;
             }
 
             if ($selection instanceof InlineFragmentNode) {
@@ -97,8 +98,8 @@ final class OperationFieldLimitRule extends ValidationRule
     }
 
     /**
-     * @param array<string, true> $names
-     * @param array<string, true> $fragments
+     * @param array<string, string> $names
+     * @param array<string, string> $fragments
      */
     private function collectFragment(
         string $name,
@@ -111,7 +112,7 @@ final class OperationFieldLimitRule extends ValidationRule
             return;
         }
 
-        $fragments[$name] = true;
+        $fragments[$name] = $name;
         $this->collect($fragment->selectionSet, $context, $names, $fragments);
     }
 }

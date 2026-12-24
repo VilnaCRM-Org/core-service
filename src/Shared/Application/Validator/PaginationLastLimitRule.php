@@ -84,7 +84,7 @@ final class PaginationLastLimitRule extends ValidationRule
             $default = $variable->defaultValue;
             if ($default instanceof IntValueNode) {
                 $name = $variable->variable->name->value;
-                $defaults[$name] = max((int) $default->value, $defaults[$name] ?? 0);
+                $defaults[$name] = max((int) $default->value, $defaults[$name] ?? PHP_INT_MIN);
             }
         }
 
