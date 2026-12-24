@@ -81,7 +81,7 @@ PROMETHEUS_IMAGE = prom/prometheus:v3.8.0@sha256:d936808bdea528155c0154a922cd42f
 # Conditional execution based on CI environment variable
 EXEC_ENV ?= $(EXEC_PHP_TEST_ENV)
 ifeq ($(CI),1)
-  EXEC_ENV =
+  EXEC_ENV = env PHP_INI_SCAN_DIR=:$(CURDIR)/tests/php
 endif
 
 # Variables for environment and commands
