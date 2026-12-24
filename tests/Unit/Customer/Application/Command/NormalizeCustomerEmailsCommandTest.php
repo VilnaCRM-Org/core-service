@@ -33,19 +33,6 @@ final class NormalizeCustomerEmailsCommandTest extends UnitTestCase
         );
     }
 
-    /**
-     * Wrap customers in a generator so the test asserts the command streams
-     * the customers lazily rather than materialising an array.
-     *
-     * @param Customer ...$customers
-     *
-     * @return \Generator<int, Customer>
-     */
-    private function customerStream(Customer ...$customers): \Generator
-    {
-        yield from $customers;
-    }
-
     public function testNormalizesMixedCaseEmail(): void
     {
         $customer = $this->createMock(Customer::class);
@@ -266,8 +253,16 @@ final class NormalizeCustomerEmailsCommandTest extends UnitTestCase
     }
 
     /**
-     * @return Customer&MockObject
+     * Wrap customers in a generator so the test asserts the command streams
+     * the customers lazily rather than materialising an array.
+     *
+     * @return \Generator<int, Customer>
      */
+    private function customerStream(Customer ...$customers): \Generator
+    {
+        yield from $customers;
+    }
+
     private function mixedCaseCustomer(
         string $email,
         string $ulid

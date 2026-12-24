@@ -8,6 +8,12 @@
 - **#335:** `itemsPerPage` and GraphQL `first` return at most 30 items.
 - **#421:** customers with equal sort values are now ordered by ULID, in the direction of the last requested order, instead of by insertion.
 
+### Operations
+
+- **#401:** the containers serve plain HTTP on port 8080; TLS ends at the edge of the platform. The Mercure hub, the EMF metrics and the direct AWS calls are removed. Metrics are Prometheus series on port 9090.
+- **#401:** a Helm chart in `deploy/chart` runs the service on Kubernetes. A job migrates the database before the new pods start.
+- **#403:** the packages with known security advisories are updated.
+
 ### Features
 
 - **#398:** store data in PostgreSQL 19 through Doctrine ORM instead of MongoDB. `DATABASE_URL` replaces `DB_URL`. Existing MongoDB data is not migrated, because the service has no live data.

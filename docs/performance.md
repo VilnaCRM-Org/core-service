@@ -127,6 +127,8 @@ Smoke load on PostgreSQL 19 on 2026-12-23, after the move from MongoDB. All 35 s
 
 A collection request also counts all matching customers. With 200,000 customers in one tenant this count takes 117 to 254 ms, while the page itself takes about 0.1 ms. MongoDB needed 201 to 303 ms for both.
 
+The order decides what the page costs. With the same number of customers, the first page ordered by e-mail takes 0.2 ms from its index, and the first page ordered by `type.value` takes 17 to 22 ms, because it sorts all customers of the tenant. Measured in PostgreSQL 19 on 2026-12-24.
+
 ## Benchmarks
 
 Here you will find the results of load tests for each Core Service endpoint, with a graph, that shows how execution parameters were changing over time for different load scenarios. Also, the metric for Spike testing will be provided, alongside a table, that will show the most important of them.

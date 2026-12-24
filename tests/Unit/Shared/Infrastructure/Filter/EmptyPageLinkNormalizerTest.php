@@ -35,7 +35,8 @@ final class EmptyPageLinkNormalizerTest extends UnitTestCase
             '@type' => 'PartialCollectionView',
             'next' => $this->link('lt', '-29') . '&b=2',
             'previous' => $this->link('gt', '1'),
-        ]];
+        ],
+        ];
 
         $this->assertSame(
             ['member' => [], 'totalItems' => 0, 'view' => [
@@ -43,7 +44,8 @@ final class EmptyPageLinkNormalizerTest extends UnitTestCase
                 '@type' => 'PartialCollectionView',
                 'next' => $this->link('lt', 'CURSOR') . '&b=2',
                 'previous' => $this->link('gt', 'CURSOR'),
-            ]],
+            ],
+            ],
             $this->normalize($page)
         );
     }
@@ -55,14 +57,16 @@ final class EmptyPageLinkNormalizerTest extends UnitTestCase
             '@id' => $id,
             'next' => $this->link('lt', '1'),
             'previous' => $this->link('gt', '31'),
-        ]];
+        ],
+        ];
 
         $this->assertSame(
             ['member' => [], 'view' => [
                 '@id' => $id,
                 'next' => $this->link('lt', 'FIRST'),
                 'previous' => $this->link('gt', 'FIRST'),
-            ]],
+            ],
+            ],
             $this->normalize($page)
         );
     }
@@ -94,7 +98,8 @@ final class EmptyPageLinkNormalizerTest extends UnitTestCase
             ['member' => [], 'view' => [
                 '@id' => '/api/customers?page=9',
                 'next' => $this->link('lt', '-29'),
-            ]],
+            ],
+            ],
         ];
         yield 'text' => ['text'];
     }

@@ -18,7 +18,7 @@ The guard is not part of `make ci`, because an open finding must not stop unrela
 
 ### What remains of 343
 
-An order by `type.value` or `status.value` still sorts all matching customers of the tenant, and each collection request counts them, whatever its filter is. Both cost grows with the number of customers of one tenant, not with what the client sends, and the page has at most 30 items. [performance.md](performance.md#postgresql-baseline) has the numbers. The platform should limit the time of a statement for the login of the service: `ALTER ROLE ... SET statement_timeout`. The service cannot do this itself behind a pooler in transaction mode.
+An order by `type.value` or `status.value` still sorts all matching customers of the tenant, and each collection request counts them, whatever its filter is. The cost of both grows with the number of customers of one tenant, not with what the client sends, and the page has at most 30 items. [performance.md](performance.md#postgresql-baseline) has the numbers. The platform should limit the time of a statement for the login of the service: `ALTER ROLE ... SET statement_timeout`. The service cannot do this itself behind a pooler in transaction mode.
 
 ## Decisions of the owner
 

@@ -25,9 +25,11 @@ forbid() {
   fi
   checked=1
   # API Platform generates config/reference.php, packages may list a removed one as optional in
-  # composer.lock, and deploy/chart/charts/ is a download that git ignores.
+  # composer.lock. Git ignores deploy/chart/charts/ (a download) and public/bundles/ (the assets
+  # of the installed packages).
   found="$(grep -rnIE "${pattern}" "${existing[@]}" \
-    --exclude=reference.php --exclude=composer.lock --exclude-dir=charts || true)"
+    --exclude=reference.php --exclude=composer.lock \
+    --exclude-dir=charts --exclude-dir=bundles || true)"
   if [ -n "${found}" ]; then
     printf '%s\nforbid-legacy-stack: %s\n' "${found}" "${reason}" >&2
     status=1

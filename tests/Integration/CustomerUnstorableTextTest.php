@@ -63,11 +63,12 @@ final class CustomerUnstorableTextTest extends BaseApiCase
         $response = self::createClient()->request('POST', '/api/graphql', [
             'headers' => ['Content-Type' => 'application/json'],
             'json' => [
-            'query' => 'mutation($value: String) {
+                'query' => 'mutation($value: String) {
                 createCustomerType(input: {value: $value}) { customerType { id } }
             }',
-            'variables' => ['value' => self::TEXT],
-        ]]);
+                'variables' => ['value' => self::TEXT],
+            ],
+        ]);
 
         self::assertStringContainsString(
             self::MESSAGE,

@@ -111,13 +111,26 @@ final class CustomerLargeCollectionTest extends BaseApiCase
     }
 
     /**
+     * The page reads the index in order. The count of all customers still scans the table.
+     */
+    public function testAnOrderByEmailReadsTheIndex(): void
+    {
+        $this->givenCustomers(TestTenant::ID, 5000);
+        $this->connection->executeStatement('ANALYZE customers');
+
+        $plans = $this->plansOf('/api/customers?order[email]=asc');
+
+        self::assertStringContainsString('Index Scan using uniq_customers_email', $plans);
+        self::assertStringContainsString('Presorted Key: c0_.email', $plans);
+    }
+
+    /**
      * @return iterable<string, array{string, string}>
      */
     public function indexedQueries(): iterable
     {
         yield 'initials' => ['initials=Initials 5', 'idx_customers_initials'];
         yield 'email' => ['email=customer5@example.com', 'uniq_customers_email'];
-        yield 'order by email' => ['order[email]=asc', 'uniq_customers_email'];
         yield 'phone' => ['phone=phone 5', 'idx_customers_phone'];
         yield 'lead source' => ['leadSource=source 5', 'idx_customers_lead_source'];
         yield 'type' => ['type.value=type 15', 'idx_customers_type'];
