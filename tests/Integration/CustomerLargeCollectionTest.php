@@ -48,7 +48,7 @@ final class CustomerLargeCollectionTest extends BaseApiCase
     {
         $this->givenCustomers(TestTenant::ID, 1000);
         $client = self::createClient();
-        $url = '/api/customers?itemsPerPage=100&order%5Bulid%5D=' . $direction;
+        $url = '/api/customers?itemsPerPage=30&order%5Bulid%5D=' . $direction;
         $relation = $direction === 'desc' ? 'next' : 'previous';
         $seen = [];
 
@@ -60,7 +60,7 @@ final class CustomerLargeCollectionTest extends BaseApiCase
             array_push($seen, ...array_column($page['member'], 'initials'));
             $url = $direction === 'desc'
                 ? $page['view'][$relation]
-                : $this->after($page['member'][99]['ulid']);
+                : $this->after(end($page['member'])['ulid']);
             // A new customer at the start of the walk must not move the next pages.
             $this->givenCustomers(TestTenant::ID, 1, $added + count($seen));
         }
@@ -132,7 +132,7 @@ final class CustomerLargeCollectionTest extends BaseApiCase
 
     private function after(string $ulid): string
     {
-        return '/api/customers?itemsPerPage=100&order%5Bulid%5D=asc&ulid%5Bgt%5D=' . $ulid;
+        return '/api/customers?itemsPerPage=30&order%5Bulid%5D=asc&ulid%5Bgt%5D=' . $ulid;
     }
 
     private function givenReference(string $table, string $value, int $number): void

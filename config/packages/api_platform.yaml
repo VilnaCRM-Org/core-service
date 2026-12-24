@@ -19,7 +19,7 @@ api_platform:
   defaults:
     paginationClientItemsPerPage: true
     # A larger itemsPerPage is lowered to this value.
-    paginationMaximumItemsPerPage: 100
+    paginationMaximumItemsPerPage: 30
     extra_properties:
       rfc_7807_compliant_errors: true
 

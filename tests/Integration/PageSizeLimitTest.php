@@ -13,7 +13,7 @@ use App\Shared\Domain\ValueObject\Ulid;
  */
 final class PageSizeLimitTest extends BaseGraphQLCase
 {
-    private const int LIMIT = 100;
+    private const int LIMIT = 30;
 
     protected function setUp(): void
     {
@@ -25,7 +25,7 @@ final class PageSizeLimitTest extends BaseGraphQLCase
         }
     }
 
-    public function testRestReturnsAtMostOneHundredItems(): void
+    public function testRestReturnsAtMostThirtyItems(): void
     {
         foreach ([self::LIMIT, self::LIMIT + 1, PHP_INT_MAX] as $size) {
             $page = self::createClient()
@@ -37,7 +37,7 @@ final class PageSizeLimitTest extends BaseGraphQLCase
         }
     }
 
-    public function testGraphQlReturnsAtMostOneHundredItems(): void
+    public function testGraphQlReturnsAtMostThirtyItems(): void
     {
         $types = $this->graphqlRequest(
             '{ customerTypes(first: 1000) { totalCount edges { node { id } }
