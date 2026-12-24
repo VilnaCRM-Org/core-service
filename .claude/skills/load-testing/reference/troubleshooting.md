@@ -362,7 +362,9 @@ if (!body.data) {
    const query = {
      query: `mutation CreateCustomer($input: CreateCustomerInput!) { ... }`,
      variables: {
-       input: {/* ... */},
+       input: {
+         /* ... */
+       },
      },
    };
    ```
