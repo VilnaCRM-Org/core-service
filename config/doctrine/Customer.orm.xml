@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<doctrine-mapping
+  xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://doctrine-project.org/schemas/orm/doctrine-mapping
+                      https://www.doctrine-project.org/schemas/orm/doctrine-mapping.xsd"
+>
+    <!--
+        Tenant table. Every key starts with tenant_id (docs/shard-ready-rules.md),
+        so the table can be distributed by tenant without a schema change.
+
+        Text columns use the "C" collation: the API sorts text byte by byte.
+        Every filter index ends with id, because the API pages by ULID cursor.
+    -->
+    <entity name="App\Core\Customer\Domain\Entity\Customer" table="customers">
+        <indexes>
+            <index name="idx_customers_initials" columns="tenant_id,initials,id" />
+            <index name="idx_customers_phone" columns="tenant_id,phone,id" />
+            <index name="idx_customers_lead_source" columns="tenant_id,lead_source,id" />
+            <index name="idx_customers_created_at" columns="tenant_id,created_at,id" />
+            <index name="idx_customers_updated_at" columns="tenant_id,updated_at,id" />
+            <index name="idx_customers_confirmed" columns="tenant_id,confirmed,id" />
+            <index name="idx_customers_status" columns="tenant_id,status_id,id" />
+            <index name="idx_customers_type" columns="tenant_id,type_id,id" />
+            <!-- For the foreign keys: deleting a status or type looks for its customers. -->
+            <index name="idx_customers_status_id" columns="status_id" />
+            <index name="idx_customers_type_id" columns="type_id" />
+        </indexes>
+
+        <unique-constraints>
+            <unique-constraint name="uniq_customers_email" columns="tenant_id,email" />
+        </unique-constraints>
+
+        <id name="tenantId" type="tenant_id" column="tenant_id">
+            <generator strategy="NONE" />
+        </id>
+        <id name="ulid" type="ulid" column="id">
+            <generator strategy="NONE" />
+        </id>
+
+        <field name="initials" type="string" length="255">
+            <options><option name="collation">C</option></options>
+        </field>
+        <field name="email" type="string" length="255">
+            <options><option name="collation">C</option></options>
+        </field>
+        <field name="phone" type="string" length="255">
+            <options><option name="collation">C</option></options>
+        </field>
+        <field name="leadSource" type="string" column="lead_source" length="255">
+            <options><option name="collation">C</option></options>
+        </field>
+        <field name="confirmed" type="boolean" />
+        <field name="createdAt" type="datetimetz_immutable" column="created_at" />
+        <field name="updatedAt" type="datetimetz" column="updated_at" />
+
+        <many-to-one field="status" target-entity="App\Core\Customer\Domain\Entity\CustomerStatus" fetch="EAGER">
+            <join-column name="status_id" referenced-column-name="id" nullable="false" on-delete="RESTRICT" />
+        </many-to-one>
+        <many-to-one field="type" target-entity="App\Core\Customer\Domain\Entity\CustomerType" fetch="EAGER">
+            <join-column name="type_id" referenced-column-name="id" nullable="false" on-delete="RESTRICT" />
+        </many-to-one>
+    </entity>
+</doctrine-mapping>

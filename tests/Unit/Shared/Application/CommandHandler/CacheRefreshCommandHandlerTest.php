@@ -12,6 +12,7 @@ use App\Shared\Application\Observability\Metric\CacheRefreshFailedMetric;
 use App\Shared\Application\Observability\Metric\CacheRefreshSucceededMetric;
 use App\Shared\Application\Observability\Metric\ValueObject\MetricDimension;
 use App\Shared\Application\Resolver\CachePoolResolverInterface;
+use App\Shared\Infrastructure\Cache\CacheKeyBuilder;
 use App\Shared\Infrastructure\Resolver\CacheRefreshCommandHandlerResolver;
 use App\Tests\Unit\Shared\Application\CommandHandler\Stub\FailingRefreshHandler;
 use App\Tests\Unit\Shared\Application\CommandHandler\Stub\RecordingRefreshHandler;
@@ -142,7 +143,8 @@ final class CacheRefreshCommandHandlerTest extends UnitTestCase
             $this->cachePoolResolver,
             $this->logger,
             $this->metricsEmitter,
-            new CacheRefreshMetricFactory()
+            new CacheRefreshMetricFactory(),
+            new CacheKeyBuilder()
         );
 
         $this->expectDedupeClaim($command, releaseOnFailure: true);
@@ -166,7 +168,8 @@ final class CacheRefreshCommandHandlerTest extends UnitTestCase
             $this->cachePoolResolver,
             $this->logger,
             $this->metricsEmitter,
-            new CacheRefreshMetricFactory()
+            new CacheRefreshMetricFactory(),
+            new CacheKeyBuilder()
         );
 
         $this->expectDedupeClaimWithReleaseFailure($command);
@@ -266,7 +269,8 @@ final class CacheRefreshCommandHandlerTest extends UnitTestCase
             $this->cachePoolResolver,
             $this->logger,
             $this->metricsEmitter,
-            new CacheRefreshMetricFactory()
+            new CacheRefreshMetricFactory(),
+            new CacheKeyBuilder()
         );
     }
 

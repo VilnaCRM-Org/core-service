@@ -4,8 +4,12 @@ sealedSecret:
   # Replace each value with the output of kubeseal for this cluster and namespace.
   encryptedData:
     APP_SECRET: AgPlaceholderReplaceWithKubesealOutput
-    DB_URL: AgPlaceholderReplaceWithKubesealOutput
+    DATABASE_URL: AgPlaceholderReplaceWithKubesealOutput
     REDIS_URL: AgPlaceholderReplaceWithKubesealOutput
+
+migration:
+  # Sealed for the name core-db-migrate: the URL of the primary, not of the pooler.
+  encryptedDatabaseUrl: AgPlaceholderReplaceWithKubesealOutput
 
 gate:
   enabled: true

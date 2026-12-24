@@ -14,14 +14,14 @@ final class CacheInvalidationRuleTest extends UnitTestCase
     {
         $rule = new CacheInvalidationRule(
             'customer',
-            'odm_change_set',
+            'orm_change_set',
             Customer::class,
             CacheInvalidationRule::OPERATION_UPDATED,
             'repository_refresh'
         );
 
         self::assertSame('customer', $rule->context());
-        self::assertSame('odm_change_set', $rule->source());
+        self::assertSame('orm_change_set', $rule->source());
         self::assertSame(Customer::class, $rule->subject());
         self::assertSame(CacheInvalidationRule::OPERATION_UPDATED, $rule->operation());
         self::assertSame('repository_refresh', $rule->refreshSource());

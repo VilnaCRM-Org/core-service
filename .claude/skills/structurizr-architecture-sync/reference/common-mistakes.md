@@ -56,7 +56,7 @@ group "Infrastructure" {
         tags "Item"
     }
 
-    database = component "Database" "Stores application data" "MongoDB" {
+    database = component "Database" "Stores application data" "PostgreSQL 19" {
         tags "Database"
     }
 
@@ -76,7 +76,7 @@ group "Infrastructure" {
 }
 
 // External dependencies OUTSIDE any group
-database = component "Database" "Stores application data" "MongoDB" {
+database = component "Database" "Stores application data" "PostgreSQL 19" {
     tags "Database"
 }
 
@@ -298,7 +298,7 @@ group "Application" {
     handler1 = component "UpdateCustomerCommandHandler" "..." {
         tags "Item"
     }
-    mongo_customer_repo = component "MongoCustomerRepository" "..." {
+    orm_customer_repo = component "OrmCustomerRepository" "..." {
         tags "Item"
     }
 }
@@ -317,7 +317,7 @@ group "Application" {
 }
 
 group "Infrastructure" {
-    mongoCustomerRepository = component "MongoCustomerRepository" "..." "Repository" {
+    ormCustomerRepository = component "OrmCustomerRepository" "..." "Repository" {
         tags "Item"
     }
 }
@@ -375,7 +375,7 @@ createCustomerProcessor = component "CreateCustomerProcessor" "Processes HTTP re
 - `Repository` - Data access
 - `EventBus` - Event publishing
 - `Controller` - Controllers for non-CRUD operations
-- `MongoDB`, `Redis`, `AWS SQS` - External dependencies
+- `PostgreSQL`, `Redis`, `AWS SQS` - External dependencies
 
 ---
 
@@ -386,7 +386,7 @@ createCustomerProcessor = component "CreateCustomerProcessor" "Processes HTTP re
 ```dsl
 createCustomerProcessor -> createCustomerCommandHandler
 createCustomerCommandHandler -> customer
-createCustomerCommandHandler -> mongoCustomerRepository
+createCustomerCommandHandler -> ormCustomerRepository
 ```
 
 ### ✅ Correct
@@ -394,7 +394,7 @@ createCustomerCommandHandler -> mongoCustomerRepository
 ```dsl
 createCustomerProcessor -> createCustomerCommandHandler "dispatches CreateCustomerCommand"
 createCustomerCommandHandler -> customer "creates"
-createCustomerCommandHandler -> mongoCustomerRepository "persists via"
+createCustomerCommandHandler -> ormCustomerRepository "persists via"
 ```
 
 ### Why Descriptions Matter

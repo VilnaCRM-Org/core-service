@@ -31,14 +31,30 @@ final readonly class EntityManager
         $this->invalidateCustomerCache();
     }
 
-    public function saveType(CustomerType $type): void
+    /**
+     * Steps may name the same type twice. The second one updates the first.
+     */
+    public function saveType(CustomerType $type): CustomerType
     {
-        $this->typeRepository->save($type);
+        $existing = $this->typeRepository->find($type->getUlid());
+        $existing?->setValue($type->getValue());
+        $saved = $existing ?? $type;
+        $this->typeRepository->save($saved);
+
+        return $saved;
     }
 
-    public function saveStatus(CustomerStatus $status): void
+    /**
+     * Steps may name the same status twice. The second one updates the first.
+     */
+    public function saveStatus(CustomerStatus $status): CustomerStatus
     {
-        $this->statusRepository->save($status);
+        $existing = $this->statusRepository->find($status->getUlid());
+        $existing?->setValue($status->getValue());
+        $saved = $existing ?? $status;
+        $this->statusRepository->save($saved);
+
+        return $saved;
     }
 
     public function findType(Ulid $id): ?CustomerType

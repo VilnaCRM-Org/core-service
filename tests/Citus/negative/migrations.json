@@ -1,0 +1,6 @@
+{
+  "migrations_paths": {
+    "App\\Tests\\Citus\\Negative": "."
+  },
+  "all_or_nothing": true
+}

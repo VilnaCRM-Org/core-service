@@ -74,7 +74,7 @@ group "Domain" {
 
 ```dsl
 group "Infrastructure" {
-    customerRepository = component "CustomerRepository" "MongoDB implementation of customer persistence" "Repository" {
+    customerRepository = component "CustomerRepository" "PostgreSQL implementation of customer persistence" "Repository" {
         tags "Item"
     }
 
@@ -91,7 +91,7 @@ group "Infrastructure" {
 ## Step 4: Add External Dependencies (if not already present)
 
 ```dsl
-database = component "Database" "MongoDB instance" "MongoDB" {
+database = component "Database" "PostgreSQL instance" "PostgreSQL 19" {
     tags "Database"
 }
 
@@ -195,7 +195,7 @@ workspace {
                 }
 
                 group "Infrastructure" {
-                    customerRepository = component "CustomerRepository" "MongoDB implementation of customer persistence" "Repository" {
+                    customerRepository = component "CustomerRepository" "PostgreSQL implementation of customer persistence" "Repository" {
                         tags "Item"
                     }
                     sendWelcomeEmailSubscriber = component "SendWelcomeEmailSubscriber" "Sends welcome email on customer creation" "EventSubscriber" {
@@ -206,7 +206,7 @@ workspace {
                     }
                 }
 
-                database = component "Database" "MongoDB instance" "MongoDB" {
+                database = component "Database" "PostgreSQL instance" "PostgreSQL 19" {
                     tags "Database"
                 }
                 messageBroker = component "Message Broker" "AWS SQS for async messaging" "AWS SQS" {
@@ -275,7 +275,7 @@ The generated diagram will show:
    - InMemorySymfonyEventBus
 
 4. **External Systems**:
-   - Database (MongoDB)
+   - Database (PostgreSQL)
    - Message Broker (AWS SQS)
 
 5. **Flow**:

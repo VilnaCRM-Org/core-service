@@ -5,7 +5,7 @@ Detailed configuration patterns for API Platform 4 resources in this project.
 ## Core Architecture Pattern
 
 ```
-REST Request → API Platform → Processor → DTO → Transformer → Entity → Command → Handler → Repository → MongoDB
+REST Request → API Platform → Processor → DTO → Transformer → Entity → Command → Handler → Repository → PostgreSQL
 ```
 
 **Layer Responsibilities:**

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Shared\Infrastructure\Cache;
 
+use App\Shared\Infrastructure\Resolver\TenantCacheScopeResolver;
+
 /**
  * Cache Key Builder Service
  *
@@ -15,15 +17,23 @@ namespace App\Shared\Infrastructure\Cache;
  * Usage:
  * - buildCustomerKey($customerId) → "customer.{id}"
  * - buildCustomerEmailKey($email) → "customer.email.{hash}"
+ *
+ * With several tenants every key also holds the tenant id, and the email hash
+ * depends on it, so a tenant can never read the entry of another one.
  */
 final readonly class CacheKeyBuilder
 {
+    public function __construct(
+        private ?TenantCacheScopeResolver $tenantScope = null
+    ) {
+    }
+
     /**
      * Build cache key from namespace and parts
      */
     public function build(string $namespace, string ...$parts): string
     {
-        return $namespace . '.' . implode('.', $parts);
+        return implode('.', $this->scoped([$namespace, ...array_values($parts)]));
     }
 
     public function buildContextFamilyKey(
@@ -49,13 +59,13 @@ final readonly class CacheKeyBuilder
         string $source,
         bool $caseInsensitive = true
     ): string {
-        return hash('sha256', implode('|', array_map('rawurlencode', [
+        return hash('sha256', implode('|', array_map('rawurlencode', $this->scoped([
             $context,
             $family,
             $identifierName,
             $this->normalizeIdentifier($identifierValue, $caseInsensitive),
             $source,
-        ])));
+        ]))));
     }
 
     /**
@@ -102,7 +112,9 @@ final readonly class CacheKeyBuilder
      */
     public function hashEmail(string $email): string
     {
-        return hash('sha256', strtolower($email));
+        $scope = $this->tenantScope?->resolve() ?? '';
+
+        return hash('sha256', $scope . strtolower($email));
     }
 
     private function normalizeIdentifier(string $identifierValue, bool $caseInsensitive): string
@@ -112,5 +124,21 @@ final readonly class CacheKeyBuilder
         }
 
         return $identifierValue;
+    }
+
+    /**
+     * Puts the tenant after the namespace. A single tenant adds nothing.
+     *
+     * @param list<string> $parts
+     *
+     * @return list<string>
+     */
+    private function scoped(array $parts): array
+    {
+        $scope = $this->tenantScope?->resolve() ?? '';
+
+        return $scope === ''
+            ? $parts
+            : [$parts[0], $scope, ...array_slice($parts, 1)];
     }
 }

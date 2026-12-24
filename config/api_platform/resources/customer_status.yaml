@@ -1,6 +1,7 @@
 App\Core\Customer\Domain\Entity\CustomerStatus:
   exceptionToStatus:
     'App\Core\Customer\Domain\Exception\CustomerStatusNotFoundException': 404
+    'App\Core\Customer\Domain\Exception\CustomerReferenceInUseException': 409
   normalizationContext:
     groups: ['output']
   paginationViaCursor:
@@ -10,9 +11,9 @@ App\Core\Customer\Domain\Entity\CustomerStatus:
   operations:
     ApiPlatform\Metadata\GetCollection:
       filters:
-        - customer.mongodb.status.order
-        - customer.mongodb.status.partial_search
-        - mongodb.range
+        - customer.orm.status.order
+        - customer.orm.status.partial_search
+        - customer.orm.range
     ApiPlatform\Metadata\Get: ~
     ApiPlatform\Metadata\Put:
       input: App\Core\Customer\Application\DTO\StatusPut
@@ -24,7 +25,8 @@ App\Core\Customer\Domain\Entity\CustomerStatus:
       processor: App\Core\Customer\Application\Processor\CustomerStatusPatchProcessor
       denormalizationContext:
         allow_extra_attributes: false
-    ApiPlatform\Metadata\Delete: ~
+    ApiPlatform\Metadata\Delete:
+      processor: App\Core\Customer\Application\Processor\CustomerReferenceDeleteProcessor
     ApiPlatform\Metadata\Post:
       input: App\Core\Customer\Application\DTO\StatusCreate
       processor: App\Core\Customer\Application\Processor\CreateStatusProcessor
@@ -35,14 +37,14 @@ App\Core\Customer\Domain\Entity\CustomerStatus:
   graphQlOperations:
     ApiPlatform\Metadata\GraphQl\Query:
       filters:
-        - customer.mongodb.status.order
-        - customer.mongodb.status.partial_search
-        - mongodb.range
+        - customer.orm.status.order
+        - customer.orm.status.partial_search
+        - customer.orm.range
     ApiPlatform\Metadata\GraphQl\QueryCollection:
       filters:
-        - customer.mongodb.status.order
-        - customer.mongodb.status.partial_search
-        - mongodb.range
+        - customer.orm.status.order
+        - customer.orm.status.partial_search
+        - customer.orm.range
       paginationType: cursor
     ApiPlatform\Metadata\GraphQl\Mutation:
       name: create
@@ -59,5 +61,6 @@ App\Core\Customer\Domain\Entity\CustomerStatus:
         allow_extra_attributes: true
     ApiPlatform\Metadata\GraphQl\DeleteMutation:
       name: delete
+      processor: App\Core\Customer\Application\Processor\CustomerReferenceDeleteProcessor
       normalizationContext:
         groups: ['deleteMutationOutput']

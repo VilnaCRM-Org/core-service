@@ -18,6 +18,7 @@ declare(strict_types=1);
 namespace App\Core\Customer\Domain\Repository;
 
 use App\Core\Customer\Domain\Entity\Customer;
+use App\Core\Customer\Domain\Entity\CustomerInterface;
 
 interface CustomerRepositoryInterface
 {
@@ -27,38 +28,28 @@ interface CustomerRepositoryInterface
     public function save(Customer $customer): void;
 
     /**
-     * Find customer by ID
-     */
-    public function findById(string $id): ?Customer;
-
-    /**
      * Find customer by unique email
      */
-    public function findByEmail(string $email): ?Customer;
+    public function findByEmail(string $email): ?CustomerInterface;
 
     /**
-     * Find all customers
-     *
-     * @return Customer[]
+     * Find customer by ULID, possibly from the cache
      */
-    public function findAll(): array;
+    public function find(mixed $id, int $lockMode = 0, ?int $lockVersion = null): ?object;
+
+    /**
+     * Find customer by ULID in the database, never from the cache
+     */
+    public function findFresh(mixed $id, int $lockMode = 0, ?int $lockVersion = null): ?object;
 
     /**
      * Remove customer from database
      */
-    public function remove(Customer $customer): void;
+    public function delete(Customer $customer): void;
 
-    /**
-     * Check if customer with email exists
-     */
-    public function existsByEmail(string $email): bool;
+    public function deleteByEmail(string $email): void;
 
-    /**
-     * Find customers by status
-     *
-     * @return Customer[]
-     */
-    public function findByStatus(string $statusIri): array;
+    public function deleteById(mixed $id): void;
 }
 ```
 
@@ -71,7 +62,7 @@ interface CustomerRepositoryInterface
 
 ### Step 2: Implement Repository (Infrastructure Layer)
 
-**Location**: `src/{Context}/Infrastructure/Repository/{Entity}Repository.php`
+**Location**: `src/{Context}/Infrastructure/Repository/Orm{Entity}Repository.php`
 
 ```php
 <?php
@@ -81,58 +72,64 @@ declare(strict_types=1);
 namespace App\Core\Customer\Infrastructure\Repository;
 
 use App\Core\Customer\Domain\Entity\Customer;
-use App\Core\Customer\Domain\Repository\CustomerRepositoryInterface;
-use Doctrine\ODM\MongoDB\DocumentManager;
-use Doctrine\ODM\MongoDB\Repository\DocumentRepository;
+use App\Core\Customer\Domain\Exception\CustomerEmailAlreadyUsedException;
+use App\Core\Customer\Domain\Repository\CustomerStreamRepositoryInterface;
+use App\Shared\Application\Resolver\TenantIdResolverInterface;
+use App\Shared\Domain\ValueObject\Ulid;
+use App\Shared\Infrastructure\Transformer\UlidTransformer;
+use App\Shared\Infrastructure\Validator\UlidValidator;
+use Doctrine\DBAL\Exception\ConstraintViolationException;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use Doctrine\Persistence\ManagerRegistry;
+use Throwable;
 
-final class CustomerRepository implements CustomerRepositoryInterface
+/**
+ * @extends BaseRepository<Customer>
+ */
+final class OrmCustomerRepository extends BaseRepository implements CustomerStreamRepositoryInterface
 {
-    private DocumentRepository $repository;
-
     public function __construct(
-        private readonly DocumentManager $documentManager
+        ManagerRegistry $registry,
+        UlidValidator $ulidValidator,
+        UlidTransformer $ulidTransformer,
+        private readonly TenantIdResolverInterface $tenantIdResolver
     ) {
-        $this->repository = $documentManager->getRepository(Customer::class);
-    }
-
-    public function save(Customer $customer): void
-    {
-        $this->documentManager->persist($customer);
-        $this->documentManager->flush();
-    }
-
-    public function findById(string $id): ?Customer
-    {
-        return $this->repository->find($id);
+        parent::__construct($registry, Customer::class, $ulidValidator, $ulidTransformer);
     }
 
     public function findByEmail(string $email): ?Customer
     {
-        return $this->repository->findOneBy(['email' => $email]);
+        return $this->findOneByCriteria(['email' => strtolower($email)]);
     }
 
-    public function findAll(): array
+    // findAllIterable(), findFresh(), deleteByEmail() and deleteById() are left out here
+
+    /**
+     * The primary key of a tenant table: tenant and ULID
+     *
+     * @return array<string, object>
+     */
+    protected function identifier(Ulid $ulid): array
     {
-        return $this->repository->findAll();
+        return [
+            'tenantId' => $this->tenantIdResolver->resolve(),
+            'ulid' => $ulid,
+        ];
     }
 
-    public function remove(Customer $customer): void
+    /**
+     * Turns a database error into a domain exception
+     */
+    protected function constraintException(ConstraintViolationException $exception): Throwable
     {
-        $this->documentManager->remove($customer);
-        $this->documentManager->flush();
-    }
-
-    public function existsByEmail(string $email): bool
-    {
-        return $this->repository->findOneBy(['email' => $email]) !== null;
-    }
-
-    public function findByStatus(string $statusIri): array
-    {
-        return $this->repository->findBy(['status' => $statusIri]);
+        return $exception instanceof UniqueConstraintViolationException
+            ? new CustomerEmailAlreadyUsedException()
+            : $exception;
     }
 }
 ```
+
+`TenantFilter` adds `tenant_id = ...` to every query of a tenant table. Do not repeat this condition in a repository. A repository for a reference table, such as `OrmTypeRepository`, returns `['ulid' => $ulid]` from `identifier()`.
 
 ### Step 3: Register Repository
 
@@ -140,14 +137,20 @@ final class CustomerRepository implements CustomerRepositoryInterface
 
 ```yaml
 services:
-  # Concrete implementation
-  App\Core\Customer\Infrastructure\Repository\CustomerRepository:
+  # Base repository: persistence only
+  App\Core\Customer\Infrastructure\Repository\OrmCustomerRepository:
+    public: true
+
+  # Cached repository: wraps the base repository
+  App\Core\Customer\Infrastructure\Repository\CachedCustomerRepository:
     arguments:
-      $documentManager: '@doctrine_mongodb.odm.document_manager'
+      $inner: '@App\Core\Customer\Infrastructure\Repository\OrmCustomerRepository'
+      $cache: '@cache.customer'
 
   # Alias interface to implementation
   App\Core\Customer\Domain\Repository\CustomerRepositoryInterface:
-    alias: App\Core\Customer\Infrastructure\Repository\CustomerRepository
+    alias: App\Core\Customer\Infrastructure\Repository\CachedCustomerRepository
+    public: true
 ```
 
 ## Common Repository Methods
@@ -161,11 +164,10 @@ interface CustomerRepositoryInterface
     public function save(Customer $customer): void;
 
     // Read
-    public function findById(string $id): ?Customer;
-    public function findAll(): array;
+    public function find(mixed $id, int $lockMode = 0, ?int $lockVersion = null): ?object;
 
     // Delete
-    public function remove(Customer $customer): void;
+    public function delete(Customer $customer): void;
 }
 ```
 
@@ -176,13 +178,13 @@ interface CustomerRepositoryInterface
 public function findByEmail(string $email): ?Customer;
 
 // Find by non-unique field (returns array)
-public function findByStatus(string $status): array;
+public function findByStatus(CustomerStatus $status): array;
 
 // Find with criteria
 public function findByMultipleCriteria(array $criteria): array;
 
 // Find with pagination
-public function findPaginated(int $page, int $limit): array;
+public function findAfter(?string $lastUlid, int $limit): array;
 ```
 
 ### Existence Checks
@@ -190,33 +192,23 @@ public function findPaginated(int $page, int $limit): array;
 ```php
 public function exists(string $id): bool
 {
-    return $this->repository->find($id) !== null;
+    return $this->find($id) !== null;
 }
 
 public function existsByEmail(string $email): bool
 {
-    return $this->repository->findOneBy(['email' => $email]) !== null;
+    return $this->count(['email' => strtolower($email)]) > 0;
 }
 ```
 
 ### Count Methods
 
 ```php
-public function count(): int
-{
-    return $this->repository->createQueryBuilder()
-        ->count()
-        ->getQuery()
-        ->execute();
-}
+// ServiceEntityRepository already gives count(array $criteria = [])
 
-public function countByStatus(string $status): int
+public function countByStatus(CustomerStatus $status): int
 {
-    return $this->repository->createQueryBuilder()
-        ->field('status')->equals($status)
-        ->count()
-        ->getQuery()
-        ->execute();
+    return $this->count(['status' => $status]);
 }
 ```
 
@@ -225,72 +217,89 @@ public function countByStatus(string $status): int
 ### Query Builder
 
 ```php
-public function findActiveCustomersCreatedAfter(\DateTimeImmutable $date): array
+/** @return list<Customer> */
+public function findConfirmedCreatedAfter(\DateTimeImmutable $date): array
 {
-    return $this->repository->createQueryBuilder()
-        ->field('confirmed')->equals(true)
-        ->field('createdAt')->gte($date)
-        ->sort('createdAt', 'DESC')
+    return $this->createQueryBuilder('customer')
+        ->andWhere('customer.confirmed = true')
+        ->andWhere('customer.createdAt >= :date')
+        ->setParameter('date', $date, Types::DATETIMETZ_IMMUTABLE)
+        ->orderBy('customer.createdAt', 'DESC')
+        ->addOrderBy('customer.ulid', 'DESC')
         ->getQuery()
-        ->execute()
-        ->toArray();
+        ->getResult();
 }
 ```
+
+End every order with `ulid`. Otherwise rows with the same date can change places between pages.
 
 ### Complex Queries
 
 ```php
+/** @return list<Customer> */
 public function findByComplexCriteria(
-    ?string $status = null,
+    ?CustomerStatus $status = null,
     ?bool $confirmed = null,
-    ?string $searchTerm = null
+    ?string $emailPrefix = null
 ): array {
-    $qb = $this->repository->createQueryBuilder();
+    $queryBuilder = $this->createQueryBuilder('customer');
 
     if ($status !== null) {
-        $qb->field('status')->equals($status);
+        $queryBuilder
+            ->andWhere('customer.status = :status')
+            ->setParameter('status', (string) $status->getUlid(), UlidDbalType::NAME);
     }
 
     if ($confirmed !== null) {
-        $qb->field('confirmed')->equals($confirmed);
+        $queryBuilder->andWhere('customer.confirmed = :confirmed')->setParameter('confirmed', $confirmed);
     }
 
-    if ($searchTerm !== null) {
-        $qb->addOr($qb->expr()->field('name')->equals(new \MongoRegex("/$searchTerm/i")));
-        $qb->addOr($qb->expr()->field('email')->equals(new \MongoRegex("/$searchTerm/i")));
+    if ($emailPrefix !== null) {
+        $queryBuilder
+            ->andWhere('customer.email LIKE :email')
+            ->setParameter('email', addcslashes(strtolower($emailPrefix), '\\%_') . '%');
     }
 
-    return $qb->sort('createdAt', 'DESC')
-        ->getQuery()
-        ->execute()
-        ->toArray();
+    return $queryBuilder->orderBy('customer.ulid', 'DESC')->getQuery()->getResult();
 }
 ```
+
+Give a ULID parameter the type `UlidDbalType::NAME`. Without it Doctrine sends the 26-character text, and PostgreSQL refuses it for a `uuid` column.
+
+### Joins
+
+```php
+// ✅ A join to a reference table needs no tenant condition
+$this->createQueryBuilder('customer')
+    ->innerJoin('customer.type', 'type')
+    ->addSelect('type');
+```
+
+A join to another tenant entity needs a condition on `tenantId`. `make shard-rules` rejects a join without it. It also rejects raw SQL and `getConnection()` in `src/`.
 
 ### Pagination
 
+Page by ULID instead of by offset. PostgreSQL then starts at the right place in the index and does not read the skipped rows:
+
 ```php
-public function findPaginated(int $page = 1, int $itemsPerPage = 30): array
+/** @return list<Customer> */
+public function findAfter(?string $lastUlid, int $limit = 30): array
 {
-    $offset = ($page - 1) * $itemsPerPage;
+    $queryBuilder = $this->createQueryBuilder('customer')
+        ->orderBy('customer.ulid', 'ASC')
+        ->setMaxResults($limit);
 
-    return $this->repository->createQueryBuilder()
-        ->limit($itemsPerPage)
-        ->skip($offset)
-        ->sort('createdAt', 'DESC')
-        ->getQuery()
-        ->execute()
-        ->toArray();
-}
+    if ($lastUlid !== null) {
+        $queryBuilder
+            ->andWhere('customer.ulid > :lastUlid')
+            ->setParameter('lastUlid', $lastUlid, UlidDbalType::NAME);
+    }
 
-public function getTotalCount(): int
-{
-    return $this->repository->createQueryBuilder()
-        ->count()
-        ->getQuery()
-        ->execute();
+    return $queryBuilder->getQuery()->getResult();
 }
 ```
+
+`OrmCustomerRepository::findAllIterable()` uses this pattern to stream all customers of a tenant.
 
 ## Transaction Handling
 
@@ -300,11 +309,11 @@ public function getTotalCount(): int
 public function saveBatch(array $customers): void
 {
     foreach ($customers as $customer) {
-        $this->documentManager->persist($customer);
+        $this->getEntityManager()->persist($customer);
     }
 
-    // Single flush for all entities
-    $this->documentManager->flush();
+    // Single flush, so single transaction, for all entities
+    $this->getEntityManager()->flush();
 }
 ```
 
@@ -313,15 +322,19 @@ public function saveBatch(array $customers): void
 ```php
 public function saveWithoutFlush(Customer $customer): void
 {
-    $this->documentManager->persist($customer);
+    $this->getEntityManager()->persist($customer);
     // Caller must flush
 }
 
-public function flush(): void
+public function flushAll(): void
 {
-    $this->documentManager->flush();
+    $this->getEntityManager()->flush();
 }
 ```
+
+### Constraint Errors
+
+A failed flush closes the entity manager. `BaseRepository::save()` and `delete()` call `resetManager()` and throw the exception from `constraintException()`. A method that calls `flush()` itself must handle this too, so prefer `save()`.
 
 ## Repository Best Practices
 
@@ -330,7 +343,7 @@ public function flush(): void
 ```php
 // ✅ GOOD: Specific, clear purpose
 public function findByEmail(string $email): ?Customer;
-public function findByStatus(string $status): array;
+public function findByStatus(CustomerStatus $status): array;
 
 // ❌ BAD: Generic, unclear
 public function find(array $params): array;
@@ -364,19 +377,13 @@ public function findById($id);
 // ✅ GOOD: Return null for optional find
 public function findById(string $id): ?Customer
 {
-    return $this->repository->find($id);
+    return $this->find($id);
 }
 
 // ✅ GOOD: Throw exception for required find
 public function getById(string $id): Customer
 {
-    $customer = $this->repository->find($id);
-
-    if ($customer === null) {
-        throw new CustomerNotFoundException("Customer with ID $id not found");
-    }
-
-    return $customer;
+    return $this->find($id) ?? throw new CustomerNotFoundException($id);
 }
 ```
 
@@ -394,8 +401,8 @@ public function activateCustomer(string $id): void
 // ✅ GOOD: Repository only handles persistence
 public function save(Customer $customer): void
 {
-    $this->documentManager->persist($customer);
-    $this->documentManager->flush();
+    $this->getEntityManager()->persist($customer);
+    $this->getEntityManager()->flush();
 }
 
 // Business logic in service/command handler
@@ -414,186 +421,150 @@ public function handle(ActivateCustomerCommand $command): void
 ```php
 <?php
 
-namespace App\Tests\Unit\Core\Customer\Infrastructure\Repository;
+declare(strict_types=1);
 
-use App\Core\Customer\Domain\Entity\Customer;
-use App\Core\Customer\Infrastructure\Repository\CustomerRepository;
-use Doctrine\ODM\MongoDB\DocumentManager;
-use Doctrine\ODM\MongoDB\Repository\DocumentRepository;
-use PHPUnit\Framework\TestCase;
+namespace App\Tests\Unit\Customer\Infrastructure\Repository;
 
-final class CustomerRepositoryTest extends TestCase
+use App\Core\Customer\Domain\Entity\CustomerType;
+use App\Core\Customer\Domain\Exception\CustomerReferenceInUseException;
+use App\Core\Customer\Infrastructure\Repository\OrmTypeRepository;
+use App\Shared\Domain\ValueObject\Ulid;
+
+final class OrmTypeRepositoryTest extends OrmRepositoryTestCase
 {
-    public function testSaveCustomer(): void
-    {
-        $customer = $this->createMock(Customer::class);
-        $dm = $this->createMock(DocumentManager::class);
-
-        $dm->expects($this->once())
-            ->method('persist')
-            ->with($customer);
-
-        $dm->expects($this->once())
-            ->method('flush');
-
-        $repository = new CustomerRepository($dm);
-        $repository->save($customer);
-    }
-}
-```
-
-### Integration Tests (with Real Database)
-
-```php
-<?php
-
-namespace App\Tests\Integration\Core\Customer\Infrastructure\Repository;
-
-use App\Core\Customer\Domain\Entity\Customer;
-use App\Core\Customer\Domain\Repository\CustomerRepositoryInterface;
-use App\Tests\Integration\IntegrationTestCase;
-
-final class CustomerRepositoryIntegrationTest extends IntegrationTestCase
-{
-    private CustomerRepositoryInterface $repository;
+    private OrmTypeRepository $repository;
+    private CustomerType $type;
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->repository = $this->getContainer()->get(CustomerRepositoryInterface::class);
+
+        $this->repository = new OrmTypeRepository(
+            $this->registry,
+            $this->ulidValidator,
+            $this->ulidTransformer
+        );
+        $this->type = new CustomerType('active', new Ulid('01JKX8XGHVDZ46MWYMZT94YER4'));
     }
 
-    public function testSaveAndRetrieveCustomer(): void
+    public function testSave(): void
     {
-        $customer = new Customer(
-            id: $this->faker->uuid(),
-            name: $this->faker->name(),
-            email: $this->faker->unique()->email(),
-            phone: $this->faker->phoneNumber(),
-            type: '/api/customer_types/01234',
-            status: '/api/customer_statuses/56789',
-            confirmed: false,
-            createdAt: new \DateTimeImmutable(),
-            updatedAt: new \DateTimeImmutable()
-        );
+        $this->expectPersisted($this->type);
 
-        $this->repository->save($customer);
-
-        $retrieved = $this->repository->findById($customer->getId());
-
-        $this->assertNotNull($retrieved);
-        $this->assertEquals($customer->getName(), $retrieved->getName());
-        $this->assertEquals($customer->getEmail(), $retrieved->getEmail());
+        $this->repository->save($this->type);
     }
 
-    public function testFindByEmailReturnsCustomer(): void
+    public function testDeleteReportsATypeThatIsInUse(): void
     {
-        $email = $this->faker->unique()->email();
+        $this->expectFailedFlush($this->foreignKeyViolation());
+        $this->expectException(CustomerReferenceInUseException::class);
 
-        $customer = new Customer(
-            id: $this->faker->uuid(),
-            name: $this->faker->name(),
-            email: $email,
-            phone: $this->faker->phoneNumber(),
-            type: '/api/customer_types/01234',
-            status: '/api/customer_statuses/56789',
-            confirmed: false,
-            createdAt: new \DateTimeImmutable(),
-            updatedAt: new \DateTimeImmutable()
-        );
-
-        $this->repository->save($customer);
-
-        $retrieved = $this->repository->findByEmail($email);
-
-        $this->assertNotNull($retrieved);
-        $this->assertEquals($email, $retrieved->getEmail());
-    }
-
-    public function testRemoveCustomer(): void
-    {
-        $customer = new Customer(
-            id: $this->faker->uuid(),
-            name: $this->faker->name(),
-            email: $this->faker->unique()->email(),
-            phone: $this->faker->phoneNumber(),
-            type: '/api/customer_types/01234',
-            status: '/api/customer_statuses/56789',
-            confirmed: false,
-            createdAt: new \DateTimeImmutable(),
-            updatedAt: new \DateTimeImmutable()
-        );
-
-        $this->repository->save($customer);
-
-        $id = $customer->getId();
-
-        $this->repository->remove($customer);
-
-        $retrieved = $this->repository->findById($id);
-
-        $this->assertNull($retrieved);
+        $this->repository->delete($this->type);
     }
 }
 ```
 
-## Custom Repository Base Class
+`OrmRepositoryTestCase` mocks the `ManagerRegistry` and the `EntityManagerInterface`.
 
-For shared repository functionality:
+### Integration Tests (with Real Database)
+
+Extend `PinningTestCase`. It empties the tables, clears the cache and saves one type and one status:
 
 ```php
 <?php
 
-namespace App\Shared\Infrastructure\Repository;
+declare(strict_types=1);
 
-use Doctrine\ODM\MongoDB\DocumentManager;
-use Doctrine\ODM\MongoDB\Repository\DocumentRepository;
+namespace App\Tests\Integration\Customer\Infrastructure\Repository;
 
-abstract class AbstractMongoRepository
+use App\Core\Customer\Domain\Entity\Customer;
+use App\Tests\Integration\Customer\Infrastructure\PinningTestCase;
+
+final class CustomerRepositoryIntegrationTest extends PinningTestCase
 {
-    protected DocumentRepository $repository;
-
-    public function __construct(
-        protected readonly DocumentManager $documentManager,
-        string $entityClass
-    ) {
-        $this->repository = $documentManager->getRepository($entityClass);
-    }
-
-    protected function flush(): void
+    public function testSaveAndRetrieveCustomer(): void
     {
-        $this->documentManager->flush();
+        $customer = $this->givenCustomer(self::FIRST, 'first@example.com');
+        $this->detachAll();
+
+        $retrieved = $this->customers->findFresh(self::FIRST);
+
+        self::assertInstanceOf(Customer::class, $retrieved);
+        self::assertSame($customer->getInitials(), $retrieved->getInitials());
+        self::assertSame($customer->getEmail(), $retrieved->getEmail());
     }
 
-    protected function clear(): void
+    public function testFindByEmailReturnsCustomer(): void
     {
-        $this->documentManager->clear();
+        $this->givenCustomer(self::FIRST, 'first@example.com');
+        $this->detachAll();
+
+        self::assertSame(self::FIRST, $this->customers->findByEmail('FIRST@example.com')?->getUlid());
     }
 
-    public function count(): int
+    public function testDeleteCustomer(): void
     {
-        return $this->repository->createQueryBuilder()
-            ->count()
-            ->getQuery()
-            ->execute();
+        $customer = $this->givenCustomer();
+
+        $this->customers->delete($customer);
+
+        self::assertNull($this->customers->findFresh(self::FIRST));
     }
+}
+```
+
+`detachAll()` clears the entity manager, so the next read comes from PostgreSQL. A test for a tenant table should also prove that another tenant cannot read the row; see `tests/Integration/TenantIsolationTest.php`.
+
+## Custom Repository Base Class
+
+`src/Core/Customer/Infrastructure/Repository/BaseRepository.php` holds the shared functionality:
+
+```php
+/**
+ * @template T of object
+ *
+ * @extends ServiceEntityRepository<T>
+ */
+abstract class BaseRepository extends ServiceEntityRepository
+{
+    // find():   an id that is not a ULID matches nothing
+    // save():   persist and flush
+    // delete(): remove and flush
+    // findOneByCriteria(): find one entity by field values
+
+    /** @return array<string, object> */
+    abstract protected function identifier(Ulid $ulid): array;
+
+    abstract protected function constraintException(ConstraintViolationException $exception): Throwable;
 }
 ```
 
 **Usage**:
 
 ```php
-final class CustomerRepository extends AbstractMongoRepository implements CustomerRepositoryInterface
+/**
+ * @extends BaseRepository<CustomerType>
+ */
+final class OrmTypeRepository extends BaseRepository implements TypeRepositoryInterface
 {
-    public function __construct(DocumentManager $documentManager)
-    {
-        parent::__construct($documentManager, Customer::class);
+    public function __construct(
+        ManagerRegistry $registry,
+        UlidValidator $ulidValidator,
+        UlidTransformer $ulidTransformer
+    ) {
+        parent::__construct($registry, CustomerType::class, $ulidValidator, $ulidTransformer);
     }
 
-    public function save(Customer $customer): void
+    protected function identifier(Ulid $ulid): array
     {
-        $this->documentManager->persist($customer);
-        $this->flush();
+        return ['ulid' => $ulid]; // A reference table has no tenant
+    }
+
+    protected function constraintException(ConstraintViolationException $exception): Throwable
+    {
+        return $exception instanceof ForeignKeyConstraintViolationException
+            ? new CustomerReferenceInUseException()
+            : $exception;
     }
 }
 ```
@@ -608,6 +579,7 @@ Before committing repository:
 - [ ] Methods return domain entities (not arrays)
 - [ ] Type hints used for all parameters and return types
 - [ ] No business logic in repository
+- [ ] No raw SQL, no `getConnection()` and no hand-written tenant condition: `make shard-rules`
 - [ ] Unit tests written
 - [ ] Integration tests written
 - [ ] Documentation updated

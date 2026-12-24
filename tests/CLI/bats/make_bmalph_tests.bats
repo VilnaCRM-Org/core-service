@@ -197,11 +197,11 @@ teardown() {
     set -euo pipefail
     source scripts/local-coder/lib/workspace-ports.sh
     unset HTTP_PORT HTTPS_PORT HTTP3_PORT DB_PORT REDIS_PORT AWS_EMULATOR_PORT STRUCTURIZR_PORT
-    cs_configure_workspace_port_overrides "80 443 6379 8080 27017 4566"
+    cs_configure_workspace_port_overrides "80 443 6379 8080 5432 4566"
     [ "$HTTP_PORT" = "18080" ]
     [ "$HTTPS_PORT" = "18443" ]
     [ "$HTTP3_PORT" = "18443" ]
-    [ "$DB_PORT" = "37017" ]
+    [ "$DB_PORT" = "15432" ]
     [ "$REDIS_PORT" = "36379" ]
     [ "$AWS_EMULATOR_PORT" = "14566" ]
     [ "$STRUCTURIZR_PORT" = "18081" ]
@@ -308,7 +308,7 @@ case "${1-}" in
 443
 6379
 8080
-27017
+5432
 4566
 EOM
     exit 0
@@ -339,7 +339,7 @@ EOF
     grep -Fx "export HTTP_PORT=18080" "$secrets_file"
     grep -Fx "export HTTPS_PORT=18443" "$secrets_file"
     grep -Fx "export HTTP3_PORT=18443" "$secrets_file"
-    grep -Fx "export DB_PORT=37017" "$secrets_file"
+    grep -Fx "export DB_PORT=15432" "$secrets_file"
     grep -Fx "export REDIS_PORT=36379" "$secrets_file"
     grep -Fx "export AWS_EMULATOR_PORT=14566" "$secrets_file"
     grep -Fx "export STRUCTURIZR_PORT=18081" "$secrets_file"

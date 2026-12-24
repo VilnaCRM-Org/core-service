@@ -1,5 +1,9 @@
 # A local cluster of the platform with Tilt (deploy/Tiltfile). Create the Secret `core-service`
 # there by hand; it needs no seal.
+migration:
+  # One PostgreSQL without a pooler, so one Secret is enough.
+  secretName: core-service
+
 canaryHealth:
   initialDelay: 10s
   count: 1

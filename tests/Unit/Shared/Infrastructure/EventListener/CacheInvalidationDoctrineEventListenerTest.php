@@ -13,10 +13,10 @@ use App\Shared\Infrastructure\EventListener\CacheInvalidationDoctrineEventListen
 use App\Shared\Infrastructure\Resolver\CacheInvalidationTagResolver;
 use App\Tests\Unit\Shared\Infrastructure\EventListener\Stub as ListenerStub;
 use App\Tests\Unit\UnitTestCase;
-use Doctrine\ODM\MongoDB\DocumentManager;
-use Doctrine\ODM\MongoDB\Event\OnFlushEventArgs;
-use Doctrine\ODM\MongoDB\Event\PostFlushEventArgs;
-use Doctrine\ODM\MongoDB\UnitOfWork;
+use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Event\OnFlushEventArgs;
+use Doctrine\ORM\Event\PostFlushEventArgs;
+use Doctrine\ORM\UnitOfWork;
 use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Log\LoggerInterface;
 
@@ -24,7 +24,7 @@ final class CacheInvalidationDoctrineEventListenerTest extends UnitTestCase
 {
     private CacheInvalidationCommandHandler&MockObject $handler;
     private LoggerInterface&MockObject $logger;
-    private ListenerStub\DoctrineListenerTestDocumentCacheResolver $documentResolver;
+    private ListenerStub\DoctrineListenerTestEntityCacheResolver $entityResolver;
     private CacheInvalidationDoctrineEventListener $listener;
 
     protected function setUp(): void
@@ -33,10 +33,10 @@ final class CacheInvalidationDoctrineEventListenerTest extends UnitTestCase
 
         $this->handler = $this->createMock(CacheInvalidationCommandHandler::class);
         $this->logger = $this->createMock(LoggerInterface::class);
-        $this->documentResolver = new ListenerStub\DoctrineListenerTestDocumentCacheResolver();
+        $this->entityResolver = new ListenerStub\DoctrineListenerTestEntityCacheResolver();
         $this->listener = new CacheInvalidationDoctrineEventListener(
             new CacheInvalidationTagResolver(
-                [$this->documentResolver],
+                [$this->entityResolver],
                 new CacheInvalidationCommandFactory()
             ),
             $this->handler,
@@ -45,15 +45,13 @@ final class CacheInvalidationDoctrineEventListenerTest extends UnitTestCase
         );
     }
 
-    public function testOnFlushQueuesInsertUpsertUpdateAndDeleteCommandsUntilPostFlush(): void
+    public function testOnFlushQueuesInsertUpdateAndDeleteCommandsUntilPostFlush(): void
     {
         $inserted = new \stdClass();
-        $upserted = new \stdClass();
         $updated = new \stdClass();
         $deleted = new \stdClass();
-        $manager = $this->documentManager([
+        $manager = $this->entityManager([
             'insertions' => [$inserted],
-            'upserts' => [$upserted],
             'updates' => [$updated],
             'deletions' => [$deleted],
             'changeSet' => ['email' => ['old@example.com', 'new@example.com']],
@@ -61,7 +59,7 @@ final class CacheInvalidationDoctrineEventListenerTest extends UnitTestCase
         $commands = [];
 
         $this->handler
-            ->expects($this->exactly(4))
+            ->expects($this->exactly(3))
             ->method('__invoke')
             ->willReturnCallback(
                 static function (CacheInvalidationCommand $command) use (&$commands): void {
@@ -73,19 +71,18 @@ final class CacheInvalidationDoctrineEventListenerTest extends UnitTestCase
         $this->listener->postFlush(new PostFlushEventArgs($manager));
 
         $this->assertQueuedOperations($commands);
-        self::assertCount(4, $this->documentResolver->changeSets());
+        self::assertCount(3, $this->entityResolver->changeSets());
         self::assertSame(
             'new@example.com',
-            $this->documentResolver->changeSets()[2]->get('email')?->newValue()
+            $this->entityResolver->changeSets()[1]->get('email')?->newValue()
         );
     }
 
     public function testPostFlushLogsAndContinuesWhenInvalidationHandlerFails(): void
     {
-        $document = new \stdClass();
-        $manager = $this->documentManager([
-            'insertions' => [$document],
-            'upserts' => [],
+        $entity = new \stdClass();
+        $manager = $this->entityManager([
+            'insertions' => [$entity],
             'updates' => [],
             'deletions' => [],
             'changeSet' => [],
@@ -108,11 +105,10 @@ final class CacheInvalidationDoctrineEventListenerTest extends UnitTestCase
         $this->listener->postFlush(new PostFlushEventArgs($manager));
     }
 
-    public function testSkipsDocumentsWithoutResolvedInvalidationCommand(): void
+    public function testSkipsEntitiesWithoutResolvedInvalidationCommand(): void
     {
-        $manager = $this->documentManager([
+        $manager = $this->entityManager([
             'insertions' => [new \stdClass()],
-            'upserts' => [],
             'updates' => [],
             'deletions' => [],
             'changeSet' => [],
@@ -120,7 +116,7 @@ final class CacheInvalidationDoctrineEventListenerTest extends UnitTestCase
         $handler = $this->createMock(CacheInvalidationCommandHandler::class);
         $listener = new CacheInvalidationDoctrineEventListener(
             new CacheInvalidationTagResolver(
-                [new ListenerStub\UnsupportedDoctrineListenerTestDocumentCacheResolver()],
+                [new ListenerStub\UnsupportedDoctrineListenerTestEntityCacheResolver()],
                 new CacheInvalidationCommandFactory()
             ),
             $handler,
@@ -138,9 +134,8 @@ final class CacheInvalidationDoctrineEventListenerTest extends UnitTestCase
 
     public function testOnFlushLogsAndContinuesWhenResolverFails(): void
     {
-        $manager = $this->documentManager([
+        $manager = $this->entityManager([
             'insertions' => [new \stdClass()],
-            'upserts' => [],
             'updates' => [],
             'deletions' => [],
             'changeSet' => [],
@@ -148,7 +143,7 @@ final class CacheInvalidationDoctrineEventListenerTest extends UnitTestCase
         $handler = $this->createMock(CacheInvalidationCommandHandler::class);
         $listener = new CacheInvalidationDoctrineEventListener(
             new CacheInvalidationTagResolver(
-                [new ListenerStub\ThrowingDoctrineListenerTestDocumentCacheResolver()],
+                [new ListenerStub\ThrowingDoctrineListenerTestEntityCacheResolver()],
                 new CacheInvalidationCommandFactory()
             ),
             $handler,
@@ -174,32 +169,29 @@ final class CacheInvalidationDoctrineEventListenerTest extends UnitTestCase
     /**
      * @param array{
      *     insertions: list<object>,
-     *     upserts: list<object>,
      *     updates: list<object>,
      *     deletions: list<object>,
      *     changeSet: array<string, array{0: string|null, 1: string|null}>
-     * } $scheduledDocuments
+     * } $scheduledEntities
      */
-    private function documentManager(array $scheduledDocuments): DocumentManager&MockObject
-    {
+    private function entityManager(
+        array $scheduledEntities
+    ): EntityManagerInterface&MockObject {
         $unitOfWork = $this->createMock(UnitOfWork::class);
         $unitOfWork
-            ->method('getScheduledDocumentInsertions')
-            ->willReturn($scheduledDocuments['insertions']);
+            ->method('getScheduledEntityInsertions')
+            ->willReturn($scheduledEntities['insertions']);
         $unitOfWork
-            ->method('getScheduledDocumentUpserts')
-            ->willReturn($scheduledDocuments['upserts']);
+            ->method('getScheduledEntityUpdates')
+            ->willReturn($scheduledEntities['updates']);
         $unitOfWork
-            ->method('getScheduledDocumentUpdates')
-            ->willReturn($scheduledDocuments['updates']);
+            ->method('getScheduledEntityDeletions')
+            ->willReturn($scheduledEntities['deletions']);
         $unitOfWork
-            ->method('getScheduledDocumentDeletions')
-            ->willReturn($scheduledDocuments['deletions']);
-        $unitOfWork
-            ->method('getDocumentChangeSet')
-            ->willReturn($scheduledDocuments['changeSet']);
+            ->method('getEntityChangeSet')
+            ->willReturn($scheduledEntities['changeSet']);
 
-        $manager = $this->createMock(DocumentManager::class);
+        $manager = $this->createMock(EntityManagerInterface::class);
         $manager
             ->method('getUnitOfWork')
             ->willReturn($unitOfWork);
@@ -213,7 +205,6 @@ final class CacheInvalidationDoctrineEventListenerTest extends UnitTestCase
     private function assertQueuedOperations(array $commands): void
     {
         self::assertSame([
-            CacheInvalidationRule::OPERATION_CREATED,
             CacheInvalidationRule::OPERATION_CREATED,
             CacheInvalidationRule::OPERATION_UPDATED,
             CacheInvalidationRule::OPERATION_DELETED,
@@ -229,7 +220,7 @@ final class CacheInvalidationDoctrineEventListenerTest extends UnitTestCase
     private function assertPostFlushFailureContext(array $context): bool
     {
         return $context['operation'] === 'cache.invalidation.error'
-            && $context['source'] === 'odm_change_set'
+            && $context['source'] === 'orm_change_set'
             && $context['error'] === 'cache backend failed'
             && isset($context['dedupe_key'])
             && $context['exception'] instanceof \Throwable;
@@ -241,9 +232,9 @@ final class CacheInvalidationDoctrineEventListenerTest extends UnitTestCase
     private function assertOnFlushResolutionFailureContext(array $context): bool
     {
         return $context['operation'] === 'cache.invalidation.error'
-            && $context['source'] === 'odm_change_set'
+            && $context['source'] === 'orm_change_set'
             && $context['cache_operation'] === CacheInvalidationRule::OPERATION_CREATED
-            && $context['document_class'] === \stdClass::class
+            && $context['entity_class'] === \stdClass::class
             && $context['error'] === 'resolver failed'
             && $context['exception'] instanceof \Throwable;
     }

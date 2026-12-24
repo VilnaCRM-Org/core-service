@@ -63,6 +63,8 @@ Learn more about [Developer Guide](developer-guide.md).
 | PATCH  | `/api/customer_statuses/{id}` | Update a customer status            |
 | DELETE | `/api/customer_statuses/{id}` | Delete a customer status            |
 
+A type or status that customers still use cannot be deleted; the API answers `409`.
+
 ### Health Check
 
 | Method | Endpoint      | Description                 |
@@ -91,6 +93,20 @@ Learn more about [Developer Guide](developer-guide.md).
 - `createCustomerStatus(input: CreateCustomerStatusInput!)` - Create a new customer status
 - `updateCustomerStatus(input: UpdateCustomerStatusInput!)` - Update an existing customer status
 - `deleteCustomerStatus(input: DeleteCustomerStatusInput!)` - Delete a customer status
+
+## Pagination
+
+- `itemsPerPage` (REST) and `first` (GraphQL) set the page size. The default and the maximum are both 30; a larger value returns 30 items.
+- `page` selects a page by number.
+- `ulid[lt]`, `ulid[lte]`, `ulid[gt]`, `ulid[gte]` and `ulid[between]` page by id. This stays fast on large collections and skips no customer when new ones are added. Take the `ulid` of the last item as the next cursor:
+
+```
+GET /api/customers?order[ulid]=desc&itemsPerPage=30&ulid[lt]=01JFXK5QZ8M3W2V7N4T6R9B0CD
+```
+
+A `ulid` filter with an invalid value or operator returns `400`. The `next` and `previous` links of an empty page contain the cursor of your request. Neither page includes the item of that cursor.
+
+Items with equal sort values are ordered by `ulid`, in the direction of the last requested order.
 
 ## Filtering and Sorting
 

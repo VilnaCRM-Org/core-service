@@ -9,6 +9,7 @@ use App\Core\Customer\Domain\Entity\CustomerStatus;
 use App\Core\Customer\Domain\Entity\CustomerType;
 use App\Core\Customer\Domain\Factory\CustomerFactory;
 use App\Shared\Domain\ValueObject\UlidInterface;
+use App\Tests\Support\TestTenant;
 use App\Tests\Unit\UnitTestCase;
 
 final class CustomerFactoryTest extends UnitTestCase
@@ -35,7 +36,8 @@ final class CustomerFactoryTest extends UnitTestCase
             $type,
             $status,
             $confirmed,
-            $ulid
+            $ulid,
+            (new TestTenant())->id()
         );
 
         $this->assertInstanceOf(Customer::class, $customer);

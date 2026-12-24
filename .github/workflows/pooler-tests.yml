@@ -1,0 +1,35 @@
+name: Pooler testing
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  integration-tests-pooler:
+    name: integration-tests-pooler
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+
+      - name: Start application
+        run: make start
+
+      - name: Compare the migrations with the mapping
+        run: make migrations-diff-check
+
+      - name: Run the integration tests through PgBouncer
+        run: make integration-tests-pooler
+
+      - name: Stop application
+        if: always()
+        run: make down

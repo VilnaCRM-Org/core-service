@@ -3,7 +3,15 @@
   "title": "core-service chart values",
   "type": "object",
   "additionalProperties": false,
-  "required": ["canaryHealth", "credentials", "gate", "observability", "sealedSecret", "vilna-service"],
+  "required": [
+    "canaryHealth",
+    "credentials",
+    "gate",
+    "migration",
+    "observability",
+    "sealedSecret",
+    "vilna-service"
+  ],
   "properties": {
     "global": { "type": "object" },
     "credentials": {
@@ -29,8 +37,19 @@
         "encryptedData": {
           "description": "Output of kubeseal --raw. A plain value does not have this form and is refused.",
           "type": "object",
-          "additionalProperties": { "type": "string", "pattern": "^Ag[A-Za-z0-9+/]{16,}={0,2}$" }
+          "additionalProperties": { "$ref": "#/$defs/sealed" }
         }
+      }
+    },
+    "migration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "secretName", "deadlineSeconds"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "secretName": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+        "encryptedDatabaseUrl": { "$ref": "#/$defs/sealed" },
+        "deadlineSeconds": { "type": "integer", "minimum": 30, "maximum": 3600 }
       }
     },
     "canaryHealth": {
@@ -88,7 +107,9 @@
           "description": "Goes into a ConfigMap, so a credential has no place here.",
           "type": "object",
           "propertyNames": {
-            "not": { "pattern": "SECRET|PASSWORD|TOKEN|CREDENTIAL|(DB|DATABASE|REDIS|VALKEY)_URL|_KEY$" }
+            "not": {
+              "pattern": "SECRET|PASSWORD|TOKEN|CREDENTIAL|(DB|DATABASE|REDIS|VALKEY)_URL|_KEY$"
+            }
           }
         },
         "httpRoute": {
@@ -100,6 +121,7 @@
     }
   },
   "$defs": {
+    "sealed": { "type": "string", "pattern": "^Ag[A-Za-z0-9+/]{16,}={0,2}$" },
     "duration": { "type": "string", "pattern": "^[1-9][0-9]*[smh]$" }
   }
 }

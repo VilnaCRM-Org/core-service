@@ -21,8 +21,10 @@ def findings(values):
     sealed = (values.get("sealedSecret") or {}).get("encryptedData") or {}
     if not sealed:
         return ["sealedSecret.encryptedData is empty"]
-    return [f"sealedSecret.encryptedData.{name} is no output of kubeseal --raw"
-            for name, value in sorted(sealed.items()) if not BLOB.fullmatch(str(value))]
+    named = {f"sealedSecret.encryptedData.{name}": value for name, value in sorted(sealed.items())}
+    named["migration.encryptedDatabaseUrl"] = (values.get("migration") or {}).get("encryptedDatabaseUrl")
+    return [f"{name} is no output of kubeseal --raw" for name, value in named.items()
+            if not BLOB.fullmatch(str(value))]
 
 
 def main():

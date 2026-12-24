@@ -13,11 +13,9 @@ use App\Core\Customer\Domain\Repository\CustomerRepositoryInterface;
 use App\Shared\Application\Validator\UniqueEmail;
 use App\Shared\Application\Validator\UniqueEmailValidator;
 use App\Shared\Infrastructure\Factory\UlidFactory;
-use App\Shared\Infrastructure\Transformer\SymfonyUlidBinaryTransformer;
-use App\Shared\Infrastructure\Transformer\UlidRepresentationTransformer;
 use App\Shared\Infrastructure\Transformer\UlidTransformer;
-use App\Shared\Infrastructure\Transformer\UlidValueTransformer;
 use App\Shared\Infrastructure\Validator\UlidValidator;
+use App\Tests\Support\TestTenant;
 use App\Tests\Unit\UnitTestCase;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
@@ -43,12 +41,7 @@ final class UniqueEmailValidatorTest extends UnitTestCase
         $ulidFactory = new UlidFactory();
         $this->transformer = new UlidTransformer(
             $ulidFactory,
-            new UlidValidator(),
-            new UlidValueTransformer(
-                $ulidFactory,
-                new UlidRepresentationTransformer(),
-                new SymfonyUlidBinaryTransformer()
-            )
+            new UlidValidator()
         );
         $this->customerRepository =
             $this->createMock(CustomerRepositoryInterface::class);
@@ -171,6 +164,7 @@ final class UniqueEmailValidatorTest extends UnitTestCase
             $this->transformer->transformFromSymfonyUlid(
                 new Ulid($ulid ?? (string) new Ulid())
             ),
+            (new TestTenant())->id(),
         );
     }
 

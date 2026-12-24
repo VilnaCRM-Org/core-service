@@ -2,19 +2,19 @@
 
 What the k3s platform of `VilnaCRM-Org/bootstrap-infrastructure` accepts, how `deploy/chart/` meets it, and what must exist before the first deploy (epic E15, [issue 401](https://github.com/VilnaCRM-Org/core-service/issues/401)). The comparison is with bootstrap-infrastructure at commit `caf8b9e9f6796e8dcf684f681eb6f73360b67bdc` and the library chart `vilna-service` 0.8.0.
 
-**The chart cannot be deployed yet.** The service still stores its data in MongoDB, and the platform offers PostgreSQL only. The move is epic E32.
+**The chart cannot be deployed yet.** The service stores its data in PostgreSQL 19 now, as the platform wants it, but the [prerequisites](#prerequisites-before-the-first-deploy) below do not exist, and two [security blockers](security-blockers.md) are open.
 
 ## Stories of epic E15
 
 | Story                             | State                                                                                                                                                                                                                                                                     |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| S15.1 Security blockers           | List, guard and two of five fixes are done ([security-blockers.md](security-blockers.md)). 330, 332 and 343 are open                                                                                                                                                      |
+| S15.1 Security blockers           | List, guard and three of five fixes are done ([security-blockers.md](security-blockers.md)). 330 and 332 are open                                                                                                                                                         |
 | S15.2 Mercure, plain HTTP, image  | Done                                                                                                                                                                                                                                                                      |
 | S15.3 Kafka, UUID v7, worker      | Only the event ids are UUID v7. The rest is described under [Messages](#messages)                                                                                                                                                                                         |
 | S15.4 Metrics and probes          | Partly. Open: the audit log line, because no caller is proven yet; the ban of all SQS references, because the local queue needs them until Kafka; the metrics of the worker, see [Messages](#messages)                                                                    |
 | S15.5 Valkey and flags            | Valkey is done ([advanced-configuration.md](advanced-configuration.md#valkey)). The flag platform is not part of this work                                                                                                                                                |
-| S15.6 Chart, values, Tilt, routes | Done and checked by rendering, not in a cluster. `deploy/Tiltfile` was never run. The migration Job, the worker and the topics follow with E32 and Kafka                                                                                                                  |
-| S15.7 Import of live data         | Not started. It applies only if live data exists, and needs PostgreSQL                                                                                                                                                                                                    |
+| S15.6 Chart, values, Tilt, routes | Done and checked by rendering, not in a cluster. `deploy/Tiltfile` was never run. It has the [migration Job](#database-migrations); the worker and the topics follow with Kafka                                                                                           |
+| S15.7 Import of live data         | Not needed: the owner decided on 2026-12-12 that there is no production data and every database starts empty (ADR-47 of bootstrap-infrastructure)                                                                                                                         |
 | S15.8 Exposure in steps           | Not started. It needs a deployed service and closed blockers                                                                                                                                                                                                              |
 | S15.9 Gate and runbooks           | Gate, alerts and [runbooks](operational.md#runbooks) are done and tested without a cluster. Missing: a dashboard, which the platform cannot load, and `deployed-verify.yml` with the status `deploy/verify` (S37.3), which does not exist in bootstrap-infrastructure yet |
 
@@ -56,14 +56,21 @@ Nothing of this section exists today.
 
 ### Data services
 
-| Item       | Value                                                                                                                                                                                                              |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| PostgreSQL | A database and login for this service behind the pooler. The URL replaces the value of `DB_URL`, or its key when E32 picks another name (`credentials.keys` in `values.yaml`, `sealedSecret` in both environments) |
-| Valkey     | An add-on that does not exist yet, with an ACL user limited to the keys `cs:*`, reached over TLS in production                                                                                                     |
+| Item       | Value                                                                                                                                                                                                                                                    |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PostgreSQL | An empty database and a login for this service on PostgreSQL 19, reachable through the pooler (transaction mode, `max_prepared_statements` above 0) and, for the migration Job, on the primary. The login owns the schema, because it creates the tables |
+| Valkey     | An add-on that does not exist yet, with an ACL user limited to the keys `cs:*`, reached over TLS in production                                                                                                                                           |
 
 ### Credentials
 
-The pod reads three values from the Secret `core-service`: `APP_SECRET`, `DB_URL` and `REDIS_URL`. The owner seals each one for one cluster and one namespace, and puts only the sealed text into `sealedSecret.encryptedData` of `values-test.yaml` or `values-prod.yaml`:
+| Secret            | Keys                                      | Read by           | Place of the sealed text                        |
+| ----------------- | ----------------------------------------- | ----------------- | ----------------------------------------------- |
+| `core-service`    | `APP_SECRET`, `DATABASE_URL`, `REDIS_URL` | The service       | `sealedSecret.encryptedData`, one entry per key |
+| `core-db-migrate` | `DATABASE_URL`                            | The migration Job | `migration.encryptedDatabaseUrl`                |
+
+Both URLs of the database end in `?serverVersion=19&charset=utf8`. The one of the service names the pooler, the one of the migration Job names the primary (the `-rw` service of CloudNativePG).
+
+The owner seals each value for one cluster, one namespace and one Secret name, and puts only the sealed text into `values-test.yaml` or `values-prod.yaml`. For `core-db-migrate`, change `--name`:
 
 ```bash
 kubeseal --raw --namespace core-service-test --name core-service --from-file=/dev/stdin
@@ -71,11 +78,19 @@ kubeseal --raw --namespace core-service-test --name core-service --from-file=/de
 
 The command reads the value from the standard input, so it is in no file and no shell history. `make chart-readiness CHART_ENV=test` refuses a placeholder. A changed sealed value restarts the pods.
 
+## Database migrations
+
+The Job `core-service-migrate` runs `doctrine:migrations:migrate` with the new image in each sync, before the Rollout changes. If it fails, the sync stops and the old version keeps serving ([runbook](operational.md#failed-migration)).
+
+- It connects to the primary and not to the pooler, because long statements and `CREATE INDEX CONCURRENTLY` do not work in transaction mode (decision C4). Its URL has a Secret of its own; the chart refuses to share it with the pods of the service.
+- It is a Sync hook in wave -1 and not a PreSync hook, as the epic says. Argo CD creates a `SealedSecret` in the Sync phase, so a PreSync Job of the first deploy would wait for its Secret until it fails. The order that the epic wants is the same.
+- The platform has one egress class for the whole namespace of the databases. It cannot yet let only this Job reach the primary, as the architecture asks.
+
 ## Messages
 
 In the cluster every message is handled inside the request (`sync://`), because the platform has no Kafka yet. This is a real limit: a slow or failed event handler has no retry and no dead-letter queue there. The request itself still succeeds, and the alert `CoreServiceEventFailures` reports the loss.
 
-What S15.3 needs, in this order. The outbox is a table, so it must follow the move to PostgreSQL:
+What S15.3 needs, in this order:
 
 1. **Outbox.** The transaction that saves a customer also saves the event. A relay sends it. Without it, a crash between the two steps loses an event.
 2. **Transport.** `symfony/amazon-sqs-messenger` is replaced by a Kafka transport, with SASL_SSL and the login of the service ([issue 396](https://github.com/VilnaCRM-Org/core-service/issues/396)). The image needs the extension `rdkafka`.
@@ -103,11 +118,10 @@ What S15.3 needs, in this order. The outbox is a table, so it must follow the mo
 
 ## Order of the first deploy
 
-1. Merge the move to PostgreSQL (E32), with an index for the filters of blocker 343 and the migration Job.
-2. Create the tenant, the database and the Valkey user in the test cluster.
-3. Seal the three values for test and commit them.
-4. Create the environment `publish` with its two secrets, then set `CORE_SERVICE_PUBLISH_ENABLED` to `true`.
-5. Merge to `main`. The release App opens a pull request with the digest; merge it, and Argo CD deploys to test.
-6. Check the gate and the alerts in test.
-7. Close 330 and 332, then run `make security-blockers-guard`. It must pass before production gets a route.
-8. Repeat steps 2 and 3 for production, and promote.
+1. Create the tenant, the database and the Valkey user in the test cluster.
+2. Seal the four values for test and commit them.
+3. Create the environment `publish` with its two secrets, then set `CORE_SERVICE_PUBLISH_ENABLED` to `true`.
+4. Merge to `main`. The release App opens a pull request with the digest; merge it, and Argo CD deploys to test.
+5. Check the migration Job, the gate and the alerts in test.
+6. Close 330 and 332, then run `make security-blockers-guard`. It must pass before production gets a route.
+7. Repeat steps 1 and 2 for production, and promote.

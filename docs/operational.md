@@ -8,7 +8,7 @@ This document outlines the operational security practices adopted by our team to
 
 #### Customer Data
 
-Customer data in the Core Service is handled with care to ensure privacy and security. All customer information (initials, email, phone, lead source) is validated and stored securely in MongoDB.
+Customer data in the Core Service is handled with care to ensure privacy and security. All customer information (initials, email, phone, lead source) is validated and stored securely in PostgreSQL.
 
 Data validation is performed using the [Symfony Validator Component](https://symfony.com/doc/current/validation.html), which ensures that all input data meets the required criteria before being processed.
 
@@ -25,13 +25,13 @@ You can find our ULID factory implementation in the `src/Shared/Domain/Factory/`
 
 #### Database Security
 
-MongoDB is configured with proper authentication and access controls:
+PostgreSQL is configured with proper authentication and access controls:
 
 - **Authentication:** All database connections require authentication.
 - **Environment Variables:** Database credentials are stored in environment variables and never committed to version control.
 - **Connection Encryption:** Supports encrypted connections for production environments.
 
-You can find our MongoDB configuration in the `config/packages/doctrine.yaml` file.
+You can find our database configuration in the `config/packages/doctrine.yaml` file.
 
 ### Data Validation
 
@@ -116,6 +116,16 @@ The Job `core-service-gate` failed after a sync. **The new version already serve
 
 Argo CD shows `OutOfSync`. See the difference with `argocd app diff`. A manual change is reverted by a sync. If the sync itself fails, its message names the refused object: admission, quota (`kubectl -n core-service describe resourcequota`) or a `SealedSecret` that was sealed for another cluster or namespace.
 
+### Failed migration
+
+The Job `core-service-migrate` failed, and the sync stopped before the Rollout changed. The old version keeps serving.
+
+1. Read the cause: `kubectl -n core-service logs job/core-service-migrate`.
+2. `CreateContainerConfigError`: the Secret `core-db-migrate` is missing, so its `SealedSecret` was not opened.
+3. No connection: check that the URL names the primary and that the database accepts connections.
+4. A failed statement: its migration was rolled back, the earlier ones stay. Correct it with a new release. Never edit a migration that has succeeded anywhere.
+5. A failed `CREATE INDEX CONCURRENTLY` leaves an invalid index behind. Drop it before the next sync.
+
 ### CoreServiceDown
 
 No pod answers its metrics scrape for 5 minutes.
@@ -164,5 +174,13 @@ An event was not sent, or its handler failed. The request of the user succeeded.
 ### Valkey outage
 
 No alert and no failed request: the service reads from the database and logs a warning. Expect a higher latency. An outage costs each cache call up to 0.5 seconds for the connection. Changes that happen during the outage cannot remove old entries, so an entry can be old for up to its lifetime, 30 minutes at most, after Valkey is back.
+
+### Database Capacity
+
+Watch the metrics of the [scale-out path](performance.md#scale-out-path) and take the next step only when its trigger is met. When a trigger is met:
+
+1. Look for a slow query first: `pg_stat_statements` shows the statements with the highest total time.
+2. Check that the query uses an index of its tenant (`EXPLAIN (ANALYZE, BUFFERS)`).
+3. If the load itself has grown, record the metric in an issue and plan the step.
 
 Learn more about [Security Documentation](security.md).

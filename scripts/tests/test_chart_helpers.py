@@ -44,9 +44,17 @@ def test_what_the_platform_owns_or_refuses_is_reported():
 
 
 def test_only_the_output_of_kubeseal_is_ready():
-    values = {"sealedSecret": {"encryptedData": {"DB_URL": "Ag" + "A" * 700, "APP_SECRET": "AgPlaceholder"}}}
+    sealed = "Ag" + "A" * 700
+    values = {"sealedSecret": {"encryptedData": {"DATABASE_URL": sealed, "APP_SECRET": "AgPlaceholder"}},
+              "migration": {"encryptedDatabaseUrl": sealed}}
     assert readiness.findings(values) == ["sealedSecret.encryptedData.APP_SECRET is no output of kubeseal --raw"]
     complete = copy.deepcopy(values)
     complete["sealedSecret"]["encryptedData"].pop("APP_SECRET")
     assert readiness.findings(complete) == []
     assert readiness.findings({}) == ["sealedSecret.encryptedData is empty"]
+
+
+@pytest.mark.parametrize("migration", [{}, {"encryptedDatabaseUrl": "AgPlaceholder"}])
+def test_the_url_of_the_migration_job_must_be_sealed_too(migration):
+    values = {"sealedSecret": {"encryptedData": {"APP_SECRET": "Ag" + "A" * 700}}, "migration": migration}
+    assert readiness.findings(values) == ["migration.encryptedDatabaseUrl is no output of kubeseal --raw"]

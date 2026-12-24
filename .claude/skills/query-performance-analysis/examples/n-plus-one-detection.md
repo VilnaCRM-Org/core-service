@@ -2,12 +2,14 @@
 
 ## Scenario
 
-You've implemented GET `/api/customers` that returns customers with their types and statuses. Users complain it's slow. Profiler shows 201 database queries!
+This repository maps `type` and `status` with `fetch="EAGER"`, so GET `/api/customers` is safe. The example shows what happens without it.
+
+You've implemented GET `/api/customers` that returns customers with their types and statuses. Users complain it's slow. The statement log shows 201 database queries!
 
 ## Problem Description
 
 ```php
-// Current implementation
+// Mapping without fetch="EAGER": Doctrine loads a type when the code first uses it
 public function getCustomers(): array
 {
     $customers = $this->customerRepository->findAll();  // 1 query
@@ -15,64 +17,38 @@ public function getCustomers(): array
     $result = [];
     foreach ($customers as $customer) {
         $result[] = [
-            'id' => $customer->getId(),
-            'name' => $customer->getName(),
-            'type' => $this->getTypeName($customer->getTypeId()),      // 1 query per customer!
-            'status' => $this->getStatusName($customer->getStatusId()), // 1 query per customer!
+            'id' => $customer->getUlid(),
+            'initials' => $customer->getInitials(),
+            'type' => $customer->getType()->getValue(),     // 1 query per new type!
+            'status' => $customer->getStatus()->getValue(), // 1 query per new status!
         ];
     }
 
     return $result;
 }
-
-private function getTypeName(string $typeId): string
-{
-    $type = $this->typeRepository->findById($typeId);  // Query executed in loop!
-    return $type->getName();
-}
-
-private function getStatusName(string $statusId): string
-{
-    $status = $this->statusRepository->findById($statusId);  // Query executed in loop!
-    return $status->getName();
-}
 ```
 
-**Result**: 1 + 100 + 100 = **201 queries** for 100 customers!
+**Result**: 1 + 100 + 100 = **201 queries** for 100 customers with 100 different types and statuses! Doctrine loads each type only once per request, so fewer different types mean fewer queries.
 
 ---
 
 ## Detection Steps
 
-### Step 1: Enable Symfony Profiler
+### Step 1: Find Lazy Associations in the Mapping
 
 ```bash
-# Run the endpoint
-curl http://localhost/api/customers
-
-# Check profiler
-open http://localhost/_profiler
-
-# Look at "Doctrine" or "Database" panel
-# Query count: 201 queries 🚨
+# Every association without fetch="EAGER" can cause an N+1 problem
+grep -n "many-to-one\|one-to-many\|many-to-many" config/doctrine/*.orm.xml
 ```
 
-### Step 2: Enable MongoDB Profiler
+### Step 2: Log Every Statement
 
 ```bash
-# Connect to MongoDB
-docker compose exec database mongosh -u root -p secret --authenticationDatabase admin
-```
+docker compose exec database psql --username=core --dbname=core \
+  --command="ALTER DATABASE core SET log_min_duration_statement = 0"
 
-```javascript
-// List all databases to find yours
-show dbs
-
-// Switch to your database (typically 'app' for this project)
-use app
-
-// Enable profiler
-db.setProfilingLevel(2, { slowms: 100 })
+# The setting is for new connections
+docker compose restart php
 ```
 
 ### Step 3: Run Endpoint and Analyze
@@ -80,48 +56,21 @@ db.setProfilingLevel(2, { slowms: 100 })
 ```bash
 # Run endpoint
 curl http://localhost/api/customers
+
+# Count equal statements
+docker compose logs --since 1m --no-log-prefix database \
+  | grep -oE "(execute [^:]+|statement): .*" | sed "s/^[^:]*: //" \
+  | sort | uniq -c | sort -rn | head
 ```
 
-```javascript
-// Check profiled queries
-db.system.profile.aggregate([
-  {
-    $group: {
-      _id: {
-        collection: '$ns',
-        operation: '$op',
-        query: '$command.filter',
-      },
-      count: { $sum: 1 },
-      avgMs: { $avg: '$millis' },
-    },
-  },
-  {
-    $sort: { count: -1 },
-  },
-]);
-```
+PostgreSQL logs `parse`, `bind` and `execute` for one statement, so count only `execute`.
 
-**Output**:
+**Output** (shortened):
 
-```json
-[
-  {
-    "_id": { "collection": "app.customer_types", "operation": "query" },
-    "count": 100, // 🚨 Same query 100 times!
-    "avgMs": 5
-  },
-  {
-    "_id": { "collection": "app.customer_statuses", "operation": "query" },
-    "count": 100, // 🚨 Same query 100 times!
-    "avgMs": 4
-  },
-  {
-    "_id": { "collection": "app.customers", "operation": "query" },
-    "count": 1,
-    "avgMs": 25
-  }
-]
+```text
+100 SELECT t0.value AS value_1, t0.id AS id_2 FROM customer_types t0 WHERE t0.id = $1      🚨 Same query 100 times!
+100 SELECT t0.value AS value_1, t0.id AS id_2 FROM customer_statuses t0 WHERE t0.id = $1   🚨 Same query 100 times!
+  1 SELECT ... FROM customers t0 WHERE ((t0.tenant_id = '0194fa8e-c23b-0000-0000-000000000000'))
 ```
 
 **Analysis**: Two queries are executed 100 times each → **N+1 problem!**
@@ -130,160 +79,83 @@ db.system.profile.aggregate([
 
 ## Solutions
 
-### Solution 1: Eager Loading with Priming (MongoDB ODM)
+### Solution 1: Fetch Join
 
 ```php
-// ✅ FIXED: Use prime() to eager load references
-public function getCustomers(): array
+// ✅ FIXED: Load the associations in the same query
+/** @return list<Customer> */
+public function findAllWithReferences(): array
 {
-    $qb = $this->documentManager->createQueryBuilder(Customer::class);
-
-    // Prime (eager load) type and status references
-    $qb->field('type')->prime(true);
-    $qb->field('status')->prime(true);
-
-    $customers = $qb->getQuery()->execute();
-
-    $result = [];
-    foreach ($customers as $customer) {
-        $result[] = [
-            'id' => $customer->getId(),
-            'name' => $customer->getName(),
-            // These are already loaded - no additional queries!
-            'type' => $this->getTypeName($customer->getTypeId()),
-            'status' => $this->getStatusName($customer->getStatusId()),
-        ];
-    }
-
-    return $result;
+    return $this->createQueryBuilder('customer')
+        ->innerJoin('customer.type', 'type')
+        ->addSelect('type')
+        ->innerJoin('customer.status', 'status')
+        ->addSelect('status')
+        ->orderBy('customer.ulid', 'DESC')
+        ->setMaxResults(100)
+        ->getQuery()
+        ->getResult();
 }
 ```
 
-**Result**: **3 queries total** (customers + types + statuses)
+`addSelect()` is important: a join without it does not load the association. The types and statuses are reference tables, so the joins need no tenant condition. A join to a tenant entity needs one; `make shard-rules` checks it.
+
+**Result**: **1 query total**
 
 ---
 
-### Solution 2: Batch Loading
+### Solution 2: Batch Loading with `fetch="EAGER"`
+
+```xml
+<!-- ✅ What this repository does in config/doctrine/Customer.orm.xml -->
+<many-to-one field="type" target-entity="App\Core\Customer\Domain\Entity\CustomerType" fetch="EAGER">
+    <join-column name="type_id" referenced-column-name="id" nullable="false" on-delete="RESTRICT" />
+</many-to-one>
+```
 
 ```php
-// ✅ ALTERNATIVE: Load all types and statuses in 2 queries
-public function getCustomers(): array
-{
-    // 1. Get all customers
-    $customers = $this->customerRepository->findAll();  // 1 query
-
-    // 2. Extract all type IDs
-    $typeIds = array_unique(array_map(
-        fn($c) => $c->getTypeId(),
-        $customers
-    ));
-
-    // 3. Load all types in one query
-    $types = $this->typeRepository->findByIds($typeIds);  // 1 query
-
-    // 4. Extract all status IDs
-    $statusIds = array_unique(array_map(
-        fn($c) => $c->getStatusId(),
-        $customers
-    ));
-
-    // 5. Load all statuses in one query
-    $statuses = $this->statusRepository->findByIds($statusIds);  // 1 query
-
-    // 6. Create lookup maps
-    $typeMap = [];
-    foreach ($types as $type) {
-        $typeMap[$type->getId()] = $type->getName();
-    }
-
-    $statusMap = [];
-    foreach ($statuses as $status) {
-        $statusMap[$status->getId()] = $status->getName();
-    }
-
-    // 7. Build result without additional queries
-    $result = [];
-    foreach ($customers as $customer) {
-        $result[] = [
-            'id' => $customer->getId(),
-            'name' => $customer->getName(),
-            'type' => $typeMap[$customer->getTypeId()] ?? 'Unknown',
-            'status' => $statusMap[$customer->getStatusId()] ?? 'Unknown',
-        ];
-    }
-
-    return $result;
-}
-
-// Repository method
-public function findByIds(array $ids): array
-{
-    return $this->createQueryBuilder(CustomerType::class)
-        ->field('id')->in($ids)
-        ->getQuery()
-        ->execute()
-        ->toArray();
-}
+// No change in the code: Doctrine collects the ids and loads them together
+$customers = $this->createQueryBuilder('customer')
+    ->orderBy('customer.ulid', 'DESC')
+    ->setMaxResults(100)
+    ->getQuery()
+    ->getResult();
 ```
+
+Doctrine runs these statements:
+
+```sql
+SELECT ... FROM customers WHERE tenant_id = ... ORDER BY id DESC LIMIT 100;
+SELECT ... FROM customer_types WHERE id IN ($1, $2, ...);
+SELECT ... FROM customer_statuses WHERE id IN ($1, $2, ...);
+```
+
+It fits an association that almost every read needs. For other associations use a fetch join.
 
 **Result**: **3 queries total**
 
 ---
 
-### Solution 3: MongoDB Aggregation Pipeline
+### Solution 3: Projection Query
 
 ```php
-// ✅ ALTERNATIVE: Single query with $lookup
-public function getCustomers(): array
+// ✅ ALTERNATIVE: Read only the values that you need, without entities
+/** @return list<array{initials: string, email: string, typeValue: string, statusValue: string}> */
+public function findSummaries(): array
 {
-    $pipeline = [
-        // Lookup types
-        [
-            '$lookup' => [
-                'from' => 'customer_types',
-                'localField' => 'type_id',
-                'foreignField' => '_id',
-                'as' => 'type_data'
-            ]
-        ],
-        // Lookup statuses
-        [
-            '$lookup' => [
-                'from' => 'customer_statuses',
-                'localField' => 'status_id',
-                'foreignField' => '_id',
-                'as' => 'status_data'
-            ]
-        ],
-        // Unwind arrays (convert from array to object)
-        [
-            '$unwind' => [
-                'path' => '$type_data',
-                'preserveNullAndEmptyArrays' => true
-            ]
-        ],
-        [
-            '$unwind' => [
-                'path' => '$status_data',
-                'preserveNullAndEmptyArrays' => true
-            ]
-        ],
-        // Project final structure
-        [
-            '$project' => [
-                '_id' => 1,
-                'name' => 1,
-                'email' => 1,
-                'type_name' => '$type_data.name',
-                'status_name' => '$status_data.name'
-            ]
-        ]
-    ];
-
-    $collection = $this->documentManager->getDocumentCollection(Customer::class);
-    return $collection->aggregate($pipeline)->toArray();
+    return $this->createQueryBuilder('customer')
+        ->select('customer.initials', 'customer.email')
+        ->addSelect('type.value AS typeValue', 'status.value AS statusValue')
+        ->innerJoin('customer.type', 'type')
+        ->innerJoin('customer.status', 'status')
+        ->orderBy('customer.ulid', 'DESC')
+        ->setMaxResults(100)
+        ->getQuery()
+        ->getArrayResult();
 }
 ```
+
+Use DQL, not raw SQL: `TenantFilter` works only on DQL and repository methods.
 
 **Result**: **1 query total** (most efficient!)
 
@@ -291,30 +163,29 @@ public function getCustomers(): array
 
 ## Verification
 
-### Step 1: Clear MongoDB Profile
-
-```javascript
-db.system.profile.drop();
-db.setProfilingLevel(2, { slowms: 100 });
-```
-
-### Step 2: Run Endpoint Again
+### Step 1: Run Endpoint Again
 
 ```bash
 curl http://localhost/api/customers
 ```
 
-### Step 3: Check Query Count
+### Step 2: Check Query Count
 
-```javascript
-db.system.profile.count();
-// Should be 3 (or 1 with aggregation)
+```bash
+docker compose logs --since 10s database | grep -cE "(execute [^:]+|statement): SELECT"
+# Should be 3 (or 1 with a join)
 ```
 
-### Step 4: Check Execution Time
+### Step 3: Check Execution Time
 
-```javascript
-db.system.profile.find().sort({ ts: -1 }).limit(10).pretty();
+```bash
+docker compose logs --since 1m database | grep "duration:"
+```
+
+### Step 4: Reset the Logging
+
+```sql
+ALTER DATABASE core RESET log_min_duration_statement;
 ```
 
 **Before fix**:
@@ -351,9 +222,9 @@ final class CustomerEndpointTest extends ApiTestCase
         // Arrange: Create 50 customers with types and statuses
         for ($i = 0; $i < 50; $i++) {
             $this->createCustomer([
-                'name' => "Customer $i",
-                'type' => '/api/customer_types/1',
-                'status' => '/api/customer_statuses/1',
+                'initials' => "Customer $i",
+                'type' => $this->createCustomerTypeIri(),
+                'status' => $this->createCustomerStatusIri(),
             ]);
         }
 
@@ -409,15 +280,15 @@ final class CustomerEndpointTest extends ApiTestCase
 - Query count grows with data size (100 items = 100+ queries)
 - Same query executed many times with different parameters
 - Queries inside `foreach` loops in your code
-- Profiler shows high query count for simple operations
+- The statement log shows a high query count for simple operations
 
 ### Q: Which solution should I use?
 
 **A**:
 
-- **Priming (Solution 1)**: Simplest, works well with Doctrine ODM
-- **Batch loading (Solution 2)**: More control, works with any ORM
-- **Aggregation (Solution 3)**: Best performance, requires MongoDB knowledge
+- **Fetch join (Solution 1)**: Simplest, for one query that needs the association
+- **Batch loading (Solution 2)**: For an association that almost every read needs
+- **Projection (Solution 3)**: Best performance, returns arrays instead of entities
 
 Choose based on your comfort level and requirements.
 
@@ -438,7 +309,7 @@ Choose based on your comfort level and requirements.
 ## Next Steps
 
 1. **Run EXPLAIN on remaining queries**: See [slow-query-analysis.md](slow-query-analysis.md)
-2. **Check for missing indexes**: See [missing-index-detection.md](missing-index-detection.md)
+2. **Check for missing indexes**: See [index-strategies.md](../reference/index-strategies.md)
 3. **Add load tests**: Use [load-testing skill](../../load-testing/SKILL.md)
 4. **Monitor in production**: Set up query monitoring
 
@@ -448,7 +319,7 @@ Choose based on your comfort level and requirements.
 
 After fixing N+1:
 
-- [ ] Profiler shows expected query count (<10)
+- [ ] Statement log shows expected query count (<10)
 - [ ] Performance test added to prevent regression
 - [ ] Code review to check for similar patterns elsewhere
 - [ ] Documentation updated with eager loading pattern

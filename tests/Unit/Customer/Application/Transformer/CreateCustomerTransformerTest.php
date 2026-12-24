@@ -10,8 +10,10 @@ use App\Core\Customer\Domain\Entity\Customer;
 use App\Core\Customer\Domain\Entity\CustomerStatus;
 use App\Core\Customer\Domain\Entity\CustomerType;
 use App\Core\Customer\Domain\Factory\CustomerFactoryInterface;
+use App\Shared\Application\Resolver\TenantIdResolverInterface;
 use App\Shared\Domain\ValueObject\Ulid;
 use App\Shared\Infrastructure\Transformer\UlidTransformer;
+use App\Tests\Support\TestTenant;
 use App\Tests\Unit\UnitTestCase;
 use Symfony\Component\Uid\Factory\UlidFactory;
 use Symfony\Component\Uid\Ulid as SymfonyUlid;
@@ -63,10 +65,14 @@ final class CreateCustomerTransformerTest extends UnitTestCase
             ->with($this->symfonyUlid)
             ->willReturn($this->voUlid);
 
+        $tenantIdResolver = $this->createMock(TenantIdResolverInterface::class);
+        $tenantIdResolver->method('resolve')->willReturn((new TestTenant())->id());
+
         $this->transformer = new CustomerTransformer(
             $this->customerFactory,
             $this->ulidTransformer,
-            $this->ulidFactory
+            $this->ulidFactory,
+            $tenantIdResolver
         );
     }
 

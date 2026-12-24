@@ -5,13 +5,13 @@ tests:
   - it: refuses a sealed Secret without a key that the pod needs
     template: sealed-secret.yaml
     set:
-      credentials.keys: [APP_SECRET, DB_URL, REDIS_URL, KAFKA_PASSWORD]
+      credentials.keys: [APP_SECRET, DATABASE_URL, REDIS_URL, KAFKA_PASSWORD]
     asserts:
       - failedTemplate: { errorPattern: lacks KAFKA_PASSWORD }
   - it: refuses a sealed key that no pod reads
     template: sealed-secret.yaml
     set:
-      credentials.keys: [APP_SECRET, DB_URL]
+      credentials.keys: [APP_SECRET, DATABASE_URL]
     asserts:
       - failedTemplate: { errorPattern: has REDIS_URL }
   - it: refuses a plain value as a sealed one
@@ -23,9 +23,9 @@ tests:
   - it: refuses a credential in the ConfigMap
     template: service.yaml
     set:
-      vilna-service.config.DB_URL: postgresql://user:password@host/db
+      vilna-service.config.DATABASE_URL: postgresql://user:password@host/db
     asserts:
-      - failedTemplate: { errorPattern: "invalid propertyName 'DB_URL'" }
+      - failedTemplate: { errorPattern: "invalid propertyName 'DATABASE_URL'" }
   - it: refuses a public route
     template: service.yaml
     set:

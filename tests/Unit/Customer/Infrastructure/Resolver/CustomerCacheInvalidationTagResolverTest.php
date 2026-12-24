@@ -15,6 +15,7 @@ use App\Shared\Application\DTO\CacheFieldChange;
 use App\Shared\Application\DTO\CacheInvalidationRule;
 use App\Shared\Domain\ValueObject\Ulid;
 use App\Shared\Infrastructure\Cache\CacheKeyBuilder;
+use App\Tests\Support\TestTenant;
 use App\Tests\Unit\UnitTestCase;
 use ReflectionProperty;
 
@@ -34,7 +35,7 @@ final class CustomerCacheInvalidationTagResolverTest extends UnitTestCase
         );
     }
 
-    public function testSupportsCustomerAndReferenceDocumentsForConfiguredOperations(): void
+    public function testSupportsCustomerAndReferenceEntitiesForConfiguredOperations(): void
     {
         self::assertTrue($this->resolver->supports(
             $this->customer('current@example.com'),
@@ -133,16 +134,16 @@ final class CustomerCacheInvalidationTagResolverTest extends UnitTestCase
         );
     }
 
-    public function testResolveTagsForReferenceDocumentsInvalidateBroadCustomerTags(): void
+    public function testResolveTagsForReferenceEntitiesInvalidateBroadCustomerTags(): void
     {
-        $referenceDocuments = [
+        $referenceEntities = [
             new CustomerType('business', new Ulid((string) $this->faker->ulid())),
             new CustomerStatus('active', new Ulid((string) $this->faker->ulid())),
         ];
 
-        foreach ($referenceDocuments as $referenceDocument) {
+        foreach ($referenceEntities as $referenceEntity) {
             $tags = iterator_to_array($this->resolver->resolveTags(
-                $referenceDocument,
+                $referenceEntity,
                 CacheInvalidationRule::OPERATION_UPDATED,
                 new CacheChangeSet()
             ));
@@ -153,7 +154,7 @@ final class CustomerCacheInvalidationTagResolverTest extends UnitTestCase
                 'customer.reference',
             ], $tags);
             self::assertSame([], iterator_to_array($this->resolver->resolveRefreshCommands(
-                $referenceDocument,
+                $referenceEntity,
                 CacheInvalidationRule::OPERATION_UPDATED,
                 new CacheChangeSet()
             )));
@@ -177,7 +178,7 @@ final class CustomerCacheInvalidationTagResolverTest extends UnitTestCase
         self::assertSame(CustomerCachePolicyCollection::FAMILY_DETAIL, $commands[0]->family());
         self::assertSame('customer_id', $commands[0]->identifierName());
         self::assertSame((string) $customer->getUlid(), $commands[0]->identifierValue());
-        self::assertSame('odm_change_set', $commands[0]->sourceName());
+        self::assertSame('orm_change_set', $commands[0]->sourceName());
         self::assertSame(CustomerCachePolicyCollection::FAMILY_LOOKUP, $commands[1]->family());
         self::assertSame('email', $commands[1]->identifierName());
         self::assertSame('new@example.com', $commands[1]->identifierValue());
@@ -410,7 +411,8 @@ final class CustomerCacheInvalidationTagResolverTest extends UnitTestCase
             type: new CustomerType('business', new Ulid((string) $this->faker->ulid())),
             status: new CustomerStatus('active', new Ulid((string) $this->faker->ulid())),
             confirmed: true,
-            ulid: new Ulid((string) $this->faker->ulid())
+            ulid: new Ulid((string) $this->faker->ulid()),
+            tenantId: (new TestTenant())->id()
         );
     }
 }

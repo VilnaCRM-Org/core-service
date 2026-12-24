@@ -102,13 +102,13 @@ A component is architecturally significant if:
 
 ### ✅ INCLUDE: External Dependencies
 
-| Component Type      | Reasoning                | Example             |
-| ------------------- | ------------------------ | ------------------- |
-| **Databases**       | Persistence layer        | MongoDB, PostgreSQL |
-| **Caches**          | Caching layer            | Redis               |
-| **Message Brokers** | Asynchronous messaging   | AWS SQS, RabbitMQ   |
-| **External APIs**   | Third-party integrations | Stripe API          |
-| **Search Engines**  | Search capabilities      | Elasticsearch       |
+| Component Type      | Reasoning                | Example           |
+| ------------------- | ------------------------ | ----------------- |
+| **Databases**       | Persistence layer        | PostgreSQL, MySQL |
+| **Caches**          | Caching layer            | Redis             |
+| **Message Brokers** | Asynchronous messaging   | AWS SQS, RabbitMQ |
+| **External APIs**   | Third-party integrations | Stripe API        |
+| **Search Engines**  | Search capabilities      | Elasticsearch     |
 
 **Why**: These are critical infrastructure dependencies.
 

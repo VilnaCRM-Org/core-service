@@ -121,22 +121,22 @@ final class SharedInfrastructureIntegrationTest extends BaseApiCase
         $this->assertSame('/errors/404', $error['type']);
     }
 
-    public function testInvalidUlidFilterDoesNotCrashCustomerStatusCollection(): void
+    public function testInvalidUlidFilterIsRejectedByCustomerStatusCollection(): void
     {
         $validUlid = basename($this->createEntity('/api/customer_statuses', [
             'value' => $this->faker->word(),
         ]));
 
-        $this->assertInvalidUlidCollectionFilterIsIgnored('/api/customer_statuses', $validUlid);
+        $this->assertInvalidUlidCollectionFilterIsRejected('/api/customer_statuses', $validUlid);
     }
 
-    public function testInvalidUlidFilterDoesNotCrashCustomerTypeCollection(): void
+    public function testInvalidUlidFilterIsRejectedByCustomerTypeCollection(): void
     {
         $validUlid = basename($this->createEntity('/api/customer_types', [
             'value' => $this->faker->word(),
         ]));
 
-        $this->assertInvalidUlidCollectionFilterIsIgnored('/api/customer_types', $validUlid);
+        $this->assertInvalidUlidCollectionFilterIsRejected('/api/customer_types', $validUlid);
     }
 
     public function testSchemathesisMalformedLookupQueryDoesNotCrashCollection(): void
@@ -156,7 +156,7 @@ final class SharedInfrastructureIntegrationTest extends BaseApiCase
                 'application/problem+json; charset=utf-8'
             );
             $this->assertStringContainsString(
-                'Page should not be less than 1',
+                '"ulid" filter needs an operator',
                 (string) $response->toArray(false)['detail']
             );
         }
@@ -322,7 +322,7 @@ final class SharedInfrastructureIntegrationTest extends BaseApiCase
         $this->assertResponseIsSuccessful();
     }
 
-    private function assertInvalidUlidCollectionFilterIsIgnored(
+    private function assertInvalidUlidCollectionFilterIsRejected(
         string $resourcePath,
         string $validUlid
     ): void {
@@ -335,11 +335,8 @@ final class SharedInfrastructureIntegrationTest extends BaseApiCase
             ],
         ]);
 
-        $this->assertResponseIsSuccessful();
-        $data = $response->toArray();
-        $collection = $data['member'] ?? $data['hydra:member'] ?? [];
-        $this->assertResponseHasHydraOrType($data);
-        self::assertContains($validUlid, array_column($collection, 'ulid'));
+        $this->assertResponseStatusCodeSame(400);
+        $this->assertStringContainsString('"ulid" filter', $response->toArray(false)['detail']);
     }
 
     /**

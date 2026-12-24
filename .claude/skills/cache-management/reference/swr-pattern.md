@@ -102,7 +102,7 @@ The formula: If `(TTL - age) < beta * log(random())`, refresh in background
 final readonly class CustomerRepository
 {
     public function __construct(
-        private DocumentManager $dm,
+        private CustomerRepositoryInterface $inner,
         private TagAwareCacheInterface $cache,
         private LoggerInterface $logger
     ) {}
@@ -123,7 +123,7 @@ final readonly class CustomerRepository
                         'customer_id' => $id,
                     ]);
 
-                    return $this->dm->find(Customer::class, $id);
+                    return $this->inner->find($id);
                 },
                 beta: 1.0 // Enable probabilistic early expiration for SWR
             );
@@ -135,7 +135,7 @@ final readonly class CustomerRepository
             ]);
 
             // Fallback to database on cache error
-            return $this->dm->find(Customer::class, $id);
+            return $this->inner->find($id);
         }
     }
 }
@@ -169,7 +169,7 @@ use Psr\Cache\CacheItemInterface;
 final readonly class CustomerRepository
 {
     public function __construct(
-        private DocumentManager $dm,
+        private CustomerRepositoryInterface $inner,
         private TagAwareAdapterInterface $cacheAdapter, // PSR-6 for getItem() support
         private LoggerInterface $logger,
         private MessageBusInterface $messageBus
@@ -213,7 +213,7 @@ final readonly class CustomerRepository
             ]);
 
             // Fallback to database on cache error
-            return $this->dm->find(Customer::class, $id);
+            return $this->inner->find($id);
         }
     }
 
@@ -235,7 +235,7 @@ final readonly class CustomerRepository
 
     private function loadAndCache(string $id, CacheItemInterface $item): ?Customer
     {
-        $customer = $this->dm->find(Customer::class, $id);
+        $customer = $this->inner->find($id);
 
         if ($customer === null) {
             return null;
@@ -296,7 +296,7 @@ final readonly class CustomerRepository
 final readonly class RefreshCustomerCacheHandler
 {
     public function __construct(
-        private DocumentManager $dm,
+        private CustomerRepositoryInterface $inner,
         private TagAwareCacheInterface $cache,
         private LoggerInterface $logger
     ) {}
@@ -308,7 +308,7 @@ final readonly class RefreshCustomerCacheHandler
         ]);
 
         // Load fresh data from database
-        $customer = $this->dm->find(Customer::class, $message->customerId);
+        $customer = $this->inner->find($message->customerId);
 
         if ($customer === null) {
             $this->logger->warning('Customer not found during cache refresh', [
@@ -370,7 +370,7 @@ private function loadUserProfile(string $userId, ItemInterface $item): UserProfi
     $item->expiresAfter(600);
     $item->tag(['user', "user.{$userId}"]);
 
-    return $this->dm->find(UserProfile::class, $userId);
+    return $this->userProfiles->find($userId);
 }
 ```
 
@@ -612,8 +612,7 @@ public function findById(string $id): ?Customer
 // Write with explicit invalidation (strong consistency)
 public function save(Customer $customer): void
 {
-    $this->dm->persist($customer);
-    $this->dm->flush();
+    $this->inner->save($customer);
 
     // Explicit invalidation overrides SWR
     $this->cache->invalidateTags(["customer.{$customer->id()}"]);

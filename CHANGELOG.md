@@ -1,7 +1,17 @@
 # Unreleased
 
+### Changed API behavior
+
+- **#422:** a malformed `ulid` filter now returns `400` with a problem response. This covers an unknown operator, a value that is not a ULID and a value without an operator. REST used to ignore most of them or fail with `500`. GraphQL returns an error. The `next` and `previous` links of an empty page contain the cursor of the request. They used to contain numbers such as `ulid[lt]=-29`, which led back to the first page.
+- **#421:** deleting a customer type or status that customers still use returns `409`. It used to leave customers with a broken reference.
+- **#421:** text with a NUL character returns `422`, because PostgreSQL cannot store it.
+- **#335:** `itemsPerPage` and GraphQL `first` return at most 30 items.
+- **#421:** customers with equal sort values are now ordered by ULID, in the direction of the last requested order, instead of by insertion.
+
 ### Features
 
+- **#398:** store data in PostgreSQL 19 through Doctrine ORM instead of MongoDB. `DATABASE_URL` replaces `DB_URL`. Existing MongoDB data is not migrated, because the service has no live data.
+- **#399:** tenant-aware schema, one tenant filter, and CI checks for the [shard-ready rules](docs/shard-ready-rules.md). `CORE_TENANCY_MODE` and `CORE_DEFAULT_TENANT_ID` are new.
 - **#176:** add layered asynchronous cache invalidation and refresh. Customer cache TTLs can be tuned with integer environment variables: `CUSTOMER_CACHE_DETAIL_TTL` (default 600), `CUSTOMER_CACHE_LOOKUP_TTL` (default 300), `CUSTOMER_CACHE_COLLECTION_TTL` (default 300), `CUSTOMER_CACHE_REFERENCE_TTL` (default 1800), and `CUSTOMER_CACHE_NEGATIVE_LOOKUP_TTL` (default 60). These map to `CustomerCachePolicyCollection` constructor arguments for detail, lookup, collection, reference, and negative lookup policies.
 
 # [0.9.0](https://github.com/VilnaCRM-Org/core-service/compare/v0.8.0...v0.9.0) (2025-12-21)

@@ -36,8 +36,8 @@ final readonly class CustomerCacheInvalidationRuleCollection
     {
         return [
             ...$this->domainEventRules(),
-            ...$this->customerOdmRules(),
-            ...$this->referenceOdmRules(),
+            ...$this->customerOrmRules(),
+            ...$this->referenceOrmRules(),
         ];
     }
 
@@ -72,11 +72,11 @@ final readonly class CustomerCacheInvalidationRuleCollection
      *     refresh_source: string
      * }>
      */
-    public function forDocumentChange(string $documentClass, string $operation): array
+    public function forEntityChange(string $documentClass, string $operation): array
     {
         return array_values(array_filter(
             $this->rules(),
-            static fn (array $rule): bool => $rule['source'] === 'odm_change_set'
+            static fn (array $rule): bool => $rule['source'] === 'orm_change_set'
                 && $rule['subject'] === $documentClass
                 && $rule['operation'] === $operation
         ));
@@ -173,18 +173,18 @@ final readonly class CustomerCacheInvalidationRuleCollection
      *     refresh_source: string
      * }>
      */
-    private function customerOdmRules(): array
+    private function customerOrmRules(): array
     {
         return [
-            $this->customerOdmRule(
+            $this->customerOrmRule(
                 self::OPERATION_CREATED,
                 CustomerCachePolicyCollection::REFRESH_SOURCE_REPOSITORY
             ),
-            $this->customerOdmRule(
+            $this->customerOrmRule(
                 self::OPERATION_UPDATED,
                 CustomerCachePolicyCollection::REFRESH_SOURCE_REPOSITORY
             ),
-            $this->customerOdmRule(
+            $this->customerOrmRule(
                 self::OPERATION_DELETED,
                 CustomerCachePolicyCollection::REFRESH_SOURCE_INVALIDATE_ONLY
             ),
@@ -201,15 +201,15 @@ final readonly class CustomerCacheInvalidationRuleCollection
      *     refresh_source: string
      * }>
      */
-    private function referenceOdmRules(): array
+    private function referenceOrmRules(): array
     {
         return [
-            $this->referenceOdmRule(CustomerStatus::class, self::OPERATION_CREATED),
-            $this->referenceOdmRule(CustomerStatus::class, self::OPERATION_UPDATED),
-            $this->referenceOdmRule(CustomerStatus::class, self::OPERATION_DELETED),
-            $this->referenceOdmRule(CustomerType::class, self::OPERATION_CREATED),
-            $this->referenceOdmRule(CustomerType::class, self::OPERATION_UPDATED),
-            $this->referenceOdmRule(CustomerType::class, self::OPERATION_DELETED),
+            $this->referenceOrmRule(CustomerStatus::class, self::OPERATION_CREATED),
+            $this->referenceOrmRule(CustomerStatus::class, self::OPERATION_UPDATED),
+            $this->referenceOrmRule(CustomerStatus::class, self::OPERATION_DELETED),
+            $this->referenceOrmRule(CustomerType::class, self::OPERATION_CREATED),
+            $this->referenceOrmRule(CustomerType::class, self::OPERATION_UPDATED),
+            $this->referenceOrmRule(CustomerType::class, self::OPERATION_DELETED),
         ];
     }
 
@@ -254,11 +254,11 @@ final readonly class CustomerCacheInvalidationRuleCollection
      *     refresh_source: string
      * }
      */
-    private function customerOdmRule(string $operation, string $refreshSource): array
+    private function customerOrmRule(string $operation, string $refreshSource): array
     {
         return [
             'context' => CustomerCachePolicyCollection::CONTEXT,
-            'source' => 'odm_change_set',
+            'source' => 'orm_change_set',
             'subject' => Customer::class,
             'operation' => $operation,
             'families' => [
@@ -282,11 +282,11 @@ final readonly class CustomerCacheInvalidationRuleCollection
      *     refresh_source: string
      * }
      */
-    private function referenceOdmRule(string $documentClass, string $operation): array
+    private function referenceOrmRule(string $documentClass, string $operation): array
     {
         return [
             'context' => CustomerCachePolicyCollection::CONTEXT,
-            'source' => 'odm_change_set',
+            'source' => 'orm_change_set',
             'subject' => $documentClass,
             'operation' => $operation,
             'families' => [

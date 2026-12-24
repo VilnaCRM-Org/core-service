@@ -7,6 +7,15 @@ framework:
         format: json
         context: {}
 
+    default_bus: messenger.bus.default
+    buses:
+      messenger.bus.default:
+        middleware:
+          # The worker lives for hours, so it checks its database connection
+          # first. DoctrineBundle clears the entity manager after each message.
+          - doctrine_ping_connection
+          - 'App\Shared\Infrastructure\Bus\Event\Tenant\TenantMiddleware'
+
     transports:
       # Main transport for async domain events (AP from CAP - resilient dispatch)
       domain-events:

@@ -155,13 +155,11 @@ final class CustomerTypeApiTest extends BaseApiCase
     public function testGetCustomerTypesCollectionWithInvalidUlidRangeFilter(): void
     {
         $this->createCustomerType();
-        $client = self::createClient();
-        $response = $client->request('GET', '/api/customer_types', [
+        self::createClient()->request('GET', '/api/customer_types', [
             'query' => ['ulid[between]' => 'IM'],
         ]);
 
-        $this->assertResponseIsSuccessful();
-        $this->assertArrayHasKey('member', $response->toArray());
+        $this->assertResponseStatusCodeSame(400);
     }
 
     public function testGetCustomerTypeNotFound(): void

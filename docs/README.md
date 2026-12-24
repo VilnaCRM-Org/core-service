@@ -12,7 +12,8 @@ This directory is the maintained documentation hub for VilnaCRM Core Service. St
 | Architecture    | [design-and-architecture.md](design-and-architecture.md) | DDD, CQRS, hexagonal architecture, and bounded contexts         |
 | Development     | [developer-guide.md](developer-guide.md)                 | Code layout, implementation patterns, and Deptrac usage         |
 | API             | [api-endpoints.md](api-endpoints.md)                     | REST, GraphQL, OpenAPI, and request examples                    |
-| Database        | [database.md](database.md)                               | MongoDB collections, indexes, schema ownership, and migrations  |
+| Database        | [database.md](database.md)                               | PostgreSQL tables, indexes, schema ownership, and migrations    |
+| Tenancy         | [shard-ready-rules.md](shard-ready-rules.md)             | Rules that every table and query must follow                    |
 | Testing         | [testing.md](testing.md)                                 | Unit, integration, Behat, mutation, load, and API tests         |
 | Deployment      | [deployment.md](deployment.md)                           | Environment setup, release steps, and runtime dependencies      |
 | Platform        | [platform.md](platform.md)                               | Kubernetes clusters: chart, prerequisites, first deploy         |

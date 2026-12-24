@@ -19,7 +19,7 @@ api_platform:
   defaults:
     paginationClientItemsPerPage: true
     # The largest page a client can ask for, in REST and in GraphQL, as the OpenAPI
-    # document has always said (#335).
+    # document has always said (#335). A larger itemsPerPage is lowered to this value.
     paginationMaximumItemsPerPage: '%app.max_page_items%'
     extra_properties:
       rfc_7807_compliant_errors: true
@@ -53,6 +53,7 @@ api_platform:
   mapping:
     paths:
       - '%kernel.project_dir%/config/api_platform/resources'
+      - '%kernel.project_dir%/config/api_platform/properties'
 
 # Production hardening: never expose the interactive GraphQL IDE or schema
 # introspection in production. The schema, queries and mutations must not be

@@ -171,7 +171,7 @@ $item->expiresAfter(43200); // 12 hours
 public function getCurrentBalance(string $userId): Money
 {
     // NO caching - always fresh from DB
-    return $this->dm->find(Account::class, $userId)->balance();
+    return $this->accounts->find($userId)->balance();
 }
 ```
 
@@ -324,7 +324,7 @@ public function findById(string $id): ?Customer
                 'customer_id' => $id,
             ]);
 
-            return $this->dm->find(Customer::class, $id);
+            return $this->inner->find($id);
         },
         beta: 1.0
     );

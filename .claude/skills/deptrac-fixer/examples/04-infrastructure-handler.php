@@ -17,10 +17,10 @@ declare(strict_types=1);
 
 namespace App\Customer\Infrastructure\EventListener;
 
-use App\Customer\Application\CommandHandler\UpdateSearchIndexHandler;  // VIOLATION!
-use App\Customer\Application\CommandHandler\SendNotificationHandler;   // VIOLATION!
-use App\Customer\Application\Command\UpdateSearchIndexCommand;
-use App\Customer\Application\Command\SendNotificationCommand;
+use App\Customer\Application\Command\SendNotificationCommand;  // VIOLATION!
+use App\Customer\Application\Command\UpdateSearchIndexCommand;   // VIOLATION!
+use App\Customer\Application\CommandHandler\SendNotificationHandler;
+use App\Customer\Application\CommandHandler\UpdateSearchIndexHandler;
 use App\Customer\Domain\Entity\Customer;
 use Doctrine\Persistence\Event\LifecycleEventArgs;
 
@@ -66,8 +66,8 @@ final class CustomerDoctrineListenerBefore
 
 namespace App\Customer\Infrastructure\EventListener;
 
-use App\Customer\Application\Command\UpdateSearchIndexCommand;
 use App\Customer\Application\Command\SendNotificationCommand;
+use App\Customer\Application\Command\UpdateSearchIndexCommand;
 use App\Customer\Domain\Entity\Customer;
 use App\Shared\Domain\Bus\Command\CommandBusInterface;
 use Doctrine\Persistence\Event\LifecycleEventArgs;
@@ -112,12 +112,13 @@ final class CustomerDoctrineListenerOption1
 // ============================================================================
 
 // STEP 1: Domain Entity records events
+
 namespace App\Customer\Domain\Entity;
 
 use App\Customer\Domain\Event\CustomerCreated;
 use App\Customer\Domain\Event\CustomerUpdated;
-use App\Customer\Domain\ValueObject\Email;
 use App\Customer\Domain\ValueObject\CustomerName;
+use App\Customer\Domain\ValueObject\Email;
 use App\Shared\Domain\Aggregate\AggregateRoot;
 use App\Shared\Domain\ValueObject\Ulid;
 
@@ -168,10 +169,11 @@ final class Customer extends AggregateRoot
 }
 
 // STEP 2: Domain Events (pure domain, no framework)
+
 namespace App\Customer\Domain\Event;
 
-use App\Customer\Domain\ValueObject\Email;
 use App\Customer\Domain\ValueObject\CustomerName;
+use App\Customer\Domain\ValueObject\Email;
 use App\Shared\Domain\Bus\Event\DomainEvent;
 use App\Shared\Domain\ValueObject\Ulid;
 
@@ -246,6 +248,7 @@ final readonly class CustomerUpdated extends DomainEvent
 }
 
 // STEP 3: Application Event Subscribers (handle the domain events)
+
 namespace App\Customer\Application\EventSubscriber;
 
 use App\Customer\Domain\Event\CustomerCreated;
@@ -336,7 +339,7 @@ namespace App\Shared\Infrastructure\Bus\Event;
 
 use App\Shared\Domain\Aggregate\AggregateRoot;
 use App\Shared\Domain\Bus\Event\EventBusInterface;
-use Doctrine\ODM\MongoDB\Event\OnFlushEventArgs;
+use Doctrine\ORM\Event\OnFlushEventArgs;
 
 /**
  * Doctrine listener that publishes domain events after flush
@@ -353,19 +356,18 @@ final class DomainEventPublisher
 
     public function onFlush(OnFlushEventArgs $args): void
     {
-        $dm = $args->getDocumentManager();
-        $uow = $dm->getUnitOfWork();
+        $uow = $args->getObjectManager()->getUnitOfWork();
 
         // Collect all aggregates with events
-        foreach ($uow->getScheduledDocumentInsertions() as $document) {
-            if ($document instanceof AggregateRoot) {
-                $this->aggregates[] = $document;
+        foreach ($uow->getScheduledEntityInsertions() as $entity) {
+            if ($entity instanceof AggregateRoot) {
+                $this->aggregates[] = $entity;
             }
         }
 
-        foreach ($uow->getScheduledDocumentUpdates() as $document) {
-            if ($document instanceof AggregateRoot) {
-                $this->aggregates[] = $document;
+        foreach ($uow->getScheduledEntityUpdates() as $entity) {
+            if ($entity instanceof AggregateRoot) {
+                $this->aggregates[] = $entity;
             }
         }
     }
@@ -404,8 +406,8 @@ final class DomainEventPublisher
 namespace App\Customer\Domain\Factory;
 
 use App\Customer\Domain\Entity\Customer;
-use App\Customer\Domain\ValueObject\Email;
 use App\Customer\Domain\ValueObject\CustomerName;
+use App\Customer\Domain\ValueObject\Email;
 use App\Shared\Domain\ValueObject\Ulid;
 
 interface CustomerFactoryInterface
@@ -439,8 +441,8 @@ namespace App\Customer\Application\CommandHandler;
 use App\Customer\Application\Command\CreateCustomerCommand;
 use App\Customer\Domain\Factory\CustomerFactoryInterface;
 use App\Customer\Domain\Repository\CustomerRepositoryInterface;
-use App\Customer\Domain\ValueObject\Email;
 use App\Customer\Domain\ValueObject\CustomerName;
+use App\Customer\Domain\ValueObject\Email;
 use App\Shared\Domain\Bus\Command\CommandHandlerInterface;
 
 final readonly class CreateCustomerHandler implements CommandHandlerInterface

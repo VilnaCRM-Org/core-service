@@ -21,6 +21,19 @@ services:
 
   App\Tests\Support\Memory\TrackedRequestSubscriber: ~
 
+  App\Tests\Support\HeaderTenantIdResolver:
+    decorates: App\Shared\Infrastructure\Resolver\ConfiguredTenantIdResolver
+    arguments:
+      $inner: '@.inner'
+
+  App\Tests\Support\SqlRecorder:
+    public: true
+
+  app.test.sql_logging_middleware:
+    class: Doctrine\DBAL\Logging\Middleware
+    arguments: ['@App\Tests\Support\SqlRecorder']
+    tags: ['doctrine.middleware']
+
   App\Tests\Behat\:
     resource: '../tests/Behat/*'
     bind:

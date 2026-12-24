@@ -15,6 +15,7 @@ parameters:
   app.graphql.max_mutation_fields: 5
   # The largest page a client can ask for, in REST and in GraphQL (#335).
   app.max_page_items: 30
+  app.tenancy.mode: '%env(CORE_TENANCY_MODE)%'
 
 services:
   # default configuration for services in *this* file
@@ -22,8 +23,8 @@ services:
     autowire: true # Automatically injects dependencies in your services.
     autoconfigure: true # Automatically registers your services as commands, event subscribers, etc.
 
-  app.customer.mongodb.order_filter:
-    parent: 'api_platform.doctrine_mongodb.odm.order_filter'
+  app.customer.orm.order_filter:
+    parent: 'api_platform.doctrine.orm.order_filter'
     arguments:
       [
         {
@@ -39,29 +40,34 @@ services:
         },
       ]
     tags:
-      - { name: 'api_platform.filter', id: 'customer.mongodb.order' }
+      - { name: 'api_platform.filter', id: 'customer.orm.order' }
 
-  app.customer.mongodb.range_filter:
-    parent: 'api_platform.doctrine_mongodb.odm.range_filter'
+  app.customer.orm.range_filter:
+    parent: 'api_platform.doctrine.orm.range_filter'
     class: App\Shared\Infrastructure\Filter\UlidRangeFilter
     arguments: [{ 'ulid': ~ }]
     tags:
-      - { name: 'api_platform.filter', id: 'mongodb.range' }
+      - { name: 'api_platform.filter', id: 'customer.orm.range' }
 
-  app.customer.mongodb.date_filter:
-    parent: 'api_platform.doctrine_mongodb.odm.date_filter'
+  app.customer.orm.date_filter.inner:
+    parent: 'api_platform.doctrine.orm.date_filter'
     arguments: [{ 'createdAt': ~, 'updatedAt': ~ }]
-    tags:
-      - { name: 'api_platform.filter', id: 'customer.mongodb.date' }
 
-  app.customer.mongodb.boolean_filter:
-    parent: 'api_platform.doctrine_mongodb.odm.boolean_filter'
+  app.customer.orm.date_filter:
+    class: App\Shared\Infrastructure\Filter\StorableDateFilter
+    arguments:
+      $inner: '@app.customer.orm.date_filter.inner'
+    tags:
+      - { name: 'api_platform.filter', id: 'customer.orm.date' }
+
+  app.customer.orm.boolean_filter:
+    parent: 'api_platform.doctrine.orm.boolean_filter'
     arguments: [{ 'confirmed': ~ }]
     tags:
-      - { name: 'api_platform.filter', id: 'customer.mongodb.boolean' }
+      - { name: 'api_platform.filter', id: 'customer.orm.boolean' }
 
-  app.customer.mongodb.search_filter:
-    parent: 'api_platform.doctrine_mongodb.odm.search_filter'
+  app.customer.orm.search_filter.inner:
+    parent: 'api_platform.doctrine.orm.search_filter'
     arguments:
       [
         {
@@ -73,32 +79,50 @@ services:
           'status.value': 'exact',
         },
       ]
+
+  app.customer.orm.search_filter:
+    class: App\Shared\Infrastructure\Filter\TextSearchFilter
+    arguments:
+      $inner: '@app.customer.orm.search_filter.inner'
+      $escapeWildcards: false
     tags:
-      - { name: 'api_platform.filter', id: 'customer.mongodb.search' }
+      - { name: 'api_platform.filter', id: 'customer.orm.search' }
 
   app.customer_type.order_filter:
-    parent: 'api_platform.doctrine_mongodb.odm.order_filter'
+    parent: 'api_platform.doctrine.orm.order_filter'
     arguments: [{ 'ulid': 'desc', 'value': 'asc' }]
     tags:
-      - { name: 'api_platform.filter', id: 'customer.mongodb.type.order' }
+      - { name: 'api_platform.filter', id: 'customer.orm.type.order' }
+
+  app.customer_type.partial_search_filter.inner:
+    parent: 'api_platform.doctrine.orm.search_filter'
+    arguments: [{ 'value': 'partial' }]
 
   app.customer_type.partial_search_filter:
-    parent: 'api_platform.doctrine_mongodb.odm.search_filter'
-    arguments: [{ 'value': 'partial' }]
+    class: App\Shared\Infrastructure\Filter\TextSearchFilter
+    arguments:
+      $inner: '@app.customer_type.partial_search_filter.inner'
+      $escapeWildcards: true
     tags:
-      - { name: 'api_platform.filter', id: 'customer.mongodb.type.partial_search' }
+      - { name: 'api_platform.filter', id: 'customer.orm.type.partial_search' }
 
   app.customer_status.order_filter:
-    parent: 'api_platform.doctrine_mongodb.odm.order_filter'
+    parent: 'api_platform.doctrine.orm.order_filter'
     arguments: [{ 'ulid': 'desc', 'value': 'asc' }]
     tags:
-      - { name: 'api_platform.filter', id: 'customer.mongodb.status.order' }
+      - { name: 'api_platform.filter', id: 'customer.orm.status.order' }
+
+  app.customer_status.partial_search_filter.inner:
+    parent: 'api_platform.doctrine.orm.search_filter'
+    arguments: [{ 'value': 'partial' }]
 
   app.customer_status.partial_search_filter:
-    parent: 'api_platform.doctrine_mongodb.odm.search_filter'
-    arguments: [{ 'value': 'partial' }]
+    class: App\Shared\Infrastructure\Filter\TextSearchFilter
+    arguments:
+      $inner: '@app.customer_status.partial_search_filter.inner'
+      $escapeWildcards: true
     tags:
-      - { name: 'api_platform.filter', id: 'customer.mongodb.status.partial_search' }
+      - { name: 'api_platform.filter', id: 'customer.orm.status.partial_search' }
 
   # makes classes in src/ available to be used as services
   # this creates a service per class whose id is the fully-qualified class name
@@ -107,6 +131,10 @@ services:
     exclude:
       - '../src/Shared/Kernel.php'
       - '../src/Shared/Application/Validator/LoggingMutationInputValidator.php'
+      - '../src/Core/Customer/Application/Processor/CustomerEmailConflictProcessor.php'
+      - '../src/Shared/Infrastructure/DoctrineType/'
+      - '../src/Shared/Infrastructure/Filter/{StorableDate,Tenant,TextSearch,UlidRange}Filter.php'
+      - '../src/Shared/Infrastructure/Bus/Event/Tenant/TenantStamp.php'
 
   app.cache.adapter.valkey:
     parent: 'cache.adapter.redis'
@@ -148,6 +176,74 @@ services:
           priority: 512,
         }
 
+  # ===========================================
+  # TENANCY (docs/shard-ready-rules.md)
+  # ===========================================
+
+  App\Shared\Infrastructure\Resolver\ConfiguredTenantIdResolver:
+    arguments:
+      $tenancyMode: '%app.tenancy.mode%'
+      $defaultTenantId: '%env(CORE_DEFAULT_TENANT_ID)%'
+
+  App\Shared\Infrastructure\Resolver\ScopedTenantIdResolver:
+    arguments:
+      $fallback: '@App\Shared\Infrastructure\Resolver\ConfiguredTenantIdResolver'
+
+  App\Shared\Application\Resolver\TenantIdResolverInterface:
+    alias: App\Shared\Infrastructure\Resolver\ScopedTenantIdResolver
+
+  App\Shared\Infrastructure\Resolver\TenantCacheScopeResolver:
+    arguments:
+      $tenancyMode: '%app.tenancy.mode%'
+
+  App\Shared\Infrastructure\Database\TenantManagerConfigurator:
+    decorates: 'doctrine.orm.default_manager_configurator'
+    arguments:
+      $inner: '@.inner'
+
+  # After the router (32), so the resource class of the route is known.
+  App\Shared\Infrastructure\EventListener\TenantRequestListener:
+    tags:
+      - {
+          name: 'kernel.event_listener',
+          event: 'kernel.request',
+          method: 'onKernelRequest',
+          priority: 31,
+        }
+
+  App\Shared\Infrastructure\Filter\TenantQueryExtension:
+    tags:
+      - { name: 'api_platform.doctrine.orm.query_extension.collection', priority: 100 }
+      - { name: 'api_platform.doctrine.orm.query_extension.item', priority: 100 }
+
+  # After the order filters (-16), before the default order (-32).
+  App\Shared\Infrastructure\Filter\StableOrderExtension:
+    tags:
+      - { name: 'api_platform.doctrine.orm.query_extension.collection', priority: -24 }
+
+  App\Shared\Infrastructure\Filter\CanonicalUlidItemExtension:
+    tags:
+      - { name: 'api_platform.doctrine.orm.query_extension.item' }
+
+  # A lost race for an email address gets the 422 of the unique-email validator.
+  app.customer.create_email_conflict_processor:
+    class: App\Core\Customer\Application\Processor\CustomerEmailConflictProcessor
+    decorates: App\Core\Customer\Application\Processor\CreateCustomerProcessor
+    arguments:
+      $inner: '@.inner'
+
+  app.customer.put_email_conflict_processor:
+    class: App\Core\Customer\Application\Processor\CustomerEmailConflictProcessor
+    decorates: App\Core\Customer\Application\Processor\CustomerPutProcessor
+    arguments:
+      $inner: '@.inner'
+
+  app.customer.patch_email_conflict_processor:
+    class: App\Core\Customer\Application\Processor\CustomerEmailConflictProcessor
+    decorates: App\Core\Customer\Application\Processor\CustomerPatchProcessor
+    arguments:
+      $inner: '@.inner'
+
   App\Core\Customer\Infrastructure\Collection\CustomerCachePolicyCollection:
     arguments:
       $detailTtl: '%app.customer_cache.detail_ttl%'
@@ -176,13 +272,22 @@ services:
       $inner: '@App\Shared\Application\Validator\LoggingMutationInputValidator.inner'
       $logger: '@logger'
 
+  # It empties the customer tables of every tenant, so it refuses to run in "prod".
   App\Shared\Application\Command\SeedSchemathesisDataCommand:
+    arguments:
+      $environment: '%kernel.environment%'
     tags:
       - {
           name: 'console.command',
           command: 'app:seed-schemathesis-data',
           description: 'Seed schemathesis reference data.',
         }
+
+  App\Shared\Infrastructure\Filter\EmptyPageLinkNormalizer:
+    decorates: 'api_platform.hydra.normalizer.collection'
+    decoration_priority: -10
+    arguments:
+      $inner: '@.inner'
 
   # Schemathesis cleanup listener is gated to non-prod environments only (#223).
   # The destructive customer cleanup never runs when kernel.environment is "prod".
@@ -191,18 +296,18 @@ services:
       $environment: '%kernel.environment%'
 
   # Base repository - used by API Platform for collections
-  App\Core\Customer\Infrastructure\Repository\MongoCustomerRepository:
+  App\Core\Customer\Infrastructure\Repository\OrmCustomerRepository:
     public: true
 
   # Cached repository - wraps base repository with caching
   App\Core\Customer\Infrastructure\Repository\CachedCustomerRepository:
     arguments:
-      $inner: '@App\Core\Customer\Infrastructure\Repository\MongoCustomerRepository'
+      $inner: '@App\Core\Customer\Infrastructure\Repository\OrmCustomerRepository'
       $cache: '@cache.customer'
 
   App\Core\Customer\Application\CommandHandler\CustomerCacheRefreshCommandHandler:
     arguments:
-      $repository: '@App\Core\Customer\Infrastructure\Repository\MongoCustomerRepository'
+      $repository: '@App\Core\Customer\Infrastructure\Repository\OrmCustomerRepository'
       $cache: '@cache.customer'
 
   App\Shared\Application\CommandHandler\CacheInvalidationCommandHandler:
@@ -216,8 +321,8 @@ services:
 
   App\Shared\Infrastructure\EventListener\CacheInvalidationDoctrineEventListener:
     tags:
-      - { name: 'doctrine_mongodb.odm.event_listener', event: 'onFlush' }
-      - { name: 'doctrine_mongodb.odm.event_listener', event: 'postFlush' }
+      - { name: 'doctrine.event_listener', event: 'onFlush' }
+      - { name: 'doctrine.event_listener', event: 'postFlush' }
 
   App\Shared\Infrastructure\Resolver\CacheInvalidationTagResolver:
     arguments:
@@ -243,9 +348,9 @@ services:
     public: true
 
   # Streaming repository (bulk admin scans) bypasses the cache decorator and
-  # autowires to the Mongo cursor implementation directly.
+  # autowires to the ORM implementation directly.
   App\Core\Customer\Domain\Repository\CustomerStreamRepositoryInterface:
-    alias: App\Core\Customer\Infrastructure\Repository\MongoCustomerRepository
+    alias: App\Core\Customer\Infrastructure\Repository\OrmCustomerRepository
 
   # Cache invalidation event subscribers - auto-bind cache.customer
 
@@ -265,7 +370,7 @@ services:
       tags: ['app.command_handler']
     App\Shared\Application\OpenApi\Factory\Endpoint\EndpointFactoryInterface:
       tags: ['app.openapi_endpoint_factory']
-    App\Shared\Application\Resolver\DocumentCacheInvalidationResolverInterface:
+    App\Shared\Application\Resolver\EntityCacheInvalidationResolverInterface:
       tags: ['app.cache_invalidation_resolver']
     App\Shared\Application\CommandHandler\CacheRefreshCommandHandlerBase:
       tags: ['app.cache_refresh_handler']

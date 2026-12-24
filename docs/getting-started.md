@@ -37,7 +37,7 @@ As you will see, we use Make commands to manage the project. Run `make help` aft
    Here's an example configuration:
 
    ```bash
-   DB_URL=mongodb://root:secret@database:27017
+   DATABASE_URL=postgresql://core:secret@database:5432/core?serverVersion=19&charset=utf8
    APP_ENV=dev
    APP_SECRET=your-secret-key
    ```
@@ -76,7 +76,7 @@ As you will see, we use Make commands to manage the project. Run `make help` aft
    make install
    ```
 
-   For database issues, you can reset the test database:
+   For database issues, you can recreate the database. This deletes your local data:
 
    ```bash
    make setup-test-db

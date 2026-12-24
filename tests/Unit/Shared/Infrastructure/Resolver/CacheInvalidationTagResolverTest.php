@@ -15,14 +15,14 @@ use App\Tests\Unit\UnitTestCase;
 
 final class CacheInvalidationTagResolverTest extends UnitTestCase
 {
-    public function testReturnsNullForUnsupportedDocument(): void
+    public function testReturnsNullForUnsupportedEntity(): void
     {
         $resolver = new CacheInvalidationTagResolver([
-            new ResolverStub\UnsupportedDocumentCacheInvalidationResolver(),
+            new ResolverStub\UnsupportedEntityCacheInvalidationResolver(),
         ], new CacheInvalidationCommandFactory());
 
-        self::assertNull($resolver->resolveForDocumentChange(
-            new ResolverStub\CacheResolverTestDocument((string) $this->faker->ulid()),
+        self::assertNull($resolver->resolveForEntityChange(
+            new ResolverStub\CacheResolverTestEntity((string) $this->faker->ulid()),
             CacheInvalidationRule::OPERATION_UPDATED,
             new CacheChangeSet()
         ));
@@ -30,7 +30,7 @@ final class CacheInvalidationTagResolverTest extends UnitTestCase
 
     public function testDelegatesToSupportingResolverWithChangedFields(): void
     {
-        $document = new ResolverStub\CacheResolverTestDocument(
+        $entity = new ResolverStub\CacheResolverTestEntity(
             (string) $this->faker->ulid()
         );
         $oldStatus = 'old-status';
@@ -39,35 +39,35 @@ final class CacheInvalidationTagResolverTest extends UnitTestCase
         $changeSet = new CacheChangeSet(
             new CacheFieldChange('status', $oldStatus, $newStatus)
         );
-        $supportingResolver = new ResolverStub\ChangedFieldDocumentCacheInvalidationResolver();
+        $supportingResolver = new ResolverStub\ChangedFieldEntityCacheInvalidationResolver();
         $resolver = new CacheInvalidationTagResolver([
-            new ResolverStub\UnsupportedDocumentCacheInvalidationResolver(),
+            new ResolverStub\UnsupportedEntityCacheInvalidationResolver(),
             $supportingResolver,
         ], new CacheInvalidationCommandFactory());
 
-        $command = $resolver->resolveForDocumentChange($document, $operation, $changeSet);
+        $command = $resolver->resolveForEntityChange($entity, $operation, $changeSet);
 
         self::assertNotNull($command);
-        self::assertSame('document', $command->context());
-        self::assertSame('odm_change_set', $command->source());
+        self::assertSame('entity', $command->context());
+        self::assertSame('orm_change_set', $command->source());
         self::assertSame($operation, $command->operation());
-        $this->assertTags($command->tags(), $document->id(), $oldStatus, $newStatus);
+        $this->assertTags($command->tags(), $entity->id(), $oldStatus, $newStatus);
 
         $refreshCommands = iterator_to_array($command->refreshCommands());
-        $this->assertRefreshCommand($refreshCommands, $document->id(), $newStatus);
-        self::assertSame($document, $supportingResolver->document());
+        $this->assertRefreshCommand($refreshCommands, $entity->id(), $newStatus);
+        self::assertSame($entity, $supportingResolver->entity());
         self::assertSame($operation, $supportingResolver->operation());
         self::assertSame($changeSet, $supportingResolver->changeSet());
     }
 
     private function assertTags(
         iterable $tags,
-        string $documentId,
+        string $entityId,
         string $oldStatus,
         string $newStatus
     ): void {
         self::assertSame([
-            'document.' . $documentId,
+            'entity.' . $entityId,
             'status.' . $oldStatus,
             'status.' . $newStatus,
         ], iterator_to_array($tags));
@@ -78,11 +78,11 @@ final class CacheInvalidationTagResolverTest extends UnitTestCase
      */
     private function assertRefreshCommand(
         array $refreshCommands,
-        string $documentId,
+        string $entityId,
         string $newStatus
     ): void {
         self::assertCount(1, $refreshCommands);
-        self::assertSame($documentId, $refreshCommands[0]->identifierValue());
+        self::assertSame($entityId, $refreshCommands[0]->identifierValue());
         self::assertSame($newStatus, $refreshCommands[0]->sourceId());
     }
 }

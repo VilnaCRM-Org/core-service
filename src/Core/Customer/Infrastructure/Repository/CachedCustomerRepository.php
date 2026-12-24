@@ -29,12 +29,12 @@ use Throwable;
  * - Delegates ALL persistence operations to inner repository
  *
  * Decorator Pattern:
- * - Wraps MongoCustomerRepository
+ * - Wraps OrmCustomerRepository
  * - Adds caching layer without modifying persistence logic
  * - Transparent to consumers (implements same interface)
  *
  * Cache Invalidation:
- * - Managed deletes are owned by the shared ODM invalidation path
+ * - Managed deletes are owned by the shared ORM invalidation path
  * - Direct deleteByEmail/deleteById fallback tags are used only on lookup misses
  */
 final class CachedCustomerRepository implements CustomerRepositoryInterface
@@ -155,7 +155,7 @@ final class CachedCustomerRepository implements CustomerRepositoryInterface
     /**
      * Delegate deletion to inner repository (no invalidation here)
      *
-     * Managed delete invalidation is handled by the shared ODM listener.
+     * Managed delete invalidation is handled by the shared ORM listener.
      */
     public function delete(Customer $customer): void
     {
@@ -163,8 +163,8 @@ final class CachedCustomerRepository implements CustomerRepositoryInterface
     }
 
     /**
-     * Direct deletion by email is covered by the ODM listener when the customer
-     * can be loaded as a managed document. Fallback tag invalidation remains for
+     * Direct deletion by email is covered by the ORM listener when the customer
+     * can be loaded as a managed entity. Fallback tag invalidation remains for
      * lookup misses or lookup failures where the raw delete path may bypass that.
      */
     public function deleteByEmail(string $email): void
@@ -182,8 +182,8 @@ final class CachedCustomerRepository implements CustomerRepositoryInterface
     }
 
     /**
-     * Direct deletion by ID is covered by the ODM listener when the customer can
-     * be loaded as a managed document. Fallback tag invalidation remains for
+     * Direct deletion by ID is covered by the ORM listener when the customer can
+     * be loaded as a managed entity. Fallback tag invalidation remains for
      * lookup misses or lookup failures where the raw delete path may bypass that.
      */
     public function deleteById(mixed $id): void

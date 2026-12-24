@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<doctrine-mapping
+  xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://doctrine-project.org/schemas/orm/doctrine-mapping
+                      https://www.doctrine-project.org/schemas/orm/doctrine-mapping.xsd"
+>
+    <!-- Reference table: shared by all tenants, so it has no tenant_id. -->
+    <entity name="App\Core\Customer\Domain\Entity\CustomerStatus" table="customer_statuses">
+        <indexes>
+            <index name="idx_customer_statuses_value" columns="value,id" />
+        </indexes>
+
+        <id name="ulid" type="ulid" column="id">
+            <generator strategy="NONE" />
+        </id>
+
+        <field name="value" type="string" length="255">
+            <options><option name="collation">C</option></options>
+        </field>
+    </entity>
+</doctrine-mapping>

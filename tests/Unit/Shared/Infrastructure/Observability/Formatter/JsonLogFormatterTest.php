@@ -108,7 +108,7 @@ final class JsonLogFormatterTest extends UnitTestCase
             'E11000 index: email_1 dup key: { email: "REDACTED" }',
         ];
         yield 'two addresses' => ["<a@x.io>, 'b@x.io'", "<REDACTED>, 'REDACTED'"];
-        yield 'login in a URL' => ['mongodb://user:secret@db/x', 'mongodb://user:REDACTED'];
+        yield 'login in a URL' => ['postgresql://user:secret@db/x', 'postgresql://user:REDACTED'];
         yield 'nothing personal' => ['Is it ready? "yes" at 10:30', 'Is it ready? "yes" at 10:30'];
     }
 

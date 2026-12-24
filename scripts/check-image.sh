@@ -24,8 +24,9 @@ docker run --rm "${restricted[@]}" --entrypoint sh "${image}" -euc '
 '
 
 container="$(docker run --detach "${restricted[@]}" -e BUILD_DIGEST=sha256:check \
-  -e APP_SECRET=check -e DB_URL=mongodb://db.invalid -e REDIS_URL=redis://cache.invalid \
+  -e APP_SECRET=check -e 'DATABASE_URL=postgresql://db.invalid/core?serverVersion=19' -e REDIS_URL=redis://cache.invalid \
   -e TRUSTED_PROXIES=127.0.0.1 -e MESSAGE_BROKER_ADDRESS= -e MESSENGER_RETRY_DELAY_MS=1 \
+  -e CORE_TENANCY_MODE=single -e CORE_DEFAULT_TENANT_ID=01JKX8XGHV0000000000000000 \
   -e DOMAIN_EVENTS_TRANSPORT_DSN=sync:// -e FAILED_DOMAIN_EVENTS_TRANSPORT_DSN=sync:// \
   -e DEAD_DOMAIN_EVENTS_TRANSPORT_DSN=sync:// -e CACHE_REFRESH_TRANSPORT_DSN=sync:// \
   -e FAILED_CACHE_REFRESH_TRANSPORT_DSN=sync:// "${image}")"

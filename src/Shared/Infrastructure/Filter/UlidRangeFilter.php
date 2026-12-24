@@ -5,10 +5,11 @@ declare(strict_types=1);
 namespace App\Shared\Infrastructure\Filter;
 
 use ApiPlatform\Doctrine\Common\Filter\RangeFilterInterface;
-use ApiPlatform\Doctrine\Odm\Filter\AbstractFilter;
-use ApiPlatform\Doctrine\Odm\Filter\FilterInterface;
+use ApiPlatform\Doctrine\Orm\Filter\AbstractFilter;
+use ApiPlatform\Doctrine\Orm\Filter\FilterInterface;
+use ApiPlatform\Doctrine\Orm\Util\QueryNameGeneratorInterface;
 use ApiPlatform\Metadata\Operation;
-use Doctrine\ODM\MongoDB\Aggregation\Builder;
+use Doctrine\ORM\QueryBuilder;
 
 final class UlidRangeFilter extends AbstractFilter implements
     FilterInterface,
@@ -36,64 +37,39 @@ final class UlidRangeFilter extends AbstractFilter implements
     }
 
     /**
-     * @param array<string, string> $context
+     * @param array<string, array|string|int|float|bool|null> $context
      */
     protected function filterProperty(
         string $property,
         mixed $value,
-        Builder $aggregationBuilder,
+        QueryBuilder $queryBuilder,
+        QueryNameGeneratorInterface $queryNameGenerator,
         string $resourceClass,
         ?Operation $operation = null,
-        array &$context = []
+        array $context = []
     ): void {
-        $denormProp = $this->denormalizePropertyName($property);
-        if (! $this->isFilterableProperty($denormProp, $resourceClass)) {
+        $denormalizedProperty = $this->denormalizePropertyName($property);
+
+        if (! $this->isFilterableProperty($denormalizedProperty, $resourceClass)) {
             return;
         }
 
-        $this->applyUlidFilters(
-            $denormProp,
-            $this->normalizeValues($value),
-            $aggregationBuilder
+        $field = sprintf(
+            '%s.%s',
+            $queryBuilder->getRootAliases()[0],
+            $denormalizedProperty
         );
-    }
-
-    /**
-     * @return array<string, string|int|float|bool|array|null>
-     */
-    private function normalizeValues(mixed $value): array
-    {
-        return is_array($value) ? $value : [$value];
-    }
-
-    /**
-     * @param array<string, string|int|float|bool|array|null> $values
-     */
-    private function applyUlidFilters(
-        string $property,
-        array $values,
-        Builder $aggregationBuilder
-    ): void {
         $processor = new UlidFilterProcessor();
 
-        array_walk(
-            $values,
-            static function (
-                string|int|float|bool|array|null $rawValue,
-                string|int $operator
-            ) use (
-                $processor,
-                $property,
-                $aggregationBuilder
-            ): void {
-                $processor->process(
-                    $property,
-                    (string) $operator,
-                    $rawValue,
-                    $aggregationBuilder
-                );
-            }
-        );
+        foreach ((array) $value as $operator => $rawValue) {
+            $processor->process(
+                $queryBuilder,
+                $field,
+                $queryNameGenerator->generateParameterName($denormalizedProperty),
+                (string) $operator,
+                $rawValue
+            );
+        }
     }
 
     /**
@@ -145,6 +121,6 @@ final class UlidRangeFilter extends AbstractFilter implements
         string $resourceClass
     ): bool {
         return $this->isPropertyEnabled($property, $resourceClass)
-            && $this->isPropertyMapped($property, $resourceClass, true);
+            && $this->isPropertyMapped($property, $resourceClass);
     }
 }

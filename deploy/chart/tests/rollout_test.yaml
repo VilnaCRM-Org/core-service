@@ -29,14 +29,17 @@ tests:
       - contains:
           path: spec.template.spec.containers[0].env
           content:
-            { name: DB_URL, valueFrom: { secretKeyRef: { name: core-service, key: DB_URL } } }
+            {
+              name: DATABASE_URL,
+              valueFrom: { secretKeyRef: { name: core-service, key: DATABASE_URL } },
+            }
       - contains:
           path: spec.template.spec.containers[0].env
           content:
             { name: REDIS_URL, valueFrom: { secretKeyRef: { name: core-service, key: REDIS_URL } } }
   - it: restarts the pods when a sealed value changes
     set:
-      sealedSecret.encryptedData.DB_URL: AgAnotherSealedValueOfTheSameKey
+      sealedSecret.encryptedData.DATABASE_URL: AgAnotherSealedValueOfTheSameKey
     documentSelector: { path: kind, value: Rollout }
     asserts:
       - notEqual:

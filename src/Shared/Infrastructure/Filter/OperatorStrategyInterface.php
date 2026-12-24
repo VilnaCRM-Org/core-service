@@ -4,13 +4,15 @@ declare(strict_types=1);
 
 namespace App\Shared\Infrastructure\Filter;
 
-use Doctrine\ODM\MongoDB\Aggregation\Builder;
+use App\Shared\Domain\ValueObject\Ulid;
+use Doctrine\ORM\QueryBuilder;
 
 interface OperatorStrategyInterface
 {
     public function apply(
-        Builder $builder,
+        QueryBuilder $queryBuilder,
         string $field,
-        mixed $filterValue
+        string $parameter,
+        Ulid ...$bounds
     ): void;
 }

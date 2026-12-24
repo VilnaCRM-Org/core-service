@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Core\Customer\Application\Command;
 
 use App\Core\Customer\Domain\Entity\Customer;
+use App\Core\Customer\Domain\Exception\CustomerEmailAlreadyUsedException;
 use App\Core\Customer\Domain\Repository\CustomerStreamRepositoryInterface;
-use RuntimeException;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -100,10 +100,9 @@ final class NormalizeCustomerEmailsCommand extends Command
     ): array {
         try {
             $this->customerRepository->save($customer);
-        } catch (RuntimeException $exception) {
+        } catch (CustomerEmailAlreadyUsedException $exception) {
             // A concurrent insert can win the unique-email race in the window
-            // between hasConflict() and this save (TOCTOU); the driver surfaces
-            // it as a write exception (a RuntimeException). Report and skip so a
+            // between hasConflict() and this save (TOCTOU). Report and skip so a
             // single collision cannot abort the whole backfill.
             $io->warning(sprintf(
                 'Skipped customer "%s": saving "%s" conflicted (%s).',

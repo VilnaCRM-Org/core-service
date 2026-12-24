@@ -7,65 +7,48 @@ namespace App\Tests\Unit\Internal\HealthCheck\Application\EventSub;
 use App\Internal\HealthCheck\Application\EventSub\DBCheckSubscriber;
 use App\Internal\HealthCheck\Domain\Event\HealthCheckEvent;
 use App\Tests\Unit\UnitTestCase;
-use Doctrine\ODM\MongoDB\DocumentManager;
-use Iterator;
-use MongoDB\Client;
-use MongoDB\Driver\Exception\ConnectionException;
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Result;
+use PHPUnit\Framework\MockObject\MockObject;
 use ReflectionClass;
+use RuntimeException;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
 final class DBCheckSubscriberTest extends UnitTestCase
 {
-    private DocumentManager $documentManager;
+    private Connection&MockObject $connection;
     private DBCheckSubscriber $subscriber;
 
     protected function setUp(): void
     {
         parent::setUp();
 
-        $this->documentManager = $this->createMock(DocumentManager::class);
-
-        $this->subscriber = new DBCheckSubscriber($this->documentManager);
+        $this->connection = $this->createMock(Connection::class);
+        $this->subscriber = new DBCheckSubscriber($this->connection);
     }
 
     public function testOnHealthCheckSuccess(): void
     {
-        $clientMock = $this->createMock(Client::class);
-        $databaseIterator = $this->createMock(Iterator::class);
-        $databaseIterator->expects($this->once())
-            ->method('rewind');
+        $result = $this->createMock(Result::class);
+        $result->expects($this->once())->method('fetchOne')->willReturn(1);
+        $this->connection->expects($this->once())
+            ->method('executeQuery')
+            ->with('SELECT 1')
+            ->willReturn($result);
 
-        $clientMock->expects($this->once())
-            ->method('listDatabases')
-            ->willReturn($databaseIterator);
-
-        $this->documentManager->expects($this->once())
-            ->method('getClient')
-            ->willReturn($clientMock);
-
-        $event = new HealthCheckEvent();
-        $this->subscriber->onHealthCheck($event);
+        $this->subscriber->onHealthCheck(new HealthCheckEvent());
     }
 
     public function testOnHealthCheckFailure(): void
     {
-        $clientMock = $this->createMock(Client::class);
+        $this->connection->expects($this->once())
+            ->method('executeQuery')
+            ->willThrowException(new RuntimeException('Unable to connect'));
 
-        $clientMock->expects($this->once())
-            ->method('listDatabases')
-            ->willThrowException(
-                new ConnectionException('Unable to connect to MongoDB')
-            );
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Unable to connect');
 
-        $this->documentManager->expects($this->once())
-            ->method('getClient')
-            ->willReturn($clientMock);
-
-        $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('Unable to connect to MongoDB');
-
-        $event = new HealthCheckEvent();
-        $this->subscriber->onHealthCheck($event);
+        $this->subscriber->onHealthCheck(new HealthCheckEvent());
     }
 
     public function testRegistersHealthCheckListenerAttribute(): void
