@@ -81,7 +81,11 @@ services:
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'false'
       KAFKA_HEAP_OPTS: -Xms128m -Xmx384m
     healthcheck:
-      test: ['CMD-SHELL', '/opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list >/dev/null']
+      test:
+        [
+          'CMD-SHELL',
+          '/opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list >/dev/null',
+        ]
       interval: 5s
       timeout: 15s
       retries: 30
