@@ -193,7 +193,11 @@ services:
     arguments:
       $file: '%env(WORKER_METRICS_FILE)%'
     tags:
-      - { name: 'kernel.event_listener', event: 'Symfony\Component\Messenger\Event\WorkerRunningEvent', method: 'onWorkerRunning' }
+      - {
+          name: 'kernel.event_listener',
+          event: 'Symfony\Component\Messenger\Event\WorkerRunningEvent',
+          method: 'onWorkerRunning',
+        }
 
   App\Shared\Infrastructure\Bus\Event\IdempotentExecutor:
     arguments:
