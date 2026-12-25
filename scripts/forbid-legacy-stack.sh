@@ -48,6 +48,10 @@ forbid 'Emf[A-Z]|[a-z]Emf|\bEMF\b|CloudWatch|cloudWatch|awsEmf' 'metrics are Pro
   "${SETTINGS[@]}" public templates translations workspace.dsl
 forbid 'Aws\\|SqsClient' 'nothing calls AWS directly; the local queue goes through Messenger (S15.4)' \
   "${SETTINGS[@]}" public templates translations workspace.dsl
+forbid 'sqs://|amazon-sqs|aws/aws-sdk' 'Kafka replaced SQS (S15.3)' \
+  "${SETTINGS[@]}" symfony.lock public templates translations workspace.dsl
+forbid 'auto_setup.{0,3}(true|yes|on|1)\b' 'the platform creates the topics, not the service (S15.3)' \
+  .env .env.test docker-compose*.yml config src deploy
 forbid 'auto_https (on|disable)|^[[:space:]]*tls ' 'TLS ends at the edge of the platform (S15.2)' \
   "${SETTINGS[@]}" public templates translations workspace.dsl
 
