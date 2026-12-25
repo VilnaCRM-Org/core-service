@@ -11,6 +11,15 @@ parameters:
   app.customer_cache.negative_lookup_ttl: '%env(int:CUSTOMER_CACHE_NEGATIVE_LOOKUP_TTL)%'
   # The lowest level that production writes to stderr
   env(LOG_LEVEL): 'warning'
+  # Only an environment with Kafka sets these (docs/advanced-configuration.md).
+  env(KAFKA_BOOTSTRAP_SERVERS): ''
+  env(KAFKA_SECURITY_PROTOCOL): ''
+  env(KAFKA_SASL_MECHANISM): ''
+  env(KAFKA_SASL_USERNAME): ''
+  env(KAFKA_SASL_PASSWORD): ''
+  env(KAFKA_SSL_CA_FILE): ''
+  # Only the message worker has a file for its metrics.
+  env(WORKER_METRICS_FILE): ''
   # One GraphQL request runs at most this many mutations, aliases and fragments included (#344).
   app.graphql.max_mutation_fields: 5
   # The same for queries: each collection counts all its rows (#343).
@@ -136,6 +145,7 @@ services:
       - '../src/Core/Customer/Application/Processor/CustomerEmailConflictProcessor.php'
       - '../src/Shared/Infrastructure/DoctrineType/'
       - '../src/Shared/Infrastructure/Filter/{StorableDate,Tenant,TextSearch,UlidRange}Filter.php'
+      - '../src/Shared/Infrastructure/Bus/Event/Kafka/{KafkaMessageStamp,KafkaReceiver,KafkaTransport,UndecodableMessageHandler}.php'
       - '../src/Shared/Infrastructure/Bus/Event/Tenant/TenantStamp.php'
 
   app.cache.adapter.valkey:
@@ -161,10 +171,33 @@ services:
     arguments:
       $inner: '@.inner'
 
-  App\Shared\Infrastructure\RetryStrategy\InfiniteRetryStrategy:
+  # After 1 s, 5 s, 25 s, 125 s and 300 s.
+  App\Shared\Infrastructure\RetryStrategy\BoundedRetryStrategy:
     arguments:
-      $delayMs: '%env(int:MESSENGER_RETRY_DELAY_MS)%'
-      $metricsEmitter: '@App\Shared\Application\Observability\Emitter\BusinessMetricsEmitterInterface'
+      $maxRetries: 5
+      $delayMs: 1000
+      $multiplier: 5
+      $maxDelayMs: 300000
+
+  App\Shared\Infrastructure\Bus\Event\Kafka\Factory\KafkaConfigurationFactory:
+    arguments:
+      $bootstrapServers: '%env(KAFKA_BOOTSTRAP_SERVERS)%'
+      $clientId: 'core-service'
+      $securityProtocol: '%env(KAFKA_SECURITY_PROTOCOL)%'
+      $saslMechanism: '%env(KAFKA_SASL_MECHANISM)%'
+      $saslUsername: '%env(KAFKA_SASL_USERNAME)%'
+      $saslPassword: '%env(KAFKA_SASL_PASSWORD)%'
+      $caFile: '%env(KAFKA_SSL_CA_FILE)%'
+
+  App\Shared\Infrastructure\Observability\Subscriber\WorkerMetricsSubscriber:
+    arguments:
+      $file: '%env(WORKER_METRICS_FILE)%'
+    tags:
+      - { name: 'kernel.event_listener', event: 'Symfony\Component\Messenger\Event\WorkerRunningEvent', method: 'onWorkerRunning' }
+
+  App\Shared\Infrastructure\Bus\Event\IdempotentExecutor:
+    arguments:
+      $transportDsn: '%env(DOMAIN_EVENTS_TRANSPORT_DSN)%'
 
   App\Shared\Infrastructure\EventListener\ApiNotFoundProblemListener:
     tags:
@@ -324,8 +357,7 @@ services:
       $messageBus: '@messenger.bus.default'
 
   App\Shared\Application\CommandHandler\CacheRefreshCommandHandler:
-    tags:
-      - { name: 'messenger.message_handler', from_transport: 'cache-refresh' }
+    tags: ['messenger.message_handler']
 
   App\Shared\Infrastructure\EventListener\CacheInvalidationDoctrineEventListener:
     tags:
@@ -408,8 +440,8 @@ services:
   # ===========================================
   # For resilient async event processing via the message broker:
   # - Layer 1: ResilientAsyncEventDispatcher catches broker failures
-  # - Layer 2: DomainEventMessageHandler catches subscriber failures
-  # All failures are logged + emit metrics (self-healing pipeline)
+  # - Layer 2: DomainEventMessageHandler runs every subscriber, then reports the failed ones
+  # - Layer 3: Messenger delivers the event to them again, and at last to the dead letters
 
   App\Shared\Infrastructure\Bus\Event\Async\ResilientAsyncEventDispatcher:
     arguments:

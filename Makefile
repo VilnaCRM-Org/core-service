@@ -66,7 +66,8 @@ SYMFONY_TEST_ENV = $(EXEC_PHP_TEST_ENV) bin/console
 # Executables: vendors
 BEHAT         = ./vendor/bin/behat --stop-on-failure -n
 PHPUNIT       = ./vendor/bin/phpunit
-PSALM         = php -d display_errors=0 -d error_reporting='E_ALL & ~E_DEPRECATED & ~E_USER_DEPRECATED' ./vendor/bin/psalm
+# One process: the parallel scanner of Psalm 6 crashes in a PHP with pcntl, which the worker needs.
+PSALM         = php -d display_errors=0 -d error_reporting='E_ALL & ~E_DEPRECATED & ~E_USER_DEPRECATED' ./vendor/bin/psalm --threads=1 --scan-threads=1
 PHP_CS_FIXER  = ./vendor/bin/php-cs-fixer
 DEPTRAC       = ./vendor/bin/deptrac
 INFECTION     = ./vendor/bin/infection
@@ -142,6 +143,7 @@ endef
 # Starts from an empty schema, so the migrations themselves are tested too.
 define RECREATE_DATABASE
 $(1) doctrine:database:create --if-not-exists --no-interaction && \
+$(1) dbal:run-sql 'DROP TABLE IF EXISTS processed_messages' && \
 $(1) doctrine:schema:drop --full-database --force --no-interaction && \
 $(call RUN_MIGRATIONS,$(1))
 endef
@@ -305,7 +307,7 @@ ensure-test-services: ## Ensure required Docker services for test suites are run
 	@attempt=1; \
 	max_attempts=$${DOCKER_COMPOSE_UP_RETRIES:-5}; \
 	retry_delay=$${DOCKER_COMPOSE_UP_RETRY_DELAY_SECONDS:-5}; \
-	until $(DOCKER_COMPOSE) up --detach --wait database redis php aws-emulator; do \
+	until $(DOCKER_COMPOSE) up --detach --wait database redis php kafka-init; do \
 		if [ $$attempt -ge $$max_attempts ]; then \
 			echo "❌ Failed to start required test services after $$attempt attempts."; \
 			$(DOCKER_COMPOSE) ps || true; \
@@ -502,7 +504,10 @@ build-k6-docker:
 build-spectral-docker:
 	$(DOCKER) build -t core-service-spectral -f ./docker/spectral/Dockerfile .
 
-aws-emulator-smoke: ensure-test-services ## Verify local AWS emulator APIs used by scripts
+ensure-aws-emulator: ensure-test-services ## Start the AWS emulator of the AWS load-test harness
+	$(DOCKER_COMPOSE) --profile aws-harness up --detach --wait aws-emulator
+
+aws-emulator-smoke: ensure-aws-emulator ## Verify local AWS emulator APIs used by scripts
 	AWS_EMULATOR_ENDPOINT=http://localhost:$(AWS_EMULATOR_PORT) \
 	AWS_ACCESS_KEY_ID="$(AWS_SQS_KEY)" \
 	AWS_SECRET_ACCESS_KEY="$(AWS_SQS_SECRET)" \
@@ -661,7 +666,7 @@ schemathesis-validate: ensure-test-services reset-db generate-openapi-spec ## Ru
 	fi
 
 aws-load-tests: ## Run load tests on AWS infrastructure
-	@if [ "$(LOCAL_MODE_ENV)" = "true" ]; then $(MAKE) ensure-test-services; fi
+	@if [ "$(LOCAL_MODE_ENV)" = "true" ]; then $(MAKE) ensure-aws-emulator; fi
 	tests/Load/aws-execute-load-tests.sh
 
 aws-load-tests-cleanup: ## Cleanup AWS infrastructure after testing

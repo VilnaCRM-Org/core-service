@@ -4,22 +4,26 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Shared\Infrastructure\RetryStrategy;
 
+use App\Shared\Application\Exception\DomainEventSubscribersFailedException;
 use App\Shared\Application\Observability\Factory\RetryStrategyMetricFactory;
 use App\Shared\Application\Observability\Metric\DlqRoutingMetric;
 use App\Shared\Application\Observability\Metric\RetryAttemptMetric;
-use App\Shared\Infrastructure\RetryStrategy\InfiniteRetryStrategy;
+use App\Shared\Infrastructure\Resolver\PermanentFailureResolver;
+use App\Shared\Infrastructure\RetryStrategy\BoundedRetryStrategy;
 use App\Tests\Unit\Shared\Infrastructure\Observability\BusinessMetricsEmitterSpy;
 use App\Tests\Unit\UnitTestCase;
 use DomainException;
 use InvalidArgumentException;
 use JsonException;
 use LogicException;
+use PHPUnit\Framework\MockObject\MockObject;
+use Psr\Log\LoggerInterface;
 use RuntimeException;
-use Symfony\Component\HttpClient\Response\AsyncContext;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\Exception\MessageDecodingFailedException;
 use Symfony\Component\Messenger\Exception\ValidationFailedException as MessengerValidationFailedException;
+use Symfony\Component\Messenger\Stamp\RedeliveryStamp;
 use Symfony\Component\Serializer\Exception\NotEncodableValueException;
 use Symfony\Component\Validator\ConstraintViolationListInterface;
 use Symfony\Component\Validator\Exception\ValidationFailedException as ValidatorValidationFailedException;
@@ -28,55 +32,27 @@ use Throwable;
 use TypeError;
 use ValueError;
 
-final class InfiniteRetryStrategyTest extends UnitTestCase
+final class BoundedRetryStrategyTest extends UnitTestCase
 {
-    private const int DELAY_MS = 60000;
-
-    private InfiniteRetryStrategy $retryStrategy;
+    private BoundedRetryStrategy $retryStrategy;
     private BusinessMetricsEmitterSpy $metricsEmitter;
+    private LoggerInterface&MockObject $logger;
 
     protected function setUp(): void
     {
         parent::setUp();
 
         $this->metricsEmitter = new BusinessMetricsEmitterSpy();
-        $this->retryStrategy = new InfiniteRetryStrategy(
-            self::DELAY_MS,
+        $this->logger = $this->createMock(LoggerInterface::class);
+        $this->retryStrategy = new BoundedRetryStrategy(
+            5,
+            1000,
+            5,
+            300000,
+            new PermanentFailureResolver(),
             $this->metricsEmitter,
-            new RetryStrategyMetricFactory()
-        );
-    }
-
-    public function testShouldRetry(): void
-    {
-        $context = $this->createMock(AsyncContext::class);
-
-        $responseContent = null;
-        $exception = null;
-
-        $this->assertTrue(
-            $this->retryStrategy->shouldRetry(
-                $context,
-                $responseContent,
-                $exception
-            )
-        );
-    }
-
-    public function testGetDelay(): void
-    {
-        $context = $this->createMock(AsyncContext::class);
-
-        $responseContent = null;
-        $exception = null;
-
-        $this->assertSame(
-            self::DELAY_MS,
-            $this->retryStrategy->getDelay(
-                $context,
-                $responseContent,
-                $exception
-            )
+            new RetryStrategyMetricFactory(),
+            $this->logger
         );
     }
 
@@ -245,6 +221,8 @@ final class InfiniteRetryStrategyTest extends UnitTestCase
 
     public function testMetricsFailureDoesNotChangeRetryDecision(): void
     {
+        $this->logger->expects(self::exactly(2))->method('warning')
+            ->with('Failed to emit a retry metric', self::arrayHasKey('exception_class'));
         $this->metricsEmitter->failOnNextCall();
 
         $this->assertTrue($this->retryStrategy->isRetryable(
@@ -263,12 +241,44 @@ final class InfiniteRetryStrategyTest extends UnitTestCase
         $this->assertSame(0, $this->metricsEmitter->count());
     }
 
-    public function testGetWaitingTime(): void
+    public function testWaitingTimeGrowsUpToItsLimit(): void
     {
-        $this->assertSame(
-            self::DELAY_MS,
-            $this->retryStrategy->getWaitingTime($this->envelope())
+        foreach ([1000, 5000, 25000, 125000, 300000, 300000] as $retries => $expected) {
+            self::assertSame(
+                $expected,
+                $this->retryStrategy->getWaitingTime($this->envelopeAfter($retries))
+            );
+        }
+    }
+
+    public function testLastAttemptIsTheFifthRetry(): void
+    {
+        $failure = new RuntimeException('backend unavailable');
+
+        self::assertTrue($this->retryStrategy->isRetryable($this->envelopeAfter(4), $failure));
+        $this->metricsEmitter->clear();
+
+        self::assertFalse($this->retryStrategy->isRetryable($this->envelopeAfter(5), $failure));
+        $this->assertEmittedMetric(
+            DlqRoutingMetric::class,
+            'DlqRouted',
+            'dlq',
+            RuntimeException::class
         );
+    }
+
+    public function testSubscriberFailureIsRetriedUnlessItIsPermanent(): void
+    {
+        $cause = new DomainException('Domain rule failed');
+
+        self::assertTrue($this->retryStrategy->isRetryable(
+            $this->envelope(),
+            new DomainEventSubscribersFailedException('A, B', false, $cause)
+        ));
+        self::assertFalse($this->retryStrategy->isRetryable(
+            $this->envelope(),
+            new DomainEventSubscribersFailedException('A, B', true, $cause)
+        ));
     }
 
     /**
@@ -284,6 +294,11 @@ final class InfiniteRetryStrategyTest extends UnitTestCase
         yield 'serializer exception' => new NotEncodableValueException('Bad schema');
         yield 'type error' => new TypeError('Wrong type');
         yield 'value error' => new ValueError('Wrong value');
+    }
+
+    private function envelopeAfter(int $retries): Envelope
+    {
+        return $this->envelope()->with(new RedeliveryStamp($retries));
     }
 
     private function envelope(): Envelope
