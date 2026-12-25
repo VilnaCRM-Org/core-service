@@ -19,25 +19,19 @@ The Core Service utilizes environment variables for configuration to ensure that
 - `CORE_TENANCY_MODE`: `single` puts all data under one tenant. `multi` rejects business requests with 401 until a trusted source of the tenant exists. See [shard-ready-rules.md](shard-ready-rules.md).
 - `CORE_DEFAULT_TENANT_ID`: The ULID of the tenant in `single` mode. Do not change it once data exists.
 - `EMAIL_QUEUE_NAME`: The name of the queue for sending emails.
-- `AWS_SQS_REGION`: The AWS region for SQS.
-- `AWS_EMULATOR_HOST`: The Docker hostname for the local AWS emulator (defaults to `aws-emulator`).
-- `AWS_EMULATOR_PORT`: The host and container port for the local AWS emulator.
-- `AWS_SQS_ENDPOINT`: The HTTP endpoint of the local SQS, for the `.env` files only; the application does not read it.
-- `AWS_SQS_KEY`: The AWS access key.
-- `AWS_SQS_SECRET`: The AWS secret key.
-- `MESSENGER_RETRY_DELAY_MS`: The default retry delay, in milliseconds, used by Messenger retry-aware scripts and local configuration.
+- `AWS_EMULATOR_PORT`, `AWS_SQS_REGION`, `AWS_SQS_KEY`, `AWS_SQS_SECRET`: Only for the AWS load-test harness (`make aws-load-tests`). The service uses nothing of AWS.
+- `KAFKA_BOOTSTRAP_SERVERS`: The brokers, as `host:port`, separated by commas.
+- `KAFKA_SECURITY_PROTOCOL`, `KAFKA_SASL_MECHANISM`, `KAFKA_SASL_USERNAME`, `KAFKA_SASL_PASSWORD`: The login at the brokers. Empty for the local broker.
+- `KAFKA_SSL_CA_FILE`: The file with the certificate authority of the brokers. Empty for the local broker.
+- `WORKER_METRICS_FILE`: The file into which the message worker writes its metrics. Empty for every other process.
 - `CUSTOMER_CACHE_DETAIL_TTL`: The lifetime of one cached customer, in seconds (`600` in `.env`).
 - `CUSTOMER_CACHE_LOOKUP_TTL`: The lifetime of a cached lookup by e-mail, in seconds (`300`).
 - `CUSTOMER_CACHE_COLLECTION_TTL`: The lifetime of a cached collection, in seconds (`300`).
 - `CUSTOMER_CACHE_REFERENCE_TTL`: The lifetime of cached types and statuses, in seconds (`1800`).
 - `CUSTOMER_CACHE_NEGATIVE_LOOKUP_TTL`: The lifetime of a cached "no such customer", in seconds (`60`).
-- `DOMAIN_EVENTS_QUEUE_NAME`: The SQS queue name for asynchronous domain events.
-- `FAILED_DOMAIN_EVENTS_QUEUE_NAME`: The SQS queue name for failed domain-event messages.
-- `DEAD_DOMAIN_EVENTS_QUEUE_NAME`: The SQS queue name for domain events that failed for good.
-- `CACHE_REFRESH_QUEUE_NAME`: The SQS queue name for asynchronous cache refresh work.
-- `FAILED_CACHE_REFRESH_QUEUE_NAME`: The SQS queue name for failed cache refresh messages.
 - `DOMAIN_EVENTS_TRANSPORT_DSN`: The Messenger DSN for the `domain-events` transport.
 - `FAILED_DOMAIN_EVENTS_TRANSPORT_DSN`: The Messenger DSN for the `failed-domain-events` transport.
+- `DEAD_DOMAIN_EVENTS_TRANSPORT_DSN`: The Messenger DSN for the `dead-domain-events` transport.
 - `CACHE_REFRESH_TRANSPORT_DSN`: The Messenger DSN for the `cache-refresh` transport.
 - `FAILED_CACHE_REFRESH_TRANSPORT_DSN`: The Messenger DSN for the `failed-cache-refresh` transport.
 - `STRUCTURIZR_PORT`: The port on which Structurizr is running (for architecture diagrams).
@@ -98,35 +92,26 @@ You can use `.env.test` and `.env.prod` to override variables for other environm
 
 Messenger has separate transports for domain events and cache refresh work:
 
-- `domain-events`: asynchronous domain-event delivery.
-- `failed-domain-events`: failed domain-event messages after retry exhaustion.
-- `cache-refresh`: shared asynchronous transport for proactive cache refresh commands.
-- `failed-cache-refresh`: failed cache refresh messages after retry exhaustion.
+- `domain-events`: new domain events.
+- `failed-domain-events`: events with a failed subscriber. Five more attempts, after 1, 5, 25, 125 and 300 seconds.
+- `dead-domain-events`: events that failed for good. No worker reads it.
+- `cache-refresh`: commands that fill the cache again after a change.
+- `failed-cache-refresh`: failed cache refreshes. Three more attempts, then the message is dropped, because the next read fills the cache too.
 
-The `cache-refresh` transport consumes `App\Shared\Application\Command\CacheRefreshCommand` messages. In local development it uses the Floci-backed AWS emulator through `CACHE_REFRESH_TRANSPORT_DSN`; in tests, `config/packages/messenger.yaml` overrides it to `in-memory://` together with `failed-cache-refresh`.
-
-Example local values:
+A DSN `kafka://<topic>` names only the topic. The brokers and the login come from the `KAFKA_*` variables, so no DSN holds a password. `sync://` handles a message inside the request. In tests `config/packages/messenger.yaml` uses `in-memory://`.
 
 ```dotenv
-AWS_EMULATOR_HOST=aws-emulator
-AWS_EMULATOR_PORT=4566
-AWS_SQS_ENDPOINT=http://${AWS_EMULATOR_HOST}:${AWS_EMULATOR_PORT}
-AWS_SQS_REGION=us-east-1
-AWS_SQS_KEY=fake
-AWS_SQS_SECRET=fake
-DOMAIN_EVENTS_QUEUE_NAME=domain-events
-FAILED_DOMAIN_EVENTS_QUEUE_NAME=failed-domain-events
-CACHE_REFRESH_QUEUE_NAME=cache-refresh
-FAILED_CACHE_REFRESH_QUEUE_NAME=failed-cache-refresh
-DOMAIN_EVENTS_TRANSPORT_DSN=sqs://${AWS_EMULATOR_HOST}:${AWS_EMULATOR_PORT}/${DOMAIN_EVENTS_QUEUE_NAME}?sslmode=disable&region=${AWS_SQS_REGION}&access_key=${AWS_SQS_KEY}&secret_key=${AWS_SQS_SECRET}
-FAILED_DOMAIN_EVENTS_TRANSPORT_DSN=sqs://${AWS_EMULATOR_HOST}:${AWS_EMULATOR_PORT}/${FAILED_DOMAIN_EVENTS_QUEUE_NAME}?sslmode=disable&region=${AWS_SQS_REGION}&access_key=${AWS_SQS_KEY}&secret_key=${AWS_SQS_SECRET}
-CACHE_REFRESH_TRANSPORT_DSN=sqs://${AWS_EMULATOR_HOST}:${AWS_EMULATOR_PORT}/${CACHE_REFRESH_QUEUE_NAME}?sslmode=disable&region=${AWS_SQS_REGION}&access_key=${AWS_SQS_KEY}&secret_key=${AWS_SQS_SECRET}
-FAILED_CACHE_REFRESH_TRANSPORT_DSN=sqs://${AWS_EMULATOR_HOST}:${AWS_EMULATOR_PORT}/${FAILED_CACHE_REFRESH_QUEUE_NAME}?sslmode=disable&region=${AWS_SQS_REGION}&access_key=${AWS_SQS_KEY}&secret_key=${AWS_SQS_SECRET}
+KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+DOMAIN_EVENTS_TRANSPORT_DSN=kafka://core.events.v1
+FAILED_DOMAIN_EVENTS_TRANSPORT_DSN=kafka://core.events.v1.retry
+DEAD_DOMAIN_EVENTS_TRANSPORT_DSN=kafka://core.events.v1.dlq
+CACHE_REFRESH_TRANSPORT_DSN=kafka://core.cache-refresh.v1
+FAILED_CACHE_REFRESH_TRANSPORT_DSN=kafka://core.cache-refresh.v1.retry
 ```
 
-Both cache refresh transports have `auto_setup: true`. The primary transport retries three times with exponential backoff before moving messages to `failed-cache-refresh`; the failed transport uses the same infinite retry strategy as failed domain events.
+The service never creates a topic. Locally the Compose service `kafka-init` creates those of `deploy/kafka/topics.yaml`; in a cluster the platform does.
 
-The Docker stack runs Floci as the `aws-emulator` service. `FLOCI_HOSTNAME` and `FLOCI_BASE_URL` are set to `aws-emulator` so queue URLs returned to sibling containers remain resolvable inside the Compose network. Run `make aws-emulator-smoke` to verify the local APIs used by helper scripts: SQS, S3, IAM, STS, and EC2.
+The AWS emulator starts only for the load-test harness. `make aws-emulator-smoke` checks the local APIs that its scripts use: SQS, S3, IAM, STS, and EC2.
 
 ## Configuring Load Tests
 

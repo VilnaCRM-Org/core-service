@@ -1,17 +1,17 @@
 # Retry Strategy
 
-`InfiniteRetryStrategy` is used on the `failed-domain-events` transport. It preserves availability for transient failures while preventing permanent poison messages from cycling forever.
+`BoundedRetryStrategy` is used on the `failed-domain-events` transport. It gives a transient failure time to pass, and moves every other message to the dead letters.
 
 ## Transport Flow
 
-1. `domain-events` handles async domain events.
-2. After the normal retry policy is exhausted, messages move to `failed-domain-events`.
-3. `failed-domain-events` uses `InfiniteRetryStrategy`.
-4. If the failure is classified as permanent, the message is not retried and Messenger routes it to `dead-domain-events`.
+1. `domain-events` handles async domain events. Every subscriber runs, also after another one failed.
+2. An event with a failed subscriber moves to `failed-domain-events` at once. Only the subscribers that have not finished it run again.
+3. `BoundedRetryStrategy` tries it five more times, after 1, 5, 25, 125 and 300 seconds.
+4. Then, or at once after a permanent failure, Messenger routes it to `dead-domain-events`.
 
 ## Transient Failures
 
-Transient failures continue to retry indefinitely with the configured delay. Examples:
+Examples:
 
 - message broker or network transport failures
 - Service unavailable responses
@@ -44,7 +44,7 @@ Wrapped failures are inspected through the exception chain, so a `HandlerFailedE
 The strategy emits business metrics through `BusinessMetricsEmitterInterface`:
 
 - `RetryAttempts` for retryable failures
-- `DlqRouted` for permanent failures routed to DLQ
+- `DlqRouted` for permanent failures and for the last failed attempt
 
 Metric dimensions:
 

@@ -73,15 +73,17 @@ Do not run schema-drop commands against production or shared databases.
 
 ## Queue or Async Work Fails
 
-Symfony Messenger uses the configured transport DSN and queue name. Check:
+Symfony Messenger uses the configured transport DSN. Check:
 
 - `DOMAIN_EVENTS_TRANSPORT_DSN`
 - `FAILED_DOMAIN_EVENTS_TRANSPORT_DSN`
+- `DEAD_DOMAIN_EVENTS_TRANSPORT_DSN`
 - `CACHE_REFRESH_TRANSPORT_DSN`
 - `FAILED_CACHE_REFRESH_TRANSPORT_DSN`
 - `EMAIL_QUEUE_NAME`
-- AWS SQS endpoint and credentials for the target environment
-- local AWS emulator health when running locally
+- the `KAFKA_*` variables of the target environment
+- that the topics of `deploy/kafka/topics.yaml` exist: the service does not create them
+- the Compose services `kafka` and `kafka-init` when running locally
 
 After configuration changes, restart the PHP container and queue worker process used by the environment.
 

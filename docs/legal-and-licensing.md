@@ -28,7 +28,6 @@ Here is the list of primary dependencies used in Core Service and their licenses
 | fakerphp/faker               | [MIT](https://license.md/licenses/mit-license/) |
 | lambdish/phunctional         | [MIT](https://license.md/licenses/mit-license/) |
 | nelmio/cors-bundle           | [MIT](https://license.md/licenses/mit-license/) |
-| symfony/amazon-sqs-messenger | [MIT](https://license.md/licenses/mit-license/) |
 | symfony/asset                | [MIT](https://license.md/licenses/mit-license/) |
 | symfony/cache                | [MIT](https://license.md/licenses/mit-license/) |
 | symfony/console              | [MIT](https://license.md/licenses/mit-license/) |

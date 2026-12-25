@@ -67,7 +67,8 @@ SYMFONY_TEST_ENV = $(EXEC_PHP_TEST_ENV) bin/console
 BEHAT         = ./vendor/bin/behat --stop-on-failure -n
 PHPUNIT       = ./vendor/bin/phpunit
 # One process: the parallel scanner of Psalm 6 crashes in a PHP with pcntl, which the worker needs.
-PSALM         = php -d display_errors=0 -d error_reporting='E_ALL & ~E_DEPRECATED & ~E_USER_DEPRECATED' ./vendor/bin/psalm --threads=1 --scan-threads=1
+PSALM         = php -d display_errors=0 -d error_reporting='E_ALL & ~E_DEPRECATED & ~E_USER_DEPRECATED' ./vendor/bin/psalm
+PSALM_ONE_PROCESS = --threads=1 --scan-threads=1
 PHP_CS_FIXER  = ./vendor/bin/php-cs-fixer
 DEPTRAC       = ./vendor/bin/deptrac
 INFECTION     = ./vendor/bin/infection
@@ -244,13 +245,13 @@ alerts-test: ## Test the alert rules and the links to their runbooks
 	python3 -m pytest -q -p no:cacheprovider scripts/tests/test_alert_runbooks.py
 
 psalm: forbid-static-methods architecture-guard ## A static analysis tool for finding errors in PHP applications
-	$(EXEC_ENV) $(PSALM)
+	$(EXEC_ENV) $(PSALM) $(PSALM_ONE_PROCESS)
 
 psalm-security: ## Psalm security analysis
-	$(EXEC_ENV) $(PSALM) --taint-analysis
+	$(EXEC_ENV) $(PSALM) --taint-analysis $(PSALM_ONE_PROCESS)
 
 psalm-security-report: ## Psalm security analysis with SARIF output
-	$(EXEC_ENV) $(PSALM) --taint-analysis --report=results.sarif
+	$(EXEC_ENV) $(PSALM) --taint-analysis --report=results.sarif $(PSALM_ONE_PROCESS)
 
 phpmd: ## Instant PHP MD quality checks, static analysis, and complexity insights
 	$(EXEC_ENV) ./vendor/bin/phpmd src ansi phpmd.xml --exclude vendor

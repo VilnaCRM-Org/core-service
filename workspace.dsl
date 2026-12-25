@@ -175,7 +175,7 @@ workspace {
                 cache = component "Cache" "Caches application data" "Valkey" {
                     tags "Database"
                 }
-                messageBroker = component "Message Broker" "Handles asynchronous messaging" "AWS SQS" {
+                messageBroker = component "Message Broker" "Handles asynchronous messaging" "Kafka" {
                     tags "Database"
                 }
                 prometheus = component "Prometheus" "Scrapes the metrics and judges a canary" "Prometheus-compatible store" {

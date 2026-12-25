@@ -112,16 +112,18 @@ The Job `core-service-migrate` runs `doctrine:migrations:migrate` with the new i
 
 ## Messages
 
-In the cluster every message is handled inside the request (`sync://`), because the platform has no Kafka yet. This is a real limit: a slow or failed event handler has no retry and no dead-letter queue there. The request itself still succeeds, and the alert `CoreServiceEventFailures` reports the loss.
+In the cluster every message is still handled inside the request (`sync://`), because the platform has no Kafka yet. This is a real limit: a failed event handler has no second attempt there. The request itself still succeeds, and the alert `CoreServiceEventFailures` reports the loss.
 
-What S15.3 needs, in this order:
+The service itself is ready for Kafka, and the local stack uses it:
 
-1. **Outbox.** The transaction that saves a customer also saves the event. A relay sends it. Without it, a crash between the two steps loses an event.
-2. **Transport.** `symfony/amazon-sqs-messenger` is replaced by a Kafka transport, with SASL_SSL and the login of the service ([issue 396](https://github.com/VilnaCRM-Org/core-service/issues/396)). The image needs the extension `rdkafka`.
-3. **Topics.** `customer.events.v1`, `.retry` and `.dlq`, keyed by tenant and customer, created by the platform.
-4. **Consumer.** A Deployment `core-service-worker` with the same image, which stores each handled event id. The id is a UUID v7 since this work, so old entries can be removed by age.
-5. **Metrics of the worker.** The counters are in the shared memory of the web server. A worker process has its own memory and no port, so its `dlq_routed_total` and `retry_attempts_total` are lost and `CoreServiceDeadLetters` cannot fire. The worker needs a storage that a sidecar on port 9464 can read (decision C1 of the epic).
-6. **Chart.** The egress class `kafka`, `MESSAGE_BROKER_ADDRESS`, the transport settings and alerts for the lag of the consumer.
+1. **Transport.** An own small transport on the extension `rdkafka`, with SASL_SSL and the login of the service.
+2. **Topics.** `deploy/kafka/topics.yaml`: `core.events.v1` with `.retry` and `.dlq`, and `core.cache-refresh.v1` with `.retry`. The platform creates them.
+3. **Consumer.** It stores each event that a subscriber has finished, in `processed_messages`.
+4. **Metrics of the worker.** The worker writes them to `WORKER_METRICS_FILE`, which a sidecar on port 9464 can serve (decision C1 of the epic).
+
+There is no outbox: an event is lost when the broker is down or the process dies right after a customer is saved. Each write clears the cache itself, so such a loss costs a cache refresh and a count in the metrics.
+
+Open: the worker, the egress class `kafka` and the alerts for the lag in the chart, and the removal of old entries from `processed_messages`.
 
 ## Workflow callers
 

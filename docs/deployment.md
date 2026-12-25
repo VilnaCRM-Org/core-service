@@ -10,7 +10,7 @@ Core Service runs as a PHP/Symfony application with these required dependencies:
 - An HTTP edge that ends TLS: the container serves plain HTTP on port 8080
 - PostgreSQL 19 for customers, customer types, and customer statuses, behind a transaction-mode connection pooler
 - Valkey (or Redis) for cache storage
-- Amazon SQS-compatible queue transport for asynchronous work
+- Kafka for asynchronous work; without it `sync://` handles every message inside the request
 - Structurizr workspace service for architecture diagrams when enabled
 
 The local Docker Compose stack is the reference environment for wiring these services together.
@@ -35,10 +35,9 @@ Required production values include:
 - `DEAD_DOMAIN_EVENTS_TRANSPORT_DSN`
 - `CACHE_REFRESH_TRANSPORT_DSN`
 - `FAILED_CACHE_REFRESH_TRANSPORT_DSN`
-- `MESSENGER_RETRY_DELAY_MS`
 - `CUSTOMER_CACHE_DETAIL_TTL`, `CUSTOMER_CACHE_LOOKUP_TTL`, `CUSTOMER_CACHE_COLLECTION_TTL`, `CUSTOMER_CACHE_REFERENCE_TTL` and `CUSTOMER_CACHE_NEGATIVE_LOOKUP_TTL`
 
-The service has no default for any of them: a missing one fails the first request that needs it. For the chart, the image sets `APP_ENV`, a Secret holds `APP_SECRET`, `DATABASE_URL` and `REDIS_URL`, and `deploy/chart/values.yaml` sets the others. The `AWS_SQS_*` and `*_QUEUE_NAME` variables are only parts of the `sqs://` addresses in `.env`; a transport without SQS does not need them.
+The service has no default for any of them: a missing one fails the first request that needs it. For the chart, the image sets `APP_ENV`, a Secret holds `APP_SECRET`, `DATABASE_URL` and `REDIS_URL`, and `deploy/chart/values.yaml` sets the others. The `KAFKA_*` variables are needed only with a `kafka://` address.
 
 The production image holds none of these values. It runs as an unprivileged user with a read-only file system and writes only to `/tmp`. `make image-check IMAGE=<reference>` proves both.
 
