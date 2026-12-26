@@ -3,6 +3,7 @@ name: Cache Performance Tests
 on:
   pull_request:
     branches: ['main']
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'src/Core/Customer/Infrastructure/Repository/CachedCustomerRepository.php'
       - 'src/Shared/Infrastructure/Cache/**'
@@ -20,6 +21,7 @@ concurrency:
 jobs:
   cache-integration-tests:
     name: Cache Integration Tests
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
 
     steps:

@@ -144,13 +144,15 @@ load 'bats-assert/load'
   assert_output --partial '$(DOCKER) build -t core-service-spectral -f ./docker/spectral/Dockerfile .'
 }
 
-@test "memory-tests workflow uses make-only FrankenPHP worker entrypoints" {
-  run cat .github/workflows/memory-tests.yml
+@test "the nightly memory soak uses make-only FrankenPHP worker entrypoints" {
+  run sed -n '/^  memory-soak:/,/^  report:/p' .github/workflows/nightly.yml
   assert_success
   assert_output --partial 'name: ${{ matrix.job_name }}'
-  assert_output --partial 'Memory leak tests (dev env)'
-  assert_output --partial 'Memory leak tests (test env)'
-  assert_output --partial 'Memory leak tests (prod env)'
+  assert_output --partial 'job_name: Memory soak (dev env)'
+  assert_output --partial 'job_name: Memory soak (test env)'
+  assert_output --partial 'job_name: Memory soak (prod env)'
+  assert_output --partial 'run: make start'
+  assert_output --partial 'run: make worker-mode-verification'
   assert_output --partial "app_env: dev"
   assert_output --partial "app_debug: '0'"
   assert_output --partial "frankenphp_site_config: ''"
@@ -163,10 +165,12 @@ load 'bats-assert/load'
   refute_output --partial 'composer install'
   refute_output --partial 'setup-php'
   refute_output --partial 'docker compose cp'
+}
 
+@test "memory-tests workflow uses make-only entrypoints" {
   run awk '/^[[:space:]]*run:[[:space:]]+make[[:space:]]+/ { sub(/^[[:space:]]*/, "", $0); print }' .github/workflows/memory-tests.yml
   assert_success
-  assert_output $'run: make start\nrun: make memory-tests\nrun: make worker-mode-verification\nrun: make export-memory-coverage\nrun: make down'
+  assert_output $'run: make start\nrun: make memory-tests\nrun: make export-memory-coverage'
 }
 
 @test "load test AWS emulator healthcheck waits for SQS readiness" {

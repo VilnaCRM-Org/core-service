@@ -147,24 +147,7 @@ In general, we use **PSR-12**. Check the specific repository's documentation.
 
 ## Continuous Integration & Deployment
 
-We use **GitHub Actions** with a variety of checks (17 CI checks, specifically), including:
-
-1. **CLI testing / Bats Tests**
-2. **GraphQL spec backward compatibility / Openapi-diff**
-3. **Static analysis and fixers / lint**
-4. **Unit and Integration testing / PHPUnit**
-5. **Code coverage / codecov**
-6. **Architecture static analysis tool / Deptrac**
-7. **Static checks / symfony-checks**
-8. **Code quality / PHP Insights checks**
-9. **Static code analysis / Psalm**
-10. **AI code review / Coderabbit**
-11. **E2E testing / Behat**
-12. **Load testing / K6**
-13. **Mutation testing / Infection**
-14. **REST API backward compatibility / openapi-diff**
-15. **Security / Snyk**
-16. **Static analysis for load tests / eslint**
+We use **GitHub Actions**. [Testing](testing.md#what-runs-when-in-github-actions) lists which checks run on a pull request and which run at night. The Bats suites and the mutation tests run only at night, so run `make infection` yourself before you push a change of the code or its unit tests.
 
 Additionally, we use:
 
