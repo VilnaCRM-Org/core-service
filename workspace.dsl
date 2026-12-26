@@ -131,6 +131,9 @@ workspace {
                     tenantRequestListener = component "TenantRequestListener" "Rejects a business request without a tenant" "EventListener" {
                         tags "Item"
                     }
+                    cacheConnectionListener = component "CacheConnectionListener" "Replaces a broken connection to the cache" "EventListener" {
+                        tags "Item"
+                    }
                     tenantMiddleware = component "TenantMiddleware" "Carries the tenant with every message" "Middleware" {
                         tags "Item"
                     }
@@ -222,6 +225,7 @@ workspace {
                 tenantFilterActivator -> tenantIdResolver "asks for the tenant"
                 tenantQueryExtension -> tenantFilterActivator "activates"
                 tenantRequestListener -> tenantFilterActivator "activates"
+                cacheConnectionListener -> cache "connects again to"
                 tenantMiddleware -> tenantFilterActivator "activates"
                 tenantMiddleware -> messageBroker "stamps messages for"
                 tenantFilterActivator -> tenantFilter "sets the tenant of"

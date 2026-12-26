@@ -53,7 +53,8 @@ final readonly class BoundedRetryStrategy implements RetryStrategyInterface
 
     public function getWaitingTime(Envelope $message, ?Throwable $throwable = null): int
     {
-        $retries = RedeliveryStamp::getRetryCountFromEnvelope($message);
+        // A negative count makes the power a fraction, and the error would stop the worker.
+        $retries = max(0, RedeliveryStamp::getRetryCountFromEnvelope($message));
 
         return min($this->maxDelayMs, $this->delayMs * $this->multiplier ** $retries);
     }

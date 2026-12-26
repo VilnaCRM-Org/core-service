@@ -251,6 +251,11 @@ final class BoundedRetryStrategyTest extends UnitTestCase
         }
     }
 
+    public function testAWrongCountWaitsLikeTheFirstRetry(): void
+    {
+        self::assertSame(1000, $this->retryStrategy->getWaitingTime($this->envelopeAfter(-1)));
+    }
+
     public function testLastAttemptIsTheFifthRetry(): void
     {
         $failure = new RuntimeException('backend unavailable');

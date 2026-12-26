@@ -440,18 +440,18 @@ services:
 ```yaml
 framework:
   cache:
-    app: cache.adapter.redis
-    default_redis_provider: '%env(resolve:REDIS_URL)%'
+    app: app.cache.adapter.valkey
+    default_redis_provider: app.cache.connection
 
     pools:
       app:
-        adapter: cache.adapter.redis
+        adapter: app.cache.adapter.valkey
         default_lifetime: 86400 # 24 hours
-        provider: '%env(resolve:REDIS_URL)%'
+        provider: app.cache.connection
       cache.customer:
-        adapter: cache.adapter.redis
+        adapter: app.cache.adapter.valkey
         default_lifetime: 600 # 10 minutes
-        provider: '%env(resolve:REDIS_URL)%'
+        provider: app.cache.connection
         tags: true # REQUIRED for TagAwareCacheInterface
 ```
 

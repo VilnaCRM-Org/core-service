@@ -39,7 +39,7 @@ services:
     bind:
       $customerCache: '@cache.customer'
 
-  # Use sync event bus for integration tests (not async via SQS)
+  # Use sync event bus for integration tests (not async via Kafka)
   App\Shared\Domain\Bus\Event\EventBusInterface:
     alias: App\Shared\Infrastructure\Bus\Event\InMemorySymfonyEventBus
 

@@ -257,9 +257,9 @@ For information. The CPU of one instance was above 70 percent for a week, the ca
 
 ### Valkey outage
 
-No alert and no failed request: the service reads from the database and logs a warning. Expect a higher latency. An outage costs each cache call up to 0.5 seconds for the connection. Changes that happen during the outage cannot remove old entries, so an entry can be old for up to its lifetime, 30 minutes at most, after Valkey is back. With the message worker, its next sweep removes the entries of customers that changed in the last 15 minutes.
+No failed request and no alert of its own: the service reads from the database and logs a warning. Expect a higher latency. After a longer outage [CoreServiceSweepStopped](#coreservicesweepstopped) can fire, and `CoreServiceLatencyHigh` when the server does not answer. A server that refuses connections costs almost nothing. One that does not answer costs each cache call up to 0.5 seconds for the connection or 1 second for the answer, and a process can wait 5 seconds when it first loses the connection. Changes that happen during the outage cannot remove old entries, so an entry can be old for up to its lifetime, 30 minutes at most, after Valkey is back. With the message worker, its next sweep removes the entries of customers that changed in the last 15 minutes. Entries of deleted customers and of old e-mail addresses stay until their lifetime ends.
 
-No restart is needed: each process connects again with its next request or message.
+No restart is needed: each process connects again with a later request or message. While the server is away, every cache call tries to connect.
 
 ### Database Capacity
 

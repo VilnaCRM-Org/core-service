@@ -70,6 +70,8 @@ The cache pools use one Valkey (or Redis) server, given by `REDIS_URL`. Every ke
 | `rediss://user:password@host:6379/0?timeout=0.5&read_timeout=1`                                        | One server with TLS and an ACL user                      |
 | `redis:?host[sentinel-1:26379]&host[sentinel-2:26379]&redis_sentinel=<set>&timeout=0.5&read_timeout=1` | Sentinel. Not tested here: the platform plans one server |
 
+Other forms, such as a cluster or several servers without Sentinel, are not supported: every request would fail. A new pool must use the adapter `app.cache.adapter.valkey`, which adds the prefix `cs:`, and the provider `app.cache.connection`, which connects again after an outage.
+
 Keep both timeouts. Without them a server that does not answer blocks a request for the default of PHP, 60 seconds. When the server is gone, reads go to the database.
 
 ### Managing different environments
