@@ -42,6 +42,7 @@ load 'bats-assert/load'
   assert_output --partial '--coverage-format html,markdown'
   assert_output --partial '--report "$(SCHEMATHESIS_REPORT_FORMATS)"'
   assert_output --partial 'schemathesis-output.log'
+  assert_output --partial 'SCHEMATHESIS_HOOKS=/hooks/schemathesis_hooks.py'
   assert_output --partial "grep -Eq '^Warnings:'"
   refute_output --partial '--phases=examples'
 }
