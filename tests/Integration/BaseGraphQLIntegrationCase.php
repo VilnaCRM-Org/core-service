@@ -172,7 +172,7 @@ abstract class BaseGraphQLIntegrationCase extends BaseGraphQLCase
      */
     protected function createCustomerType(?string $value = null): string
     {
-        $value = $value ?? $this->faker->word();
+        $value = $value ?? $this->faker->unique()->word();
         $payload = ['value' => $value];
         return $this->createEntity('/api/customer_types', $payload);
     }
@@ -182,7 +182,7 @@ abstract class BaseGraphQLIntegrationCase extends BaseGraphQLCase
      */
     protected function createCustomerStatus(?string $value = null): string
     {
-        $value = $value ?? $this->faker->word();
+        $value = $value ?? $this->faker->unique()->word();
         $payload = ['value' => $value];
         return $this->createEntity('/api/customer_statuses', $payload);
     }
@@ -213,7 +213,7 @@ abstract class BaseGraphQLIntegrationCase extends BaseGraphQLCase
     protected function getCustomerTypeData(?string $value = null): array
     {
         return [
-            'value' => $value ?? $this->faker->word(),
+            'value' => $value ?? $this->faker->unique()->word(),
         ];
     }
 
@@ -225,7 +225,7 @@ abstract class BaseGraphQLIntegrationCase extends BaseGraphQLCase
     protected function getCustomerStatusData(?string $value = null): array
     {
         return [
-            'value' => $value ?? $this->faker->word(),
+            'value' => $value ?? $this->faker->unique()->word(),
         ];
     }
 }

@@ -170,7 +170,7 @@ final class SharedInfrastructureTest extends BaseApiCase
      */
     private function createCustomerType(): string
     {
-        $typeData = ['value' => $this->faker->word()];
+        $typeData = ['value' => $this->faker->unique()->word()];
         return $this->createEntity('/api/customer_types', $typeData);
     }
 
@@ -179,7 +179,7 @@ final class SharedInfrastructureTest extends BaseApiCase
      */
     private function createCustomerStatus(): string
     {
-        $statusData = ['value' => $this->faker->word()];
+        $statusData = ['value' => $this->faker->unique()->word()];
         return $this->createEntity('/api/customer_statuses', $statusData);
     }
 

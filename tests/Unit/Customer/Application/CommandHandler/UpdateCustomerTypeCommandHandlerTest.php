@@ -8,6 +8,7 @@ use App\Core\Customer\Application\Command\UpdateCustomerTypeCommand;
 use App\Core\Customer\Application\CommandHandler\UpdateTypeCommandHandler;
 use App\Core\Customer\Domain\Entity\CustomerType;
 use App\Core\Customer\Domain\Event\CustomerTypeUpdatedEvent;
+use App\Core\Customer\Domain\Exception\CustomerReferenceValueAlreadyUsedException;
 use App\Core\Customer\Domain\Repository\TypeRepositoryInterface;
 use App\Core\Customer\Domain\ValueObject\CustomerTypeUpdate;
 use App\Shared\Domain\Bus\Command\CommandHandlerInterface;
@@ -124,5 +125,21 @@ final class UpdateCustomerTypeCommandHandlerTest extends UnitTestCase
             CommandHandlerInterface::class,
             $this->handler
         );
+    }
+
+    public function testPublishesNothingWhenTheValueIsTaken(): void
+    {
+        $this->repository
+            ->expects($this->once())
+            ->method('save')
+            ->willThrowException(new CustomerReferenceValueAlreadyUsedException());
+        $this->eventBus->expects($this->never())->method('publish');
+
+        $this->expectException(CustomerReferenceValueAlreadyUsedException::class);
+
+        ($this->handler)(new UpdateCustomerTypeCommand(
+            $this->createMock(CustomerType::class),
+            new CustomerTypeUpdate($this->faker->word())
+        ));
     }
 }

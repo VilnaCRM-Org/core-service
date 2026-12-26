@@ -22,7 +22,7 @@ final class CustomerTypeApiNegativeTest extends BaseNegativeApiCase
     public function testCreateCustomerType500Error(): void
     {
         $payload = [
-            'value' => $this->faker->word(),
+            'value' => $this->faker->unique()->word(),
         ];
 
         $this->sendRequest(
@@ -36,7 +36,7 @@ final class CustomerTypeApiNegativeTest extends BaseNegativeApiCase
     {
         $typeId = $this->faker->ulid();
         $payload = [
-            'value' => $this->faker->word(),
+            'value' => $this->faker->unique()->word(),
         ];
 
         $this->sendRequest(
@@ -56,7 +56,7 @@ final class CustomerTypeApiNegativeTest extends BaseNegativeApiCase
     {
         $typeId = $this->faker->ulid();
         $payload = [
-            'value' => $this->faker->word(),
+            'value' => $this->faker->unique()->word(),
         ];
 
         $this->sendRequest(

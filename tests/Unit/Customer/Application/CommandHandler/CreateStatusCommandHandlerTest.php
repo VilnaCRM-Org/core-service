@@ -8,6 +8,7 @@ use App\Core\Customer\Application\Command\CreateStatusCommand;
 use App\Core\Customer\Application\CommandHandler\CreateStatusCommandHandler;
 use App\Core\Customer\Domain\Entity\CustomerStatus;
 use App\Core\Customer\Domain\Event\CustomerStatusCreatedEvent;
+use App\Core\Customer\Domain\Exception\CustomerReferenceValueAlreadyUsedException;
 use App\Core\Customer\Domain\Repository\StatusRepositoryInterface;
 use App\Shared\Domain\Bus\Event\EventBusInterface;
 use App\Tests\Unit\UnitTestCase;
@@ -64,5 +65,18 @@ final class CreateStatusCommandHandlerTest extends UnitTestCase
             }));
 
         ($this->handler)($command);
+    }
+
+    public function testPublishesNothingWhenTheValueIsTaken(): void
+    {
+        $this->repository
+            ->expects($this->once())
+            ->method('save')
+            ->willThrowException(new CustomerReferenceValueAlreadyUsedException());
+        $this->eventBus->expects($this->never())->method('publish');
+
+        $this->expectException(CustomerReferenceValueAlreadyUsedException::class);
+
+        ($this->handler)(new CreateStatusCommand($this->createMock(CustomerStatus::class)));
     }
 }

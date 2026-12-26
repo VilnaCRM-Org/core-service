@@ -11,6 +11,10 @@
             <index name="idx_customer_statuses_value" columns="value,id" />
         </indexes>
 
+        <unique-constraints>
+            <unique-constraint name="uniq_customer_statuses_value" columns="value" />
+        </unique-constraints>
+
         <id name="ulid" type="ulid" column="id">
             <generator strategy="NONE" />
         </id>

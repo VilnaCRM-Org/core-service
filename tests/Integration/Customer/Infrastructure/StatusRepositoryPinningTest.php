@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Customer\Infrastructure;
 
 use App\Core\Customer\Domain\Entity\CustomerStatus;
+use App\Core\Customer\Domain\Exception\CustomerReferenceValueAlreadyUsedException;
 
 final class StatusRepositoryPinningTest extends PinningTestCase
 {
@@ -30,9 +31,16 @@ final class StatusRepositoryPinningTest extends PinningTestCase
         self::assertSame('Renamed', $this->statuses->find($this->ulid(self::FIRST))->getValue());
     }
 
-    public function testTwoRowsMayShareAValue(): void
+    public function testTwoRowsCannotShareAValue(): void
     {
+        $this->expectException(CustomerReferenceValueAlreadyUsedException::class);
+
         $this->statuses->save(new CustomerStatus('Pinned status', $this->ulid(self::SECOND)));
+    }
+
+    public function testValuesThatDifferInCaseAreDifferent(): void
+    {
+        $this->statuses->save(new CustomerStatus('PINNED status', $this->ulid(self::SECOND)));
         $this->detachAll();
 
         self::assertNotNull($this->statuses->find($this->ulid(self::FIRST)));

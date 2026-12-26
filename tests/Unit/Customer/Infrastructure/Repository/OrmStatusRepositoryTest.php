@@ -6,9 +6,10 @@ namespace App\Tests\Unit\Customer\Infrastructure\Repository;
 
 use App\Core\Customer\Domain\Entity\CustomerStatus;
 use App\Core\Customer\Domain\Exception\CustomerReferenceInUseException;
+use App\Core\Customer\Domain\Exception\CustomerReferenceValueAlreadyUsedException;
 use App\Core\Customer\Infrastructure\Repository\OrmStatusRepository;
 use App\Shared\Domain\ValueObject\Ulid;
-use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use Doctrine\DBAL\Exception\NotNullConstraintViolationException;
 use Doctrine\DBAL\LockMode;
 
 final class OrmStatusRepositoryTest extends OrmRepositoryTestCase
@@ -95,11 +96,23 @@ final class OrmStatusRepositoryTest extends OrmRepositoryTestCase
         $this->repository->delete($this->status);
     }
 
-    public function testKeepsAnotherConstraintViolation(): void
+    public function testSaveReportsAValueThatIsTaken(): void
     {
         $this->expectFailedFlush($this->uniqueViolation());
 
-        $this->expectException(UniqueConstraintViolationException::class);
+        $this->expectException(CustomerReferenceValueAlreadyUsedException::class);
+        $this->expectExceptionMessage(
+            'Another customer type or status already uses this value.'
+        );
+
+        $this->repository->save($this->status);
+    }
+
+    public function testKeepsAnotherConstraintViolation(): void
+    {
+        $this->expectFailedFlush($this->notNullViolation());
+
+        $this->expectException(NotNullConstraintViolationException::class);
 
         $this->repository->save($this->status);
     }

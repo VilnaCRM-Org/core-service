@@ -134,6 +134,7 @@ services:
       - '../src/Shared/Kernel.php'
       - '../src/Shared/Application/Validator/LoggingMutationInputValidator.php'
       - '../src/Core/Customer/Application/Processor/CustomerEmailConflictProcessor.php'
+      - '../src/Core/Customer/Application/Processor/CustomerReferenceValueConflictProcessor.php'
       - '../src/Shared/Infrastructure/DoctrineType/'
       - '../src/Shared/Infrastructure/Filter/{StorableDate,Tenant,TextSearch,UlidRange}Filter.php'
       - '../src/Shared/Infrastructure/Bus/Event/Tenant/TenantStamp.php'
@@ -249,6 +250,43 @@ services:
   app.customer.patch_email_conflict_processor:
     class: App\Core\Customer\Application\Processor\CustomerEmailConflictProcessor
     decorates: App\Core\Customer\Application\Processor\CustomerPatchProcessor
+    arguments:
+      $inner: '@.inner'
+
+  # A taken value of a type or status gets a 422 instead of an error.
+  app.customer_type.create_value_conflict_processor:
+    class: App\Core\Customer\Application\Processor\CustomerReferenceValueConflictProcessor
+    decorates: App\Core\Customer\Application\Processor\CreateTypeProcessor
+    arguments:
+      $inner: '@.inner'
+
+  app.customer_type.put_value_conflict_processor:
+    class: App\Core\Customer\Application\Processor\CustomerReferenceValueConflictProcessor
+    decorates: App\Core\Customer\Application\Processor\CustomerTypePutProcessor
+    arguments:
+      $inner: '@.inner'
+
+  app.customer_type.patch_value_conflict_processor:
+    class: App\Core\Customer\Application\Processor\CustomerReferenceValueConflictProcessor
+    decorates: App\Core\Customer\Application\Processor\CustomerTypePatchProcessor
+    arguments:
+      $inner: '@.inner'
+
+  app.customer_status.create_value_conflict_processor:
+    class: App\Core\Customer\Application\Processor\CustomerReferenceValueConflictProcessor
+    decorates: App\Core\Customer\Application\Processor\CreateStatusProcessor
+    arguments:
+      $inner: '@.inner'
+
+  app.customer_status.put_value_conflict_processor:
+    class: App\Core\Customer\Application\Processor\CustomerReferenceValueConflictProcessor
+    decorates: App\Core\Customer\Application\Processor\CustomerStatusPutProcessor
+    arguments:
+      $inner: '@.inner'
+
+  app.customer_status.patch_value_conflict_processor:
+    class: App\Core\Customer\Application\Processor\CustomerReferenceValueConflictProcessor
+    decorates: App\Core\Customer\Application\Processor\CustomerStatusPatchProcessor
     arguments:
       $inner: '@.inner'
 

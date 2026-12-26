@@ -17,6 +17,7 @@ final class TenantIsolationTest extends BaseGraphQLCase
     private const string MODE = 'CORE_TENANCY_MODE';
 
     private string $originalMode;
+    private ?string $sharedType = null;
 
     protected function setUp(): void
     {
@@ -183,7 +184,8 @@ final class TenantIsolationTest extends BaseGraphQLCase
 
         return [
             ...$this->getCustomerPayloadWithClient($client),
-            'type' => $this->createCustomerTypeEntityWithClient($client, 'shared'),
+            'type' => $this->sharedType ??=
+                $this->createCustomerTypeEntityWithClient($client, 'shared'),
         ];
     }
 

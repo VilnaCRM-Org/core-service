@@ -8,6 +8,7 @@ use ApiPlatform\Metadata\Post;
 use ApiPlatform\State\ProcessorInterface;
 use ApiPlatform\Validator\Exception\ValidationException;
 use App\Core\Customer\Application\DTO\CustomerCreate;
+use App\Core\Customer\Application\Factory\ConflictViolationExceptionFactory;
 use App\Core\Customer\Application\Processor\CustomerEmailConflictProcessor;
 use App\Core\Customer\Domain\Entity\Customer;
 use App\Core\Customer\Domain\Exception\CustomerEmailAlreadyUsedException;
@@ -28,7 +29,10 @@ final class CustomerEmailConflictProcessorTest extends UnitTestCase
 
         $this->inner = $this->createMock(ProcessorInterface::class);
         $this->translator = $this->createMock(TranslatorInterface::class);
-        $this->processor = new CustomerEmailConflictProcessor($this->inner, $this->translator);
+        $this->processor = new CustomerEmailConflictProcessor(
+            $this->inner,
+            new ConflictViolationExceptionFactory($this->translator)
+        );
         $this->data = new CustomerCreate(
             'JD',
             'john@example.com',
