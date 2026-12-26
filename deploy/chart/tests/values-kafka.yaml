@@ -1,0 +1,14 @@
+# Everything that is off by default, for `make chart-test`. No environment uses this file.
+credentials:
+  keys: [APP_SECRET, DATABASE_URL, REDIS_URL, KAFKA_SASL_PASSWORD]
+sealedSecret:
+  encryptedData:
+    KAFKA_SASL_PASSWORD: AgPlaceholderReplaceWithKubesealOutput
+kafka:
+  enabled: true
+  bootstrapServers: kafka-0.kafka.svc:9093,kafka-1.kafka.svc:9093
+observability:
+  dashboards:
+    enabled: true
+  scaleOut:
+    enabled: true

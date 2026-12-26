@@ -3,7 +3,7 @@ groups:
   - name: core-service
     rules:
       - alert: CoreServiceDown
-        expr: (max(up{namespace="core-service",pod=~"core-service-.*"}) or vector(0)) == 0
+        expr: (max(up{namespace="core-service",pod=~"core-service-.*",pod!~"core-service-worker-.*"}) or vector(0)) == 0
         for: 5m
         labels: { severity: critical, owner: core-service }
         annotations:

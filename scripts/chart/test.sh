@@ -45,17 +45,19 @@ curl --fail --silent --show-error --location --proto '=https' --retry 3 --max-ti
   "https://raw.githubusercontent.com/VilnaCRM-Org/bootstrap-infrastructure/${CHECKER_COMMIT}/scripts/platform_chart_admission.py"
 sha256sum --check --strict --status <<< "${CHECKER_SHA256}  ${checker}"
 
-for target in test:core-service-test prod:core-service; do
-  env="${target%%:*}"
-  namespace="${target#*:}"
+# With and without Kafka, the dashboard and the other parts that are off today.
+for target in test:core-service-test prod:core-service test:core-service-test:kafka prod:core-service:kafka; do
+  IFS=: read -r env namespace variant <<< "${target}"
   rendered="${work}/${env}.yaml"
-  "${helm[@]}" template core-service . --namespace "${namespace}" --values "values-${env}.yaml" > "${rendered}"
+  values=(--values "values-${env}.yaml")
+  [[ -z "${variant}" ]] || values+=(--values "tests/values-${variant}.yaml")
+  "${helm[@]}" template core-service . --namespace "${namespace}" "${values[@]}" > "${rendered}"
   "${run[@]}" "${KUBECONFORM_IMAGE}" -strict -summary -kubernetes-version "${KUBERNETES_VERSION}" \
-    -schema-location default -schema-location "${CRD_SCHEMAS}" < "${rendered}" || fail "kubeconform, ${env}"
+    -schema-location default -schema-location "${CRD_SCHEMAS}" < "${rendered}" || fail "kubeconform, ${target}"
   # The checker exits 1 on its accepted finding, so platform_check.py judges the output.
   python3 -I "${checker}" check - --namespace "${namespace}" < "${rendered}" > "${work}/findings" 2>&1 || true
   python3 scripts/chart/platform_check.py --env "${env}" --findings "${work}/findings" < "${rendered}" \
-    || fail "the platform refuses the render, ${env}"
+    || fail "the platform refuses the render, ${target}"
 done
 
 [[ "${status}" -eq 0 ]] && echo 'chart-test: the chart is valid'

@@ -239,10 +239,12 @@ chart-test: chart-library ## Lint, test and check the Helm chart against the pla
 chart-readiness: ## Refuse placeholders in the values of CHART_ENV (test or prod)
 	python3 scripts/chart/readiness.py --env $(or $(CHART_ENV),test)
 
-alerts-test: ## Test the alert rules and the links to their runbooks
+alerts-test: ## Test the alert rules, the links to their runbooks and the queries of the dashboard
 	$(DOCKER) run --rm -v "$(CURDIR)/deploy/chart:/chart:ro" -v "$(CURDIR)/deploy/tests:/tests:ro" \
-		--entrypoint promtool $(PROMETHEUS_IMAGE) test rules /tests/alerts_test.yaml
-	python3 -m pytest -q -p no:cacheprovider scripts/tests/test_alert_runbooks.py
+		--entrypoint promtool $(PROMETHEUS_IMAGE) test rules /tests/alerts_test.yaml \
+		/tests/alerts_worker_test.yaml /tests/alerts_scale_out_test.yaml
+	python3 scripts/chart/dashboard_rules.py | $(DOCKER) run --rm -i --entrypoint promtool $(PROMETHEUS_IMAGE) check rules
+	python3 -m pytest -q -p no:cacheprovider scripts/tests/test_alert_runbooks.py scripts/tests/test_dashboard.py
 
 psalm: forbid-static-methods architecture-guard ## A static analysis tool for finding errors in PHP applications
 	$(EXEC_ENV) $(PSALM) $(PSALM_ONE_PROCESS)

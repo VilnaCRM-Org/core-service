@@ -1,0 +1,178 @@
+{{- if .Values.kafka.enabled }}
+{{- $w := .Values.kafka.worker }}
+{{- $v := index .Values "vilna-service" }}
+{{- $name := printf "%s-worker" $v.name }}
+{{- $image := printf "%s@%s" $v.image.repository (required "vilna-service.image.digest is missing" $v.image.digest) }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "core-service.workerSelector" . | nindent 4 }}
+    app.kubernetes.io/part-of: vilnacrm
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  # Messages wait in Kafka during a restart, and a second pod would not fit into the quota of test.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "core-service.workerSelector" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "core-service.workerSelector" . | nindent 8 }}
+        app.kubernetes.io/part-of: vilnacrm
+        vilna.io/egress-databases: 'true'
+        vilna.io/egress-kafka: 'true'
+        vilna.io/egress-valkey: 'true'
+      annotations:
+        checksum/config: {{ toJson $v.config | sha256sum }}
+        {{- if .Values.sealedSecret.enabled }}
+        checksum/sealed-secret: {{ toJson .Values.sealedSecret.encryptedData | sha256sum }}
+        {{- end }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- with $v.priorityClassName }}
+      priorityClassName: {{ . | quote }}
+      {{- end }}
+      # Longer than the handling of one message: the worker finishes it after SIGTERM.
+      terminationGracePeriodSeconds: 45
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: worker
+          image: {{ $image | quote }}
+          imagePullPolicy: IfNotPresent
+          # Everything but the dead letters, and the periodic tasks (`debug:scheduler` lists them).
+          args:
+            - php
+            - bin/console
+            - messenger:consume
+            - domain-events
+            - failed-domain-events
+            - cache-refresh
+            - failed-cache-refresh
+            - scheduler_default
+            - --time-limit=3600
+            - {{ printf "--memory-limit=%s" $w.memoryLimit }}
+          envFrom:
+            - configMapRef:
+                name: {{ $v.name | quote }}
+          env:
+            - name: WORKER_METRICS_FILE
+              value: /run/worker/metrics
+            {{- range $key := .Values.credentials.keys }}
+            - name: {{ $key | quote }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.credentials.secretName | quote }}
+                  key: {{ $key | quote }}
+            {{- end }}
+            {{- include "core-service.kafkaEnv" . | nindent 12 }}
+          # The worker writes the file once a second, and waits for a slow message first.
+          startupProbe:
+            exec:
+              command: [/usr/local/bin/worker-healthcheck, /run/worker/metrics]
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 24
+          livenessProbe:
+            exec:
+              command: [/usr/local/bin/worker-healthcheck, /run/worker/metrics]
+            timeoutSeconds: 5
+            periodSeconds: 30
+            failureThreshold: 3
+          resources:
+            {{- toYaml $w.resources | nindent 12 }}
+          securityContext:
+            {{- include "vilna-service.containerSecurityContext" . | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: metrics
+              mountPath: /run/worker
+            - {{ include "core-service.kafkaMount" . | nindent 14 | trim }}
+        # The worker has no port, so this one serves its file (decision C1 of the epic).
+        - name: metrics
+          image: {{ $image | quote }}
+          imagePullPolicy: IfNotPresent
+          # Not through the entrypoint of the image, which starts the application and needs its settings.
+          command: [frankenphp]
+          args: [run, --config, /etc/frankenphp/worker-metrics.Caddyfile]
+          env:
+            - name: WORKER_METRICS_DIRECTORY
+              value: /run/worker
+          ports:
+            - name: metrics
+              containerPort: 9464
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /metrics
+              port: metrics
+            periodSeconds: 10
+            timeoutSeconds: 2
+          resources:
+            {{- toYaml $w.metricsResources | nindent 12 }}
+          securityContext:
+            {{- include "vilna-service.containerSecurityContext" . | nindent 12 }}
+          volumeMounts:
+            - name: metrics-tmp
+              mountPath: /tmp
+            - name: metrics
+              mountPath: /run/worker
+              readOnly: true
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: metrics-tmp
+          emptyDir:
+            sizeLimit: 16Mi
+        - name: metrics
+          emptyDir:
+            sizeLimit: 16Mi
+        - {{ include "core-service.kafkaVolume" . | nindent 10 | trim }}
+{{- if .Values.observability.enabled }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "core-service.workerSelector" . | nindent 4 }}
+    app.kubernetes.io/part-of: vilnacrm
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "core-service.workerSelector" . | nindent 4 }}
+  ports:
+    - name: metrics
+      port: 9464
+      targetPort: metrics
+      protocol: TCP
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ $name | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "core-service.workerSelector" . | nindent 4 }}
+    app.kubernetes.io/part-of: vilnacrm
+spec:
+  selector:
+    matchLabels:
+      {{- include "core-service.workerSelector" . | nindent 6 }}
+  endpoints:
+    - port: metrics
+      path: /metrics
+{{- end }}
+{{- end }}

@@ -1,0 +1,47 @@
+# promtool test rules, by `make alerts-test`.
+rule_files: [/chart/files/alerts-worker.yaml]
+evaluation_interval: 1m
+tests:
+  - name: a healthy worker raises nothing
+    interval: 1m
+    input_series:
+      - { series: 'up{namespace="core-service",pod="core-service-worker-1"}', values: 1x60 }
+      - {
+          series: 'messaging_consumer_lag{namespace="core-service",topic="core.events.v1"}',
+          values: 10x60,
+        }
+      # One sweep every 5 minutes.
+      - series: cache_reconcile_runs_total{namespace="core-service"}
+        values: 1x4 2x4 3x4 4x4 5x4 6x4 7x4 8x4 9x4 10x4
+    promql_expr_test:
+      - { expr: count(ALERTS), eval_time: 45m, exp_samples: [] }
+
+  - name: a stopped sidecar is visible, although the service itself is up
+    interval: 1m
+    input_series:
+      - { series: 'up{namespace="core-service",pod="core-service-a-1"}', values: 1x60 }
+      - { series: 'up{namespace="core-service",pod="core-service-worker-1"}', values: 0x60 }
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 8m
+        exp_samples: [{ labels: '{alertname="CoreServiceWorkerDown"}', value: 1 }]
+
+  - name: a worker that stands still raises lag and sweep
+    interval: 1m
+    input_series:
+      - { series: 'up{namespace="core-service",pod="core-service-worker-1"}', values: 1x60 }
+      - {
+          series: 'messaging_consumer_lag{namespace="core-service",topic="core.events.v1"}',
+          values: 5000x60,
+        }
+      - {
+          series: 'messaging_consumer_lag{namespace="core-service",topic="core.events.v1.retry"}',
+          values: 0x60,
+        }
+      - { series: 'cache_reconcile_runs_total{namespace="core-service"}', values: 7x60 }
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 45m
+        exp_samples:
+          - { labels: '{alertname="CoreServiceConsumerLag"}', value: 1 }
+          - { labels: '{alertname="CoreServiceSweepStopped"}', value: 1 }

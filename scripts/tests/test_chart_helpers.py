@@ -8,8 +8,8 @@ from chart import platform_check, readiness
 SEALED = "AD005 SealedSecret/core-service: bitnami.com/v1alpha1 SealedSecret is not an admitted kind"
 
 
-def pod(priority="vilna-test", cpu="100m", memory="192Mi", labels=None):
-    resources = {"requests": {"cpu": cpu, "memory": memory}, "limits": {"memory": "384Mi"}}
+def pod(priority="vilna-test", cpu="100m", memory="192Mi", labels=None, limit="384Mi"):
+    resources = {"requests": {"cpu": cpu, "memory": memory}, "limits": {"memory": limit}}
     return {"metadata": {"labels": labels or {}},
             "spec": {"priorityClassName": priority, "containers": [{"resources": resources}]}}
 
@@ -22,6 +22,27 @@ def rollout(**options):
 def test_a_deploy_within_the_limits_is_accepted():
     job = {"kind": "Job", "metadata": {"name": "gate"}, "spec": {"template": pod()}}
     assert platform_check.check([rollout(labels={"vilna.io/egress-valkey": "true"}), job], "test", [SEALED]) == []
+
+
+def worker(strategy="Recreate", **options):
+    return {"kind": "Deployment", "metadata": {"name": "worker"},
+            "spec": {"replicas": 1, "strategy": {"type": strategy}, "template": pod(limit="256Mi", **options)}}
+
+
+def test_a_worker_counts_for_the_quota():
+    assert platform_check.check([rollout(), worker(memory="128Mi")], "test", []) == []
+    problems = platform_check.check([rollout(), worker(memory="129Mi")], "test", [])
+    assert problems == ["memory request (Mi): a deploy needs 513, the quota is 512"]
+
+
+def test_a_worker_that_is_replaced_while_it_runs_counts_twice():
+    problems = platform_check.check([rollout(), worker("RollingUpdate", memory="128Mi")], "test", [])
+    assert any("memory request (Mi): a deploy needs 640" in problem for problem in problems)
+
+
+def test_a_worker_needs_a_priority_class():
+    problems = platform_check.check([worker(priority=None)], "test", [])
+    assert problems == ["Deployment/worker: wrong priority class None"]
 
 
 @pytest.mark.parametrize("options, message", [

@@ -1,12 +1,24 @@
 {{- if .Values.observability.enabled }}
-# files/alerts.yaml, which `make alerts-test` also loads as it is, with the namespace of this release.
+{{- $files := list "alerts" }}
+{{- if .Values.kafka.enabled }}
+{{- $files = append $files "alerts-worker" }}
+{{- end }}
+{{- if .Values.observability.scaleOut.enabled }}
+{{- $files = append $files "alerts-scale-out" }}
+{{- end }}
+{{- $name := index .Values "vilna-service" "name" }}
+{{- $database := .Values.observability.scaleOut }}
+# files/*.yaml, which `make alerts-test` also loads as they are, with the names of this release.
+{{- range $file := $files }}
+---
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
-  name: {{ index .Values "vilna-service" "name" | quote }}
-  namespace: {{ .Release.Namespace | quote }}
+  name: {{ $file | replace "alerts" $name | quote }}
+  namespace: {{ $.Release.Namespace | quote }}
   labels:
-    {{- include "core-service.labels" . | nindent 4 }}
+    {{- include "core-service.labels" $ | nindent 4 }}
 spec:
-  {{- .Files.Get "files/alerts.yaml" | replace "namespace=\"core-service\"" (printf "namespace=%q" .Release.Namespace) | nindent 2 }}
+  {{- $.Files.Get (printf "files/%s.yaml" $file) | replace "namespace=\"core-service\"" (printf "namespace=%q" $.Release.Namespace) | replace "namespace=\"databases\"" (printf "namespace=%q" $database.databaseNamespace) | replace "core-db-" (printf "%s-" $database.databaseCluster) | nindent 2 }}
+{{- end }}
 {{- end }}
