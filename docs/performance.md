@@ -56,26 +56,26 @@ The safety net combines two layers:
 - Symfony same-kernel memory tests using `disableReboot()` plus `shipmonk/memory-scanner` to catch retained request objects and reset failures with object-level precision.
 - Repeated K6 smoke-load passes against a live FrankenPHP worker-mode container, using the full discovered REST and GraphQL endpoint inventory with a coarse RSS growth guardrail to flag sustained container-memory growth after warmup.
 
-For focused local reruns, use `make memory-tests` for the object-level `disableReboot()` plus `shipmonk/memory-scanner` suite, or run `make worker-mode-verification` for the combined CI path. In GitHub Actions, `.github/workflows/memory-tests.yml` executes only make targets and fans out across dev, test, and prod worker-mode checks:
+For focused local reruns, use `make memory-tests` for the object-level `disableReboot()` plus `shipmonk/memory-scanner` suite, or run `make worker-mode-verification` for the combined CI path. In GitHub Actions, `.github/workflows/memory-tests.yml` runs the suite on pull requests, and `.github/workflows/nightly.yml` runs the soak every night in dev, test, and prod worker mode. Both execute only make targets:
 
 ```bash
 make start
-make memory-tests   # test-environment job only
-make worker-mode-verification
-make export-memory-coverage   # test-environment job only
+make memory-tests   # pull requests
+make export-memory-coverage   # pull requests
+make worker-mode-verification   # nightly
 ```
 
-The test-environment job sets `COMPOSE_FILE=docker-compose.yml:docker-compose.override.yml:docker-compose.load_test.override.yml`, `APP_ENV=test`, `FRANKENPHP_LOOP_MAX=500`, and `SOAK_ITERATIONS=3`. The dev-environment job uses the same Docker stack with `APP_ENV=dev`, but it forces `APP_DEBUG=0` and disables the `watch` helper snippet during the leak gate so the RSS guardrail measures the Symfony application worker rather than profiler/debug or file-watcher helpers. The prod-environment job switches to `COMPOSE_FILE=docker-compose.yml:docker-compose.load_test.override.yml:docker-compose.prod.yml` so the soak runs against the production image and settings. In all three cases, API traffic is served by FrankenPHP worker mode over plain HTTP.
+The test-environment soak sets `COMPOSE_FILE=docker-compose.yml:docker-compose.override.yml:docker-compose.load_test.override.yml`, `APP_ENV=test`, `FRANKENPHP_LOOP_MAX=500`, and `SOAK_ITERATIONS=3`. The dev-environment job uses the same Docker stack with `APP_ENV=dev`, but it forces `APP_DEBUG=0` and disables the `watch` helper snippet during the leak gate so the RSS guardrail measures the Symfony application worker rather than profiler/debug or file-watcher helpers. The prod-environment job switches to `COMPOSE_FILE=docker-compose.yml:docker-compose.load_test.override.yml:docker-compose.prod.yml` so the soak runs against the production image and settings. In all three cases, API traffic is served by FrankenPHP worker mode over plain HTTP.
 
 The same principle now applies to local benchmark runs: `make start-load-test-stack` composes in `docker-compose.load_test.override.yml`, forces `APP_DEBUG=0`, and disables the dev-only `watch` FrankenPHP helper before running K6. That keeps local before/after latency measurements focused on the application worker rather than live-reload overhead.
 
-That distinction is intentional. `watch` remains the default for local interactive work, but it is not part of the request-lifecycle memory contract that this workflow enforces. The memory workflow therefore validates:
+That distinction is intentional. `watch` remains the default for local interactive work, but it is not part of the request-lifecycle memory contract that this workflow enforces. The two workflows therefore validate:
 
 - `dev`: Symfony development kernel under FrankenPHP worker mode, with debug collectors disabled for the leak gate.
 - `test`: same-kernel retained-object checks plus the full endpoint soak under FrankenPHP worker mode.
 - `prod`: production image and production worker configuration under the same full endpoint soak.
 
-The standalone PHPUnit suite still runs only in the test-environment job, inside the Dockerized `php` container with the standalone `phpunit.memory.xml.dist` configuration and a 100% coverage requirement over `tests/Support/Memory`. The worker soak derives its default scenario list from `tests/Load/get-load-test-scenarios.sh`, so every committed load-test endpoint participates in the repeated RSS-growth check unless it is explicitly excluded as test-support scaffolding.
+The standalone PHPUnit suite still runs only in the test environment, inside the Dockerized `php` container with the standalone `phpunit.memory.xml.dist` configuration and a 100% coverage requirement over `tests/Support/Memory`. The worker soak derives its default scenario list from `tests/Load/get-load-test-scenarios.sh`, so every committed load-test endpoint participates in the repeated RSS-growth check unless it is explicitly excluded as test-support scaffolding.
 
 During the repeated smoke-load soak, the K6 scripts still execute the endpoint checks for every REST and GraphQL smoke scenario, but the dedicated memory workflow disables the standalone latency thresholds. The RSS guardrail now measures from a post-warmup baseline, can take more than one warmup pass before that baseline in environments that load extra dev-only code paths, samples container memory multiple times per checkpoint to smooth `docker stats` jitter, and only fails when growth both exceeds the configured delta and stays monotonic across the measured iterations. That separation is intentional: the memory job should fail on response-integrity regressions or sustained RSS growth, while latency budgets remain enforced by the separate `Load testing` workflow.
 

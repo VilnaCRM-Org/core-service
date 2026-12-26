@@ -10,6 +10,10 @@ updates:
       all-deps:
         patterns:
           - '*'
+      security:
+        applies-to: security-updates
+        patterns:
+          - '*'
     commit-message:
       prefix: 'feat'
       prefix-development: 'chore'
@@ -18,11 +22,15 @@ updates:
   - package-ecosystem: 'npm'
     directory: '/tests/Load'
     schedule:
-      interval: 'monthly'
+      interval: 'weekly'
     reviewers:
       - 'Kravalg'
     groups:
       all-deps:
+        patterns:
+          - '*'
+      security:
+        applies-to: security-updates
         patterns:
           - '*'
     commit-message:
