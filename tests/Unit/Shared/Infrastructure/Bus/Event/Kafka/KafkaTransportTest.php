@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Shared\Infrastructure\Bus\Event\Kafka;
 
 use App\Shared\Application\Observability\Factory\RetryStrategyMetricFactory;
+use App\Shared\Infrastructure\Bus\Event\Async\DomainEventEnvelope;
 use App\Shared\Infrastructure\Bus\Event\Kafka\Factory\KafkaClientFactoryInterface;
 use App\Shared\Infrastructure\Bus\Event\Kafka\Factory\KafkaTransportFactory;
 use App\Shared\Infrastructure\Bus\Event\Kafka\KafkaLagReporter;
@@ -139,6 +140,7 @@ final class KafkaTransportTest extends UnitTestCase
     private function message(): Message
     {
         $message = new Message();
+        $message->headers = ['type' => DomainEventEnvelope::class];
         $message->err = RD_KAFKA_RESP_ERR_NO_ERROR;
         $message->topic_name = 'events';
         $message->partition = 0;

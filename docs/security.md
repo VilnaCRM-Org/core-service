@@ -86,10 +86,10 @@ The line never says what was written, so it holds no personal data of a customer
 
 An event about a customer holds the e-mail address, because a handler needs it to clear the cache. A cache refresh by e-mail holds it too.
 
-- **Where:** the topics of `deploy/kafka/topics.yaml`. Events stay there for 7 days, dead letters for 14 days, cache refreshes for 1 day. A deleted customer can therefore remain in a topic for up to 14 days.
+- **Where:** the topics of `deploy/kafka/topics.yaml`. Kafka deletes events after 7 to 8 days, dead letters after 14 to 15 days and cache refreshes after 1 to 2 days. A replay that fails writes a new dead letter, and its time starts again. A deleted customer can therefore remain in a topic for about 15 days, and longer after such a replay.
 - **Error details:** Messenger adds the text and the trace of an exception to a failed message, so a dead letter can hold more than the event.
 - **Who can read:** only the login of core-service and the administrators of Kafka. The platform must give no other service the right to read these topics.
-- **Who can write:** only the login of core-service. The worker believes the tenant that a message names, and messages have no signature. That is enough for one tenant. Before `CORE_TENANCY_MODE=multi`, the messages need a signature.
+- **Who can write:** only the login of core-service. The worker creates only the two classes of messages that this service sends, and stamps of Messenger. But it believes what such a message says, also its tenant, because messages have no signature. That is enough for one tenant. Before `CORE_TENANCY_MODE=multi`, the messages need a signature.
 - **On the way:** SASL with TLS. The client checks the certificate and the name of the broker.
 - **Logs:** a message that cannot be read is logged with its place in the topic, never with its content.
 

@@ -18,7 +18,6 @@ The Core Service utilizes environment variables for configuration to ensure that
 - `DB_VERSION`: The major version of PostgreSQL.
 - `CORE_TENANCY_MODE`: `single` puts all data under one tenant. `multi` rejects business requests with 401 until a trusted source of the tenant exists. See [shard-ready-rules.md](shard-ready-rules.md).
 - `CORE_DEFAULT_TENANT_ID`: The ULID of the tenant in `single` mode. Do not change it once data exists.
-- `EMAIL_QUEUE_NAME`: The name of the queue for sending emails.
 - `AWS_EMULATOR_PORT`, `AWS_SQS_REGION`, `AWS_SQS_KEY`, `AWS_SQS_SECRET`: Only for the AWS load-test harness (`make aws-load-tests`). The service uses nothing of AWS.
 - `KAFKA_BOOTSTRAP_SERVERS`: The brokers, as `host:port`, separated by commas.
 - `KAFKA_SECURITY_PROTOCOL`, `KAFKA_SASL_MECHANISM`, `KAFKA_SASL_USERNAME`, `KAFKA_SASL_PASSWORD`: The login at the brokers. Empty for the local broker.

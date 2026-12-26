@@ -200,7 +200,7 @@ Check the brokers, the egress label `vilna.io/egress-kafka` of the pods and the 
 
 ### CoreServiceDeadLetters
 
-An event failed all its attempts, or could not be read at all. It stays in `core.events.v1.dlq` for 14 days, and nothing else waits for it. The alert needs the worker, so it cannot fire without `kafka.enabled`.
+An event failed all its attempts, or could not be read at all. It stays in `core.events.v1.dlq` for at least 14 days, and nothing else waits for it. The alert needs the worker, so it cannot fire without `kafka.enabled`.
 
 1. Find the cause in the logs: search for the event id.
 2. Correct the cause and deploy it.
@@ -224,6 +224,7 @@ Nothing serves the metrics of the worker for 5 minutes. The requests of users ar
 1. `kubectl -n core-service get pods -l app.kubernetes.io/name=core-service-worker`. Two containers must be ready.
 2. Only `metrics` is not ready: the worker still works, but nobody sees it. Read the log of that container.
 3. `worker` restarts: read its log with `--previous`. A restart once an hour is normal, because the worker ends itself after 3600 seconds. The liveness probe ends a worker about 3 minutes after it wrote its metrics for the last time.
+4. The log shows `Kafka did not take the message` before each restart: the worker could not move a failed message to its next topic, so it reads the same message again. No message is lost. Check that the retry and dead-letter topics exist, that the login may write to them, and the size of the message.
 
 ### CoreServiceConsumerLag
 

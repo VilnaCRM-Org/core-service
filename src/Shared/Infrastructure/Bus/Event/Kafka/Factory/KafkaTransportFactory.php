@@ -11,6 +11,7 @@ use App\Shared\Infrastructure\Bus\Event\Kafka\KafkaPublisher;
 use App\Shared\Infrastructure\Bus\Event\Kafka\KafkaReceiver;
 use App\Shared\Infrastructure\Bus\Event\Kafka\KafkaTransport;
 use App\Shared\Infrastructure\Bus\Event\Kafka\UndecodableMessageHandler;
+use App\Shared\Infrastructure\Bus\Event\Kafka\Validator\KafkaMessageTypeValidator;
 use App\Shared\Infrastructure\Resolver\KafkaMessageKeyResolver;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Clock\ClockInterface;
@@ -83,6 +84,7 @@ final readonly class KafkaTransportFactory implements TransportFactoryInterface
             $topic,
             $this->clientFactory,
             $serializer,
+            new KafkaMessageTypeValidator(),
             new UndecodableMessageHandler(
                 (string) ($options['dead_letter_topic'] ?? ''),
                 $this->publisher,

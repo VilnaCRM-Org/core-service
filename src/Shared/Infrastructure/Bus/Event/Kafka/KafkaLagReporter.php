@@ -29,7 +29,9 @@ final readonly class KafkaLagReporter
     }
 
     /**
-     * @param array<array{desired: bool, consumer_lag: int}> $partitions
+     * @param array<array{
+     *     desired: bool, consumer_lag: int, committed_offset: int, lo_offset: int, hi_offset: int
+     * }> $partitions
      */
     private function lag(array $partitions): ?int
     {
@@ -43,11 +45,24 @@ final readonly class KafkaLagReporter
         }
 
         $known = array_filter(
-            array_column($owned, 'consumer_lag'),
-            // -1: nothing is known yet.
+            array_map($this->partitionLag(...), $owned),
             static fn (int $lag): bool => $lag >= 0
         );
 
         return $known === [] ? null : array_sum($known);
+    }
+
+    /**
+     * @param array{
+     *     consumer_lag: int, committed_offset: int, lo_offset: int, hi_offset: int
+     * } $partition
+     */
+    private function partitionLag(array $partition): int
+    {
+        // Without a commit the client knows no lag, but every message still waits. A negative
+        // offset is not known yet.
+        return $partition['committed_offset'] < 0 && $partition['lo_offset'] >= 0
+            ? $partition['hi_offset'] - $partition['lo_offset']
+            : $partition['consumer_lag'];
     }
 }

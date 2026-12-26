@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Shared\Infrastructure\Bus\Event\Kafka;
 
 use App\Shared\Application\Observability\Factory\RetryStrategyMetricFactory;
+use App\Shared\Infrastructure\Bus\Event\Async\DomainEventEnvelope;
 use App\Shared\Infrastructure\Bus\Event\Kafka\Factory\KafkaClientFactoryInterface;
 use App\Shared\Infrastructure\Bus\Event\Kafka\KafkaLagReporter;
 use App\Shared\Infrastructure\Bus\Event\Kafka\KafkaMessageStamp;
 use App\Shared\Infrastructure\Bus\Event\Kafka\KafkaPublisher;
 use App\Shared\Infrastructure\Bus\Event\Kafka\KafkaReceiver;
 use App\Shared\Infrastructure\Bus\Event\Kafka\UndecodableMessageHandler;
+use App\Shared\Infrastructure\Bus\Event\Kafka\Validator\KafkaMessageTypeValidator;
 use App\Tests\Unit\Shared\Infrastructure\Observability\BusinessMetricsEmitterSpy;
 use App\Tests\Unit\UnitTestCase;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -55,6 +57,7 @@ final class KafkaReceiverTest extends UnitTestCase
             'events',
             $factory,
             $this->serializer,
+            new KafkaMessageTypeValidator(),
             new UndecodableMessageHandler(
                 '',
                 new KafkaPublisher($factory, $this->clock),
@@ -73,7 +76,7 @@ final class KafkaReceiverTest extends UnitTestCase
         $this->consumer->expects(self::once())->method('subscribe')->with(['events']);
         $this->consumer->method('consume')->with(0)->willReturn($message);
         $this->serializer->method('decode')
-            ->with(['body' => 'body', 'headers' => ['type' => 'event']])
+            ->with(['body' => 'body', 'headers' => ['type' => DomainEventEnvelope::class]])
             ->willReturn(new Envelope(new \stdClass()));
         $this->consumer->expects(self::exactly(2))->method('commit')->with($message);
 
@@ -162,6 +165,31 @@ final class KafkaReceiverTest extends UnitTestCase
         self::assertSame([], $this->receiver->get());
     }
 
+    public function testCreatesNothingFromAForeignClass(): void
+    {
+        $message = $this->message();
+        $message->headers = ['type' => \PDO::class];
+        $this->consumer->method('consume')->willReturn($message);
+        $this->serializer->expects(self::never())->method('decode');
+        $this->consumer->expects(self::once())->method('commit')->with($message);
+
+        self::assertSame([], $this->receiver->get());
+    }
+
+    public function testCreatesNothingWithoutHeaders(): void
+    {
+        $message = new Message();
+        $message->err = RD_KAFKA_RESP_ERR_NO_ERROR;
+        $message->payload = 'body';
+        $message->topic_name = 'events';
+        $message->partition = 2;
+        $message->offset = 7;
+        $this->consumer->method('consume')->willReturn($message);
+        $this->serializer->expects(self::never())->method('decode');
+
+        self::assertSame([], $this->receiver->get());
+    }
+
     public function testNoDelayIsLongerThanFiveMinutes(): void
     {
         $this->receiveDelayedMessage(1000000000);
@@ -221,7 +249,7 @@ final class KafkaReceiverTest extends UnitTestCase
         $message = new Message();
         $message->err = RD_KAFKA_RESP_ERR_NO_ERROR;
         $message->payload = 'body';
-        $message->headers = ['type' => 'event'];
+        $message->headers = ['type' => DomainEventEnvelope::class];
         $message->topic_name = 'events';
         $message->partition = 2;
         $message->offset = 7;

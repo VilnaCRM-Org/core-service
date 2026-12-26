@@ -38,7 +38,12 @@ final class MessengerConfigurationTest extends UnitTestCase
     {
         foreach ($this->topics() as $topic) {
             if (! str_ends_with($topic['name'], '.dlq')) {
-                self::assertLessThan(self::REMEMBERED_MS, $topic['retention.ms'], $topic['name']);
+                self::assertLessThan(
+                    self::REMEMBERED_MS,
+                    // Kafka deletes a whole segment after its newest message.
+                    $topic['retention.ms'] + $topic['segment.ms'],
+                    $topic['name']
+                );
             }
         }
     }
@@ -69,7 +74,7 @@ final class MessengerConfigurationTest extends UnitTestCase
     }
 
     /**
-     * @return list<array{name: string, partitions: int, 'retention.ms': int}>
+     * @return list<array{name: string, partitions: int, 'retention.ms': int, 'segment.ms': int}>
      */
     private function topics(): array
     {

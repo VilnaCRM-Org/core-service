@@ -14,8 +14,15 @@ final class KafkaLagReporterTest extends UnitTestCase
     public function testReportsTheKnownLagsOfThePartitionsThatTheWorkerHas(): void
     {
         $metrics = new BusinessMetricsEmitterSpy();
-        $owned = static fn (int $lag): array => ['desired' => true, 'consumer_lag' => $lag];
-        $lost = static fn (int $lag): array => ['desired' => false, 'consumer_lag' => $lag];
+        $partition = static fn (bool $owned, int $lag, int $committed, int $lowest): array => [
+            'desired' => $owned,
+            'consumer_lag' => $lag,
+            'committed_offset' => $committed,
+            'lo_offset' => $lowest,
+            'hi_offset' => $lowest < 0 ? -1001 : 100,
+        ];
+        $owned = static fn (int $lag): array => $partition(true, $lag, 0, 0);
+        $lost = static fn (int $lag): array => $partition(false, $lag, 0, 0);
         $statistics = json_encode(['topics' => [
             'events' => ['partitions' => [
                 '0' => $owned(3),
@@ -26,6 +33,12 @@ final class KafkaLagReporterTest extends UnitTestCase
             ],
             ],
             'unknown' => ['partitions' => ['0' => $owned(-1), '1' => $lost(5)]],
+            'never committed' => ['partitions' => [
+                '0' => $partition(true, -1, -1001, 0),
+                '1' => $partition(true, -1, -1001, 40),
+                '2' => $partition(true, -1, -1001, -1001),
+            ],
+            ],
             'empty' => ['partitions' => ['0' => $owned(0)]],
             'moved' => ['partitions' => ['0' => $lost(934), '-1' => $lost(-1)]],
         ],
@@ -41,7 +54,12 @@ final class KafkaLagReporterTest extends UnitTestCase
             self::assertSame('MessagingConsumerLag', $metric->name());
             $reported[$metric->dimensions()->values()->get('Topic')] = $metric->value();
         }
-        self::assertSame(['events' => 7, 'empty' => 0, 'moved' => 0], $reported);
+        self::assertSame([
+            'events' => 7,
+            'never committed' => 160,
+            'empty' => 0,
+            'moved' => 0,
+        ], $reported);
     }
 
     public function testReportsNothingBeforeTheFirstTopic(): void

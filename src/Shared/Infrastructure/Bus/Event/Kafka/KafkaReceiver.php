@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Shared\Infrastructure\Bus\Event\Kafka;
 
 use App\Shared\Infrastructure\Bus\Event\Kafka\Factory\KafkaClientFactoryInterface;
+use App\Shared\Infrastructure\Bus\Event\Kafka\Validator\KafkaMessageTypeValidator;
 use RdKafka\KafkaConsumer;
 use RdKafka\Message;
 use RdKafka\TopicPartition;
@@ -52,6 +53,7 @@ final class KafkaReceiver implements ReceiverInterface
         private readonly string $topic,
         private readonly KafkaClientFactoryInterface $clientFactory,
         private readonly SerializerInterface $serializer,
+        private readonly KafkaMessageTypeValidator $typeValidator,
         private readonly UndecodableMessageHandler $undecodableMessageHandler,
         private readonly KafkaLagReporter $lagReporter,
         private readonly ClockInterface $clock
@@ -111,9 +113,10 @@ final class KafkaReceiver implements ReceiverInterface
     private function receive(Message $message): array
     {
         try {
+            $this->typeValidator->validate($message->headers ?? []);
             $envelope = $this->serializer->decode([
                 'body' => $message->payload,
-                'headers' => $message->headers ?? [],
+                'headers' => $message->headers,
             ])->with(new KafkaMessageStamp($message));
         } catch (Throwable $exception) {
             // Any failure, not only that of the decoder: a wrong type fails elsewhere, and a message

@@ -80,7 +80,6 @@ Symfony Messenger uses the configured transport DSN. Check:
 - `DEAD_DOMAIN_EVENTS_TRANSPORT_DSN`
 - `CACHE_REFRESH_TRANSPORT_DSN`
 - `FAILED_CACHE_REFRESH_TRANSPORT_DSN`
-- `EMAIL_QUEUE_NAME`
 - the `KAFKA_*` variables of the target environment
 - that the topics of `deploy/kafka/topics.yaml` exist: the service does not create them
 - the Compose services `kafka` and `kafka-init` when running locally
