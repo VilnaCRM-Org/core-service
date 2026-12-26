@@ -156,6 +156,7 @@ CREATE INDEX idx_customers_type        ON customers (tenant_id, type_id,     id)
 - Reference-table deletes are blocked by the foreign key (`ON DELETE RESTRICT`), which closes #334 (dangling references) and is mapped to a 409 problem response.
 - Column names are snake_case; the Domain property names do not change (XML mapping carries the translation).
 - Amendment 2026-12-23, as shipped by #421: `value` of both reference tables has a normal index `(value, id)`, not a unique one, because the API accepts duplicate values today and the contract must not change. The text columns use the "C" collation, which keeps the byte order that clients saw with MongoDB. `customers` has two more indexes, `(status_id)` and `(type_id)`: deleting a reference row checks the customers of all tenants, and the tenant indexes cannot serve that check. `confirmed` is NOT NULL, and the two time columns are `timestamp(3) with time zone`, because the API returns milliseconds.
+- Amendment 2026-12-26: `value` of both reference tables is unique after all. The owner decided that the API refuses duplicates with a 422. `Version20261226120000` adds `uniq_customer_types_value` and `uniq_customer_statuses_value`; the indexes `(value, id)` stay for sorting.
 - E35 adds `customers.attributes jsonb`, `field_definitions`, `customer_sort_keys` later (section 7).
 
 ### 3.1 Mapping from ODM to ORM

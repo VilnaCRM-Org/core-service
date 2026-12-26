@@ -5,6 +5,7 @@
 - **#422:** a malformed `ulid` filter now returns `400` with a problem response. This covers an unknown operator, a value that is not a ULID and a value without an operator. REST used to ignore most of them or fail with `500`. GraphQL returns an error. The `next` and `previous` links of an empty page contain the cursor of the request. They used to contain numbers such as `ulid[lt]=-29`, which led back to the first page.
 - **#421:** deleting a customer type or status that customers still use returns `409`. It used to leave customers with a broken reference.
 - **#421:** text with a NUL character returns `422`, because PostgreSQL cannot store it.
+- **#421:** the `value` of a customer type and of a customer status is unique. A duplicate returns `422` with a violation on `value`, and GraphQL returns an error. Duplicates used to be accepted. The comparison is byte by byte, so `VIP` and `vip` differ. The migration fails on a database that already holds duplicates; see [database.md](docs/database.md#duplicate-type-or-status-values).
 - **#335:** `itemsPerPage` and GraphQL `first` return at most 30 items.
 - **#335:** a GraphQL `last` above 30 is refused.
 - **#344:** a GraphQL request with more than 5 mutations is refused.
