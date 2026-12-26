@@ -95,7 +95,7 @@ database = component "Database" "PostgreSQL instance" "PostgreSQL 19" {
     tags "Database"
 }
 
-messageBroker = component "Message Broker" "AWS SQS for async messaging" "AWS SQS" {
+messageBroker = component "Message Broker" "Handles asynchronous messaging" "Kafka" {
     tags "Database"
 }
 ```
@@ -209,7 +209,7 @@ workspace {
                 database = component "Database" "PostgreSQL instance" "PostgreSQL 19" {
                     tags "Database"
                 }
-                messageBroker = component "Message Broker" "AWS SQS for async messaging" "AWS SQS" {
+                messageBroker = component "Message Broker" "Handles asynchronous messaging" "Kafka" {
                     tags "Database"
                 }
 
@@ -276,7 +276,7 @@ The generated diagram will show:
 
 4. **External Systems**:
    - Database (PostgreSQL)
-   - Message Broker (AWS SQS)
+   - Message Broker (Kafka)
 
 5. **Flow**:
    - Handler → Creates Customer → Uses Repository Interface

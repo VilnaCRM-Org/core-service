@@ -38,7 +38,7 @@ The Core Service utilizes environment variables for configuration to ensure that
 - `REDIS_URL`: The Valkey server of the cache pools, see [Valkey](#valkey).
 - `MESSAGE_BROKER_ADDRESS`: `host:port` of the message broker for the metric `messaging_broker_up`. Empty: there is no broker to check.
 - `DEAD_DOMAIN_EVENTS_TRANSPORT_DSN`: The Messenger DSN for domain events that failed for good.
-- `LOG_LEVEL`: The lowest level that the production log shows.
+- `LOG_LEVEL`: The lowest level that the production log shows. Above `notice` the [audit log](security.md#audit-log) is lost.
 - `TRUSTED_PROXIES`: The networks whose `X-Forwarded-*` headers count, for Caddy and Symfony. Empty: nobody is trusted.
 - `JWT_ISSUER`: The `iss` of the access tokens that the service accepts.
 - `JWT_AUDIENCE`: The `aud` of these tokens.

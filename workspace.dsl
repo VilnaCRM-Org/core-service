@@ -161,6 +161,15 @@ workspace {
                     metricsController = component "MetricsController" "Serves /metrics/app on the management port" "Controller" {
                         tags "Item"
                     }
+                    messageWorker = component "Message worker" "Handles messages and the periodic tasks in a process of its own" "messenger:consume" {
+                        tags "Item"
+                    }
+                    reconcileCustomerCacheCommand = component "ReconcileCustomerCacheCommand" "Removes the cache entries of customers that changed recently" "Command" {
+                        tags "Item"
+                    }
+                    customerAuditListener = component "CustomerAuditListener" "Logs who changed which customer, type or status" "EventListener" {
+                        tags "Item"
+                    }
                     prometheusStorage = component "ApcuPrometheusStorage" "Keeps the series that all workers of the pod share" "Storage" {
                         tags "Item"
                     }
@@ -252,7 +261,12 @@ workspace {
                 cacheInvalidationDoctrineEventListener -> cacheInvalidationCommandHandler "dispatches after flush"
                 cacheInvalidationCommandHandler -> cache "invalidates tags"
                 cacheInvalidationCommandHandler -> messageBroker "enqueues CacheRefreshCommand"
-                messageBroker -> cacheRefreshCommandHandler "delivers cache refresh work"
+                messageBroker -> messageWorker "delivers events and cache refresh work"
+                messageWorker -> cacheRefreshCommandHandler "runs"
+                messageWorker -> reconcileCustomerCacheCommand "runs every 5 minutes"
+                reconcileCustomerCacheCommand -> ormCustomerRepository "reads recent changes from"
+                reconcileCustomerCacheCommand -> cacheInvalidationCommandHandler "invalidates through"
+                ormCustomerRepository -> customerAuditListener "flush changes observed by"
                 cacheRefreshCommandHandler -> cacheRefreshCommandHandlerResolver "routes through"
                 cacheRefreshCommandHandlerResolver -> customerCacheRefreshCommandHandler "selects customer warmer"
                 customerCacheRefreshCommandHandler -> ormCustomerRepository "loads source data"

@@ -69,6 +69,19 @@ Limits of this design:
 - user-service issues no `ROLE_ADMIN` yet. Until it does, nobody changes types and statuses through the API.
 - A new signing key must be in `JWT_PUBLIC_KEYSET` before user-service uses it. The set can hold the old and the new key at the same time.
 
+## Audit Log
+
+Each change of a customer, a type or a status writes one JSON log line with the level `notice` and the message `audit`:
+
+| Field                     | Meaning                                                                     |
+| ------------------------- | --------------------------------------------------------------------------- |
+| `operation`               | `create`, `update` or `delete`                                              |
+| `resource`, `resource_id` | `customer`, `customer_type` or `customer_status`, and its ULID              |
+| `actor_id`                | The user of the access token, or `system` when no request caused the change |
+| `tenant_id`               | The tenant of the change                                                    |
+
+The line never says what was written, so it holds no personal data of a customer. A failed write leaves no line. The lines live as long as the logs of the platform; they are not protected against an administrator of the cluster. `LOG_LEVEL` must be `notice` or lower, as in the chart.
+
 ## Reporting Security Vulnerabilities
 
 - Please disclose any security issues or vulnerabilities found to the maintainers privately through the [GitHub security system](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing/privately-reporting-a-security-vulnerability) and do not disclose them publicly until they have been addressed.
