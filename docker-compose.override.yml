@@ -63,7 +63,82 @@ services:
       timeout: 5s
       retries: 30
 
+  # One broker with the topics of deploy/kafka/topics.yaml, as the platform has them in the clusters.
+  kafka:
+    image: apache/kafka:4.3.1@sha256:77e3df9054047a88b520d0cc46e16696d3b22022e1d580aeccd2632df6532837
+    environment:
+      KAFKA_NODE_ID: '1'
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: '1'
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: '1'
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: '1'
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: '0'
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'false'
+      KAFKA_HEAP_OPTS: -Xms128m -Xmx384m
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          '/opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list >/dev/null',
+        ]
+      interval: 5s
+      timeout: 15s
+      retries: 30
+
+  # Creates the topics, then idles: `docker compose up --wait` fails for a service that has ended.
+  kafka-init:
+    image: apache/kafka:4.3.1@sha256:77e3df9054047a88b520d0cc46e16696d3b22022e1d580aeccd2632df6532837
+    entrypoint: ['bash', '-c', '/setup/kafka-init.sh && touch /tmp/ready && exec sleep infinity']
+    init: true
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      TOPICS_FILE: /setup/topics.yaml
+    volumes:
+      - ./scripts/kafka-init.sh:/setup/kafka-init.sh:ro
+      - ./deploy/kafka/topics.yaml:/setup/topics.yaml:ro
+    healthcheck:
+      test: ['CMD', 'test', '-f', '/tmp/ready']
+      interval: 2s
+      timeout: 5s
+      retries: 60
+
+  # Handles the messages, as the Deployment core-service-worker of the chart does.
+  worker:
+    extends:
+      service: php
+    command:
+      - php
+      - bin/console
+      - messenger:consume
+      - domain-events
+      - failed-domain-events
+      - cache-refresh
+      - failed-cache-refresh
+      - scheduler_default
+      - --time-limit=3600
+      - --memory-limit=128M
+    depends_on:
+      database:
+        condition: service_healthy
+      kafka-init:
+        condition: service_healthy
+    environment:
+      WORKER_METRICS_FILE: /tmp/worker/metrics
+    ports: !reset []
+    healthcheck:
+      test: ['CMD', '/usr/local/bin/worker-healthcheck', '/tmp/worker/metrics']
+      interval: 10s
+
+  # Only for the AWS load-test harness (tests/Load/aws-*).
   aws-emulator:
+    profiles: ['aws-harness']
     image: floci/floci:1.5.13-compat
     ports:
       - '${AWS_EMULATOR_PORT}:4566'

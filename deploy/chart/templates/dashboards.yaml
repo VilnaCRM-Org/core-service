@@ -1,0 +1,12 @@
+{{- if and .Values.observability.enabled .Values.observability.dashboards.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ index .Values "vilna-service" "name" }}-dashboards
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "core-service.labels" . | nindent 4 }}
+data:
+  core-service-overview.json: |-
+    {{- .Files.Get "files/dashboards/core-service-overview.json" | trimSuffix "\n" | nindent 4 }}
+{{- end }}

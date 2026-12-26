@@ -1,0 +1,308 @@
+# promtool test rules, by `make alerts-test`. The series follow the documentation of CloudNativePG;
+# no cluster has confirmed them yet.
+rule_files: [/chart/files/alerts-scale-out.yaml]
+evaluation_interval: 1h
+tests:
+  - name: a database with room raises nothing
+    interval: 1m
+    input_series:
+      - {
+          series: 'cnpg_pg_replication_lag{namespace="databases",pod="core-db-1"}',
+          values: 0x12001,
+        }
+      - {
+          series: 'cnpg_pg_replication_lag{namespace="databases",pod="core-db-2"}',
+          values: 1x12001,
+        }
+      - { series: 'cnpg_collector_up{namespace="databases",pod="core-db-1"}', values: 1x12001 }
+      - { series: 'cnpg_collector_up{namespace="databases",pod="core-db-2"}', values: 1x12001 }
+      # The pooler in front of the database is not the database.
+      - series: container_cpu_usage_seconds_total{namespace="databases",pod="core-db-pooler-1",container="pgbouncer"}
+        values: 0+600x12001
+      - series: container_cpu_usage_seconds_total{namespace="databases",pod="core-db-1",container="postgres"}
+        values: 0+30x12001
+      - series: container_cpu_usage_seconds_total{namespace="databases",pod="core-db-2",container="postgres"}
+        values: 0+3x12001
+      - series: kube_pod_container_resource_limits{exported_namespace="databases",exported_pod="core-db-2",container="postgres",resource="cpu"}
+        values: 1x12001
+      - series: kube_pod_container_resource_limits{exported_namespace="databases",exported_pod="core-db-1",container="postgres",resource="cpu"}
+        values: 1x12001
+      - {
+          series: 'cnpg_pg_stat_database_blks_hit{namespace="databases",pod="core-db-1"}',
+          values: 0+999x12001,
+        }
+      - {
+          series: 'cnpg_pg_stat_database_blks_read{namespace="databases",pod="core-db-1"}',
+          values: 0+1x12001,
+        }
+      - series: kubelet_volume_stats_used_bytes{namespace="databases",persistentvolumeclaim="core-db-1"}
+        values: 50x12001
+      - series: kubelet_volume_stats_capacity_bytes{namespace="databases",persistentvolumeclaim="core-db-1"}
+        values: 100x12001
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 200h
+        exp_samples: []
+
+  - name: a lost standby is step 1
+    interval: 1m
+    input_series:
+      - {
+          series: 'cnpg_pg_replication_lag{namespace="databases",pod="core-db-1"}',
+          values: 0x12001,
+        }
+      - {
+          series: 'cnpg_pg_replication_lag{namespace="databases",pod="core-db-2"}',
+          values: 0x12001,
+        }
+      - { series: 'cnpg_collector_up{namespace="databases",pod="core-db-1"}', values: 1x12001 }
+      - { series: 'cnpg_collector_up{namespace="databases",pod="core-db-2"}', values: 0x12001 }
+      # The pooler in front of the database is not the database.
+      - series: container_cpu_usage_seconds_total{namespace="databases",pod="core-db-pooler-1",container="pgbouncer"}
+        values: 0+600x12001
+      - series: container_cpu_usage_seconds_total{namespace="databases",pod="core-db-1",container="postgres"}
+        values: 0+30x12001
+      - series: container_cpu_usage_seconds_total{namespace="databases",pod="core-db-2",container="postgres"}
+        values: 0+3x12001
+      - series: kube_pod_container_resource_limits{exported_namespace="databases",exported_pod="core-db-2",container="postgres",resource="cpu"}
+        values: 1x12001
+      - series: kube_pod_container_resource_limits{exported_namespace="databases",exported_pod="core-db-1",container="postgres",resource="cpu"}
+        values: 1x12001
+      - {
+          series: 'cnpg_pg_stat_database_blks_hit{namespace="databases",pod="core-db-1"}',
+          values: 0+999x12001,
+        }
+      - {
+          series: 'cnpg_pg_stat_database_blks_read{namespace="databases",pod="core-db-1"}',
+          values: 0+1x12001,
+        }
+      - series: kubelet_volume_stats_used_bytes{namespace="databases",persistentvolumeclaim="core-db-1"}
+        values: 50x12001
+      - series: kubelet_volume_stats_capacity_bytes{namespace="databases",persistentvolumeclaim="core-db-1"}
+        values: 100x12001
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 200h
+        exp_samples:
+          - { labels: '{alertname="CoreServiceScaleOutStandby"}', value: 1 }
+
+  - name: a late standby is step 1
+    interval: 1m
+    input_series:
+      - {
+          series: 'cnpg_pg_replication_lag{namespace="databases",pod="core-db-1"}',
+          values: 0x12001,
+        }
+      - {
+          series: 'cnpg_pg_replication_lag{namespace="databases",pod="core-db-2"}',
+          values: 30x12001,
+        }
+      - { series: 'cnpg_collector_up{namespace="databases",pod="core-db-1"}', values: 1x12001 }
+      - { series: 'cnpg_collector_up{namespace="databases",pod="core-db-2"}', values: 1x12001 }
+      # The pooler in front of the database is not the database.
+      - series: container_cpu_usage_seconds_total{namespace="databases",pod="core-db-pooler-1",container="pgbouncer"}
+        values: 0+600x12001
+      - series: container_cpu_usage_seconds_total{namespace="databases",pod="core-db-1",container="postgres"}
+        values: 0+30x12001
+      - series: container_cpu_usage_seconds_total{namespace="databases",pod="core-db-2",container="postgres"}
+        values: 0+3x12001
+      - series: kube_pod_container_resource_limits{exported_namespace="databases",exported_pod="core-db-2",container="postgres",resource="cpu"}
+        values: 1x12001
+      - series: kube_pod_container_resource_limits{exported_namespace="databases",exported_pod="core-db-1",container="postgres",resource="cpu"}
+        values: 1x12001
+      - {
+          series: 'cnpg_pg_stat_database_blks_hit{namespace="databases",pod="core-db-1"}',
+          values: 0+999x12001,
+        }
+      - {
+          series: 'cnpg_pg_stat_database_blks_read{namespace="databases",pod="core-db-1"}',
+          values: 0+1x12001,
+        }
+      - series: kubelet_volume_stats_used_bytes{namespace="databases",persistentvolumeclaim="core-db-1"}
+        values: 50x12001
+      - series: kubelet_volume_stats_capacity_bytes{namespace="databases",persistentvolumeclaim="core-db-1"}
+        values: 100x12001
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 200h
+        exp_samples:
+          - { labels: '{alertname="CoreServiceScaleOutStandby"}', value: 1 }
+
+  - name: a busy week is step 2
+    interval: 1m
+    input_series:
+      - {
+          series: 'cnpg_pg_replication_lag{namespace="databases",pod="core-db-1"}',
+          values: 0x12001,
+        }
+      - {
+          series: 'cnpg_pg_replication_lag{namespace="databases",pod="core-db-2"}',
+          values: 1x12001,
+        }
+      - { series: 'cnpg_collector_up{namespace="databases",pod="core-db-1"}', values: 1x12001 }
+      - { series: 'cnpg_collector_up{namespace="databases",pod="core-db-2"}', values: 1x12001 }
+      # The pooler in front of the database is not the database.
+      - series: container_cpu_usage_seconds_total{namespace="databases",pod="core-db-pooler-1",container="pgbouncer"}
+        values: 0+600x12001
+      - series: container_cpu_usage_seconds_total{namespace="databases",pod="core-db-1",container="postgres"}
+        values: 0+39x12001
+      - series: container_cpu_usage_seconds_total{namespace="databases",pod="core-db-2",container="postgres"}
+        values: 0+3x12001
+      - series: kube_pod_container_resource_limits{exported_namespace="databases",exported_pod="core-db-2",container="postgres",resource="cpu"}
+        values: 1x12001
+      - series: kube_pod_container_resource_limits{exported_namespace="databases",exported_pod="core-db-1",container="postgres",resource="cpu"}
+        values: 1x12001
+      - {
+          series: 'cnpg_pg_stat_database_blks_hit{namespace="databases",pod="core-db-1"}',
+          values: 0+999x12001,
+        }
+      - {
+          series: 'cnpg_pg_stat_database_blks_read{namespace="databases",pod="core-db-1"}',
+          values: 0+1x12001,
+        }
+      - series: kubelet_volume_stats_used_bytes{namespace="databases",persistentvolumeclaim="core-db-1"}
+        values: 50x12001
+      - series: kubelet_volume_stats_capacity_bytes{namespace="databases",persistentvolumeclaim="core-db-1"}
+        values: 100x12001
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 200h
+        exp_samples:
+          - { labels: '{alertname="CoreServiceScaleOutReadReplica"}', value: 1 }
+
+  - name: a very busy week is step 3 too
+    interval: 1m
+    input_series:
+      - {
+          series: 'cnpg_pg_replication_lag{namespace="databases",pod="core-db-1"}',
+          values: 0x12001,
+        }
+      - {
+          series: 'cnpg_pg_replication_lag{namespace="databases",pod="core-db-2"}',
+          values: 1x12001,
+        }
+      - { series: 'cnpg_collector_up{namespace="databases",pod="core-db-1"}', values: 1x12001 }
+      - { series: 'cnpg_collector_up{namespace="databases",pod="core-db-2"}', values: 1x12001 }
+      # The pooler in front of the database is not the database.
+      - series: container_cpu_usage_seconds_total{namespace="databases",pod="core-db-pooler-1",container="pgbouncer"}
+        values: 0+600x12001
+      - series: container_cpu_usage_seconds_total{namespace="databases",pod="core-db-1",container="postgres"}
+        values: 0+48x12001
+      - series: container_cpu_usage_seconds_total{namespace="databases",pod="core-db-2",container="postgres"}
+        values: 0+3x12001
+      - series: kube_pod_container_resource_limits{exported_namespace="databases",exported_pod="core-db-2",container="postgres",resource="cpu"}
+        values: 1x12001
+      - series: kube_pod_container_resource_limits{exported_namespace="databases",exported_pod="core-db-1",container="postgres",resource="cpu"}
+        values: 1x12001
+      - {
+          series: 'cnpg_pg_stat_database_blks_hit{namespace="databases",pod="core-db-1"}',
+          values: 0+999x12001,
+        }
+      - {
+          series: 'cnpg_pg_stat_database_blks_read{namespace="databases",pod="core-db-1"}',
+          values: 0+1x12001,
+        }
+      - series: kubelet_volume_stats_used_bytes{namespace="databases",persistentvolumeclaim="core-db-1"}
+        values: 50x12001
+      - series: kubelet_volume_stats_capacity_bytes{namespace="databases",persistentvolumeclaim="core-db-1"}
+        values: 100x12001
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 200h
+        exp_samples:
+          - { labels: '{alertname="CoreServiceScaleOutInstance"}', value: 1 }
+          - { labels: '{alertname="CoreServiceScaleOutReadReplica"}', value: 1 }
+      # Two days are no week.
+      - { expr: 'ALERTS{alertname!="CoreServiceScaleOutStandby"}', eval_time: 48h, exp_samples: [] }
+
+  - name: a cold cache is step 3
+    interval: 1m
+    input_series:
+      - {
+          series: 'cnpg_pg_replication_lag{namespace="databases",pod="core-db-1"}',
+          values: 0x12001,
+        }
+      - {
+          series: 'cnpg_pg_replication_lag{namespace="databases",pod="core-db-2"}',
+          values: 1x12001,
+        }
+      - { series: 'cnpg_collector_up{namespace="databases",pod="core-db-1"}', values: 1x12001 }
+      - { series: 'cnpg_collector_up{namespace="databases",pod="core-db-2"}', values: 1x12001 }
+      # The pooler in front of the database is not the database.
+      - series: container_cpu_usage_seconds_total{namespace="databases",pod="core-db-pooler-1",container="pgbouncer"}
+        values: 0+600x12001
+      - series: container_cpu_usage_seconds_total{namespace="databases",pod="core-db-1",container="postgres"}
+        values: 0+30x12001
+      - series: container_cpu_usage_seconds_total{namespace="databases",pod="core-db-2",container="postgres"}
+        values: 0+3x12001
+      - series: kube_pod_container_resource_limits{exported_namespace="databases",exported_pod="core-db-2",container="postgres",resource="cpu"}
+        values: 1x12001
+      - series: kube_pod_container_resource_limits{exported_namespace="databases",exported_pod="core-db-1",container="postgres",resource="cpu"}
+        values: 1x12001
+      - {
+          series: 'cnpg_pg_stat_database_blks_hit{namespace="databases",pod="core-db-1"}',
+          values: 0+900x12001,
+        }
+      - {
+          series: 'cnpg_pg_stat_database_blks_read{namespace="databases",pod="core-db-1"}',
+          values: 0+100x12001,
+        }
+      - series: kubelet_volume_stats_used_bytes{namespace="databases",persistentvolumeclaim="core-db-1"}
+        values: 50x12001
+      - series: kubelet_volume_stats_capacity_bytes{namespace="databases",persistentvolumeclaim="core-db-1"}
+        values: 100x12001
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 200h
+        exp_samples:
+          - { labels: '{alertname="CoreServiceScaleOutInstance"}', value: 1 }
+
+  - name: a full volume is step 3
+    interval: 1m
+    input_series:
+      - {
+          series: 'cnpg_pg_replication_lag{namespace="databases",pod="core-db-1"}',
+          values: 0x12001,
+        }
+      - {
+          series: 'cnpg_pg_replication_lag{namespace="databases",pod="core-db-2"}',
+          values: 1x12001,
+        }
+      - { series: 'cnpg_collector_up{namespace="databases",pod="core-db-1"}', values: 1x12001 }
+      - { series: 'cnpg_collector_up{namespace="databases",pod="core-db-2"}', values: 1x12001 }
+      # The pooler in front of the database is not the database.
+      - series: container_cpu_usage_seconds_total{namespace="databases",pod="core-db-pooler-1",container="pgbouncer"}
+        values: 0+600x12001
+      - series: container_cpu_usage_seconds_total{namespace="databases",pod="core-db-1",container="postgres"}
+        values: 0+30x12001
+      - series: container_cpu_usage_seconds_total{namespace="databases",pod="core-db-2",container="postgres"}
+        values: 0+3x12001
+      - series: kube_pod_container_resource_limits{exported_namespace="databases",exported_pod="core-db-2",container="postgres",resource="cpu"}
+        values: 1x12001
+      - series: kube_pod_container_resource_limits{exported_namespace="databases",exported_pod="core-db-1",container="postgres",resource="cpu"}
+        values: 1x12001
+      - {
+          series: 'cnpg_pg_stat_database_blks_hit{namespace="databases",pod="core-db-1"}',
+          values: 0+999x12001,
+        }
+      - {
+          series: 'cnpg_pg_stat_database_blks_read{namespace="databases",pod="core-db-1"}',
+          values: 0+1x12001,
+        }
+      - series: kubelet_volume_stats_used_bytes{namespace="databases",persistentvolumeclaim="core-db-1"}
+        values: 80x12001
+      - series: kubelet_volume_stats_capacity_bytes{namespace="databases",persistentvolumeclaim="core-db-1"}
+        values: 100x12001
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 200h
+        exp_samples:
+          - { labels: '{alertname="CoreServiceScaleOutInstance"}', value: 1 }
+
+  - name: a database without any instance is step 1
+    interval: 1h
+    input_series: [{ series: 'up{namespace="other"}', values: 1x10 }]
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 5h
+        exp_samples: [{ labels: '{alertname="CoreServiceScaleOutStandby"}', value: 1 }]

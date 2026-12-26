@@ -1,0 +1,28 @@
+# The alerts of the message worker, only with `kafka.enabled`.
+groups:
+  - name: core-service-worker
+    rules:
+      - alert: CoreServiceWorkerDown
+        expr: |
+          (max(up{namespace="core-service",pod=~"core-service-worker-.*"}) or vector(0)) == 0
+        for: 5m
+        labels: { severity: warning, owner: core-service }
+        annotations:
+          summary: Nothing serves the metrics of the message worker.
+          runbook_url: https://github.com/VilnaCRM-Org/core-service/blob/main/docs/operational.md#coreserviceworkerdown
+      - alert: CoreServiceConsumerLag
+        expr: |
+          sum by (topic) (messaging_consumer_lag{namespace="core-service"}) > 1000
+        for: 10m
+        labels: { severity: warning, owner: core-service }
+        annotations:
+          summary: More than 1000 messages of a topic wait for the worker.
+          runbook_url: https://github.com/VilnaCRM-Org/core-service/blob/main/docs/operational.md#coreserviceconsumerlag
+      - alert: CoreServiceSweepStopped
+        expr: |
+          (sum(increase(cache_reconcile_runs_total{namespace="core-service"}[20m])) or vector(0)) == 0
+        for: 10m
+        labels: { severity: warning, owner: core-service }
+        annotations:
+          summary: The cache sweep has not finished for 20 minutes.
+          runbook_url: https://github.com/VilnaCRM-Org/core-service/blob/main/docs/operational.md#coreservicesweepstopped

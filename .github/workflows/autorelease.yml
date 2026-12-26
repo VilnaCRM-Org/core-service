@@ -5,6 +5,9 @@ on:
     branches:
       - main
 
+# The steps use the token of the App.
+permissions: {}
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
@@ -12,6 +15,9 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # The App key and id live in this environment (branch policy: main only, no
+    # required reviewer), so only a job on main can mint the App token (#370).
+    environment: org-deploy-app
 
     steps:
       - name: Generate token

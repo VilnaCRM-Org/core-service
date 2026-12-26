@@ -78,6 +78,8 @@ kubectl -n core-service get pods,rollout
 kubectl -n core-service logs -l app.kubernetes.io/name=core-service --tail=100 --prefix
 ```
 
+The message worker, which exists only with `kafka.enabled`, has the label `app.kubernetes.io/name=core-service-worker`.
+
 ### Promote
 
 The workflow `promote.yml` of bootstrap-infrastructure promotes a release and watches it; its rules are in `docs/service-release.md` there. It does not know core-service yet ([platform.md](platform.md#tenant)).
@@ -102,6 +104,30 @@ A canary that already runs goes on. To stop it, do a [rollback](#rollback).
 4. A rollback changes no data. Before a release with a database migration is rolled back, check that the old version can read the new schema.
 
 Test has no rollback: correct the error on `main`.
+
+### Exposure in steps
+
+The callers decide who reaches core-service (story S15.8): a flag in crm, website and the QA tools selects the users. The gateway has no flags. **This was never run.** It needs a deployed service and the flag platform.
+
+Before the first step:
+
+1. `make security-blockers-guard` passes, which needs the closed issues of the five blockers. While it fails, core-service gets no route in production.
+2. The gate in production is green for the running digest, and no alert is firing.
+3. The flag exists in the repository of each caller with the default **off**, and its guardrails read the metrics of core-service: share of 5xx above 1 percent, p95 above 1 second.
+4. A QA user can sign in through the gateway and read a customer.
+
+| Step | Users          | Stay at least | Go on when                                                                          |
+| ---- | -------------- | ------------- | ----------------------------------------------------------------------------------- |
+| 0    | Nobody         | One day       | Only the probes and the gate make requests: the promotion is dark                   |
+| 1    | The QA group   | One day       | The QA checks pass, and a user outside the group does not reach the service         |
+| 2    | 1 percent      | One day       | Share of 5xx below 1 percent, p95 below 1 second, no dead letters                   |
+| 3    | 5 percent      | Two days      | The same. **Stop here** until the owner has signed the availability record (S36.44) |
+| 4    | 25, 50 percent | One day each  | The same, and none of the [scale-out triggers](performance.md#scale-out-path) fires |
+| 5    | 100 percent    |               | After one quiet week, remove the flag from the callers                              |
+
+The times are a proposal. Each step is one pull request that changes the flag, and only the owner merges it. `flags-lint` of the flag platform must refuse a step above 5 percent without the signed record; that check does not exist yet.
+
+To go back, set the flag to 0. It changes no data. How fast it works was never measured; the flag platform should need no more than a minute. Then do a [rollback](#rollback) if the release is the cause. The last resort is to remove the route from the gateway.
 
 ### Red gate
 
@@ -168,23 +194,72 @@ More than two restarts in 15 minutes. `kubectl -n core-service describe pod <pod
 
 ### CoreServiceBrokerDown
 
-The service cannot open a connection to `MESSAGE_BROKER_ADDRESS`. Requests still succeed, but events are not sent. In the cluster this address is empty until Kafka is there, so the alert cannot fire before that. Check the broker and the egress label of the pods.
+The service cannot open a connection to `MESSAGE_BROKER_ADDRESS`. Requests still succeed, but events are not sent. In the cluster this address is empty until Kafka is there, so the alert cannot fire before that.
+
+Check the brokers, the egress label `vilna.io/egress-kafka` of the pods and the login: `Kafka client:` in the logs names the reason. Events of requests during the outage are lost, see [CoreServiceEventFailures](#coreserviceeventfailures). Messages that already are in Kafka wait there.
 
 ### CoreServiceDeadLetters
 
-A message failed all its retries. It is kept, and nothing else waits for it. This alert needs the metrics of a worker, so it cannot fire before S15.3 ([platform.md](platform.md#messages)).
+An event failed all its attempts, or could not be read at all. It stays in `core.events.v1.dlq` for at least 14 days, and nothing else waits for it. The alert needs the worker, so it cannot fire without `kafka.enabled`.
 
 1. Find the cause in the logs: search for the event id.
 2. Correct the cause and deploy it.
-3. Send the messages again, from a pod with the same version: `php bin/console messenger:failed:retry --transport=dead-domain-events`.
+3. Handle the messages again, in the pod of the worker:
+
+   ```bash
+   kubectl -n core-service exec -it deploy/core-service-worker -c worker -- \
+     env WORKER_METRICS_FILE= php bin/console messenger:consume dead-domain-events --time-limit=60 -vv
+   ```
+
+   The empty variable keeps the metrics of the worker as they are. Repeat the command while it still handles messages. An event that fails again starts all its attempts again. A message that still cannot be read goes back to the end of the topic, so the log shows it about once a second; correct the service first. Do not use `messenger:failed:retry`: it cannot list the messages of Kafka.
 
 ### CoreServiceEventFailures
 
-An event was not sent, or its handler failed. The request of the user succeeded. In the cluster events are handled inside the request until Kafka is there, so **this event is lost**: find its name and id in the logs and repeat its effect by hand. For a cache event nothing is needed; the entry ends with its lifetime.
+An event was not sent, or its handler failed. The request of the user succeeded. **Such an event is lost** when it was not sent, or when there is no Kafka and its handler failed inside the request: find its name and id in the logs and repeat its effect by hand. With Kafka, an event whose handler failed is tried six more times: at once, and then five times with a delay. For a cache event nothing is needed; the entry ends with its lifetime.
+
+### CoreServiceWorkerDown
+
+Nothing serves the metrics of the worker for 5 minutes. The requests of users are not affected; messages wait in Kafka.
+
+1. `kubectl -n core-service get pods -l app.kubernetes.io/name=core-service-worker`. Two containers must be ready.
+2. Only `metrics` is not ready: the worker still works, but nobody sees it. Read the log of that container.
+3. `worker` restarts: read its log with `--previous`. A restart once an hour is normal, because the worker ends itself after 3600 seconds. The liveness probe ends a worker about 3 minutes after it wrote its metrics for the last time.
+4. The log shows `Kafka did not take the message` before each restart: the worker could not move a failed message to its next topic, so it reads the same message again. No message is lost. Check that the retry and dead-letter topics exist and that the login may write to them. `Message size too large` has the same effect: the message is above 1 MB.
+
+### CoreServiceConsumerLag
+
+More than 1000 messages of one topic wait for 10 minutes. One worker handles about 400 cache refreshes per second, so this is not a normal load.
+
+1. `core.cache-refresh.v1`: harmless. The next read fills the cache too.
+2. A topic with `.retry`: its messages wait for their delay. Find the failing handler in the logs.
+3. `core.events.v1`: look for a slow or failing handler, and check the database. While its messages wait, the worker reads nothing else: retries, cache refreshes and the sweep wait too. After 5 minutes Kafka takes the other topics from the worker, and gives them back after the backlog.
+4. The worker is healthy and only too slow: raise `kafka.worker.replicas` in the values file to at most 3, the number of partitions. The quota of test has no room for a second pod.
+
+### CoreServiceSweepStopped
+
+The sweep `app:cache:reconcile` has not finished for about 30 minutes. The worker runs it every 5 minutes. It removes the cache entries of customers that changed in the last 15 minutes, and those of all types and statuses, in case a write could not do it.
+
+1. The log of the worker names the error. If the cache does not answer, see [Valkey](#valkey-outage).
+2. After a long backlog the sweep waits for the messages before it. See [CoreServiceConsumerLag](#coreserviceconsumerlag).
+3. Run it by hand in a pod: `php bin/console app:cache:reconcile`. A gap longer than 15 minutes is not repaired by later sweeps; those entries end with their lifetime, 30 minutes at most.
+
+### CoreServiceScaleOutStandby
+
+For information. The database cluster has fewer than two running instances, or none, or its standby is more than 5 seconds behind for 15 minutes. This is step 1 of the [scale-out path](performance.md#scale-out-path). In test one instance is intended, so leave `observability.scaleOut` off there.
+
+### CoreServiceScaleOutReadReplica
+
+For information. One instance, normally the primary, used more than 60 percent of its CPU on average for a week. The rule needs six days of measurements. Read `pg_stat_statements` before you take step 2 of the [scale-out path](performance.md#scale-out-path): it helps only if most of the time is spent on reads.
+
+### CoreServiceScaleOutInstance
+
+For information. The CPU of one instance was above 70 percent for a week, the cache of the database finds less than 99 percent of the blocks, or its volume is 70 percent full. This is step 3 of the [scale-out path](performance.md#scale-out-path). A full volume cannot wait: enlarge it at once.
 
 ### Valkey outage
 
-No alert and no failed request: the service reads from the database and logs a warning. Expect a higher latency. An outage costs each cache call up to 0.5 seconds for the connection. Changes that happen during the outage cannot remove old entries, so an entry can be old for up to its lifetime, 30 minutes at most, after Valkey is back.
+No failed request and no alert of its own: the service reads from the database and logs a warning. Expect a higher latency. After a longer outage [CoreServiceSweepStopped](#coreservicesweepstopped) can fire, and `CoreServiceLatencyHigh` when the server does not answer. A server that refuses connections costs almost nothing. One that does not answer costs each cache call up to 0.5 seconds for the connection or 1 second for the answer, and a process can wait 5 seconds when it first loses the connection. Changes that happen during the outage cannot remove old entries, so an entry can be old for up to its lifetime, 30 minutes at most, after Valkey is back. With the message worker, its next sweep removes the entries of customers that changed in the last 15 minutes. Entries of deleted customers and of old e-mail addresses stay until their lifetime ends.
+
+No restart is needed: each process connects again with a later request or message. While the server is away, every cache call tries to connect.
 
 ### Database Capacity
 

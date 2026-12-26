@@ -100,7 +100,7 @@ database = component "Database" "PostgreSQL instance" "PostgreSQL 19" {
     tags "Database"
 }
 
-messageBroker = component "Message Broker" "AWS SQS for async messaging" "AWS SQS" {
+messageBroker = component "Message Broker" "Handles asynchronous messaging" "Kafka" {
     tags "Database"
 }
 ```
@@ -193,7 +193,7 @@ database = component "Database" "PostgreSQL instance" "PostgreSQL 19" {
     tags "Database"
 }
 
-messageBroker = component "Message Broker" "AWS SQS for async messaging" "AWS SQS" {
+messageBroker = component "Message Broker" "Handles asynchronous messaging" "Kafka" {
     tags "Database"
 }
 

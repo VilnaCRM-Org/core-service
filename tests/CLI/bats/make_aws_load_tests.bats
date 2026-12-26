@@ -47,14 +47,17 @@ EOF
 @test "make aws-load-tests bootstraps services in local mode" {
   run make -n aws-load-tests LOCAL_MODE_ENV=true
   assert_success
-  assert_output --partial "ensure-test-services"
+  assert_output --partial "ensure-aws-emulator"
+  assert_output --partial "up --detach --wait database redis php kafka-init"
+  assert_output --partial "--profile aws-harness up --detach --wait aws-emulator"
   assert_output --partial "tests/Load/aws-execute-load-tests.sh"
 }
 
 @test "make aws-emulator-smoke validates required local AWS APIs" {
   run make -n aws-emulator-smoke
   assert_success
-  assert_output --partial "up --detach --wait database redis php aws-emulator"
+  assert_output --partial "up --detach --wait database redis php kafka-init"
+  assert_output --partial "--profile aws-harness up --detach --wait aws-emulator"
   assert_output --partial "scripts/aws-emulator-smoke.sh"
 }
 

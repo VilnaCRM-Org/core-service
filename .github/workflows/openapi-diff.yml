@@ -3,6 +3,9 @@ name: openapi-diff
 on:
   pull_request:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
@@ -19,7 +22,7 @@ jobs:
         if: ${{ !startsWith(github.actor, 'dependabot') }}
         with:
           ref: ${{ github.event.pull_request.head.ref }}
-          persist-credentials: true
+          persist-credentials: false
 
       - name: Start application
         if: ${{ !startsWith(github.actor, 'dependabot') }}
@@ -33,12 +36,16 @@ jobs:
         if: ${{ !startsWith(github.actor, 'dependabot') && always() }}
         run: make down
 
-      - name: Commit changes
+      - name: Fail when the committed OpenAPI spec is out of date
         if: ${{ !startsWith(github.actor, 'dependabot') }}
-        uses: EndBug/add-and-commit@a94899bca583c204427a224a7af87c02f9b325d5
-        with:
-          add: '.github/openapi-spec/spec.yaml'
-          message: 'feat(#${{ toJSON(github.event.number) }}): generate openapi spec'
+        run: |
+          changed="$(git status --porcelain --untracked-files=all -- .github/openapi-spec)"
+          if [ -n "$changed" ]; then
+            echo "::error::.github/openapi-spec/spec.yaml does not match the API of this branch."
+            echo "Run 'make start && make generate-openapi-spec' locally, commit the changed spec and push."
+            git diff -- .github/openapi-spec | head -n 200
+            exit 1
+          fi
 
       - name: Check out head branch
         if: ${{ !startsWith(github.actor, 'dependabot') }}

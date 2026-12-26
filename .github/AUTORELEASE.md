@@ -76,15 +76,24 @@ Follow [GitHub's guide](https://docs.github.com/en/apps/using-github-apps/instal
 2. Copy the private key to a safe place.
 3. Copy the app ID (found in Settings > Application > configure your GitHub App > app settings).
 
-You will need both the private key and app ID as repository secrets.
+You will need both the private key and app ID as secrets of the `org-deploy-app` environment (see below), never as repository or organisation secrets.
 
 #### 2) The GitHub repository configuration
 
-1. Go to Settings > Secrets and Variables > Actions.
-2. Create two new secrets:
+1. Go to Settings > Environments and create the environment `org-deploy-app`. Do this, and the rule of the next step, before a workflow that names the environment reaches `main`: GitHub creates a missing environment without any rule.
+2. Under "Deployment branches and tags" allow the `main` branch only, and add no required reviewer (otherwise every release waits for a person).
+3. Add two environment secrets there. Do not add them as repository or organisation secrets: a workflow on any branch could read those.
 
 - `VILNACRM_APP_PRIVATE_KEY`: Add the private key you generated earlier.
 - `VILNACRM_APP_ID`: Add the app ID you copied.
+
+The `build` job of `autorelease.yml` (and the `repo-sync` job of `template-sync-app.yml`) declares `environment: org-deploy-app`, so only a job on `main` can read them. An environment secret wins over a repository or organisation secret of the same name only inside such a job. A workflow on any other branch still reads the old secret, so after the move:
+
+1. Delete `VILNACRM_APP_PRIVATE_KEY` and `VILNACRM_APP_ID` from the repository secrets, and take this repository out of the organisation secrets of the same names.
+2. Generate a new private key for the App and store it in the environment. Give the new key to every other repository that uses this App, or their releases fail. Then delete the old key in the settings of the App. Every branch could read the old one.
+3. Delete `GPG_PRIVATE_KEY` and `GPG_PASSPHRASE` if no other workflow uses them; this repository does not any more.
+
+Pull-request workflows never use the App key: they use the default `GITHUB_TOKEN` and report problems instead of committing fixes.
 
 #### 3) Allow force push
 

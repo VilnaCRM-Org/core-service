@@ -26,17 +26,25 @@ RUN <<-EOF
 		apcu \
 		intl \
 		opcache \
+		pcntl \
 		pdo_pgsql \
+		rdkafka-6.0.5 \
 		redis-6.4.0 \
 		xsl \
 		zip
 	rm -rf /var/lib/apt/lists/*
 EOF
 
+# PHP unloads its extensions before it ends. A thread of the Kafka client that still runs then has no
+# code any more, and the process ends with a segmentation fault after its work is done.
+ENV ZEND_DONT_UNLOAD_MODULES=1
+
 COPY --link frankenphp/conf.d/10-app.ini $PHP_INI_DIR/app.conf.d/
 COPY --link --chmod=755 frankenphp/docker-entrypoint.sh /usr/local/bin/docker-entrypoint
 COPY --link --chmod=755 frankenphp/healthcheck.php /usr/local/bin/frankenphp-healthcheck
+COPY --link --chmod=755 frankenphp/worker-healthcheck.sh /usr/local/bin/worker-healthcheck
 COPY --link frankenphp/Caddyfile /etc/frankenphp/Caddyfile
+COPY --link frankenphp/worker-metrics.Caddyfile /etc/frankenphp/worker-metrics.Caddyfile
 
 ENTRYPOINT ["docker-entrypoint"]
 HEALTHCHECK --start-period=60s CMD ["/usr/local/bin/frankenphp-healthcheck"]
@@ -138,7 +146,7 @@ COPY --from=frankenphp_prod_builder /tmp/libs /usr/lib
 COPY --from=frankenphp_prod_builder /usr/local/etc/php/conf.d /usr/local/etc/php/conf.d
 COPY --from=frankenphp_prod_builder /usr/local/etc/php/php.ini /usr/local/etc/php/php.ini
 COPY --from=frankenphp_prod_builder /usr/local/etc/php/app.conf.d /usr/local/etc/php/app.conf.d
-COPY --from=frankenphp_prod_builder /etc/frankenphp/Caddyfile /etc/frankenphp/Caddyfile
+COPY --from=frankenphp_prod_builder /etc/frankenphp /etc/frankenphp
 COPY --from=frankenphp_prod_builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=frankenphp_prod_builder /usr/bin/file /usr/bin/file
 COPY --from=frankenphp_prod_builder /usr/lib/file/magic.mgc /usr/lib/file/magic.mgc
@@ -151,6 +159,7 @@ COPY --link --exclude=var --from=frankenphp_prod_builder /srv/app /srv/app
 COPY --link --chown=33:33 --from=frankenphp_prod_builder /srv/app/var /srv/app/var
 COPY --link --chmod=755 frankenphp/docker-entrypoint.sh /usr/local/bin/docker-entrypoint
 COPY --link --chmod=755 frankenphp/healthcheck.php /usr/local/bin/frankenphp-healthcheck
+COPY --link --chmod=755 frankenphp/worker-healthcheck.sh /usr/local/bin/worker-healthcheck
 
 # The container runs with a read-only root file system: the warmed cache stays in the image
 # (APP_BUILD_DIR), everything written at run time goes to /tmp. The numeric user (www-data)
