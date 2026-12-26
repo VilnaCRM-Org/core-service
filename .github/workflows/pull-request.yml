@@ -44,6 +44,11 @@ jobs:
         if: ${{ !cancelled() }}
         run: make ensure-test-services
 
+      # symfony-checks skips it for Dependabot, whose pull requests change the dependencies.
+      - name: Check dependencies for security advisories
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        run: make check-security
+
       - name: Run Psalm
         if: ${{ !cancelled() && steps.start.outcome == 'success' }}
         run: make psalm

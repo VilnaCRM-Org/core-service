@@ -158,7 +158,7 @@ Reviewer: the author of the amendment (self-check), followed by an independent r
 
 ### 8.2 Legacy test lane binding
 
-Every lane that exists today has an equivalent in the release gate. "Subset" means a deployed or reduced run; the binding full lane is the unreduced lane that must stay green. No lane is removed, and every pull request lane stays a required check.
+Every lane that exists today has an equivalent in the release gate. "Subset" means a deployed or reduced run; the binding full lane is the unreduced lane that must stay green. No lane is removed, and every pull request lane stays a required check. Changed on 2026-12-26 by the owner: the mutation tests, the Bats suites and the memory soak run at night (`nightly.yml`), and `pull-request.yml` and `database-checks.yml` replace the short workflows of this table.
 
 | Legacy lane (workflow)                          | What it runs                                                                        | Equivalent in the release gate                                                                                                  | Subset?                                        | Binding full lane                              |
 | ----------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- | ---------------------------------------------- |
