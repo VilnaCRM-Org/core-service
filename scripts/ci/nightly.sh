@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The two decisions of .github/workflows/nightly.yml.
-#   nightly.sh changes            prints run=false if the last run was green on this very commit, else run=true
+#   nightly.sh changes            prints run=false if the last attempt on this very commit was green, else run=true
 #   nightly.sh report NAME=RESULT ...  opens or updates one issue for a failed run, closes it after a green one
 set -euo pipefail
 
@@ -11,8 +11,10 @@ changes() {
   local last
   # A run by hand always runs.
   if [ "${GITHUB_EVENT_NAME:?}" = schedule ]; then
-    last=$(gh api "$repo/actions/workflows/nightly.yml/runs?branch=${GITHUB_REF_NAME:?}&status=completed&per_page=1" \
-      --jq '.workflow_runs[0] | "\(.conclusion) \(.head_sha)"')
+    # The attempt that started last on this commit: a new attempt of an old run counts, whatever was skipped since.
+    # Without an answer the tests run.
+    last=$(gh api "$repo/actions/workflows/nightly.yml/runs?branch=${GITHUB_REF_NAME:?}&head_sha=${GITHUB_SHA:?}&status=completed&per_page=100" \
+      --jq '.workflow_runs | sort_by(.run_started_at) | last | "\(.conclusion) \(.head_sha)"') || last=''
     if [ "$last" = "success ${GITHUB_SHA:?}" ]; then
       echo 'run=false'
       return

@@ -37,10 +37,23 @@ def nightly(tmp_path):
         ([{"conclusion": "failure", "head_sha": "abc"}], "schedule", "run=true"),
         ([{"conclusion": "success", "head_sha": "old"}], "schedule", "run=true"),
         ([], "schedule", "run=true"),
+        # A new attempt of an old run failed after a night that skipped the tests.
+        (
+            [
+                {"conclusion": "success", "head_sha": "abc", "run_started_at": "2026-12-27T21:30:00Z"},
+                {"conclusion": "failure", "head_sha": "abc", "run_started_at": "2026-12-28T09:00:00Z"},
+            ],
+            "schedule",
+            "run=true",
+        ),
     ],
 )
 def test_skips_only_a_commit_that_was_green(nightly, runs, event, expected):
     assert nightly({"workflow_runs": runs}, "changes", event=event)[:2] == (0, expected)
+
+
+def test_runs_the_tests_when_github_gives_no_answer(nightly):
+    assert nightly("not a list of runs", "changes")[:2] == (0, "run=true")
 
 
 def test_a_failure_opens_one_issue(nightly):
