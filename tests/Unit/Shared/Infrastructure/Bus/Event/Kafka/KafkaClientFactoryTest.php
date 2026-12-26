@@ -52,6 +52,7 @@ final class KafkaClientFactoryTest extends UnitTestCase
             'metadata.broker.list' => 'localhost:1',
             'client.id' => 'core-service',
             'group.id' => 'core-service.events',
+            'queued.max.messages.kbytes' => '2048',
             'enable.auto.commit' => 'false',
             'statistics.interval.ms' => '15000',
         ], $configuration);

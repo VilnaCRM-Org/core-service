@@ -18,6 +18,9 @@ final readonly class KafkaConfigurationFactory
 {
     private const STATISTICS_INTERVAL_MS = '15000';
 
+    /** The default of 64 MiB for each topic is more than the memory of a worker. */
+    private const PREFETCH_KBYTES = '2048';
+
     public function __construct(
         private string $bootstrapServers,
         private string $clientId,
@@ -59,6 +62,7 @@ final readonly class KafkaConfigurationFactory
         $configuration = $this->configuration([
             // One group for each topic: a change in one does not stop the others.
             'group.id' => sprintf('%s.%s', $this->clientId, $topic),
+            'queued.max.messages.kbytes' => self::PREFETCH_KBYTES,
             'enable.auto.commit' => 'false',
             'auto.offset.reset' => 'earliest',
             'statistics.interval.ms' => self::STATISTICS_INTERVAL_MS,

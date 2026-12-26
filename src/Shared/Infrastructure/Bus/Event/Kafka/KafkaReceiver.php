@@ -25,7 +25,11 @@ use Symfony\Component\Messenger\Transport\Serialization\SerializerInterface;
  */
 final class KafkaReceiver implements ReceiverInterface
 {
-    private const POLL_TIMEOUT_MS = 200;
+    /**
+     * The client fetches in the background, so a poll only takes what is already here. The worker
+     * polls each topic before every message: a wait on an empty one would slow down all others.
+     */
+    private const POLL_TIMEOUT_MS = 0;
 
     /** What a poll returns while nothing is wrong with this consumer. */
     private const NOTHING_TO_READ = [

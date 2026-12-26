@@ -70,7 +70,7 @@ final class KafkaReceiverTest extends UnitTestCase
     {
         $message = $this->message();
         $this->consumer->expects(self::once())->method('subscribe')->with(['events']);
-        $this->consumer->method('consume')->with(200)->willReturn($message);
+        $this->consumer->method('consume')->with(0)->willReturn($message);
         $this->serializer->method('decode')
             ->with(['body' => 'body', 'headers' => ['type' => 'event']])
             ->willReturn(new Envelope(new \stdClass()));
