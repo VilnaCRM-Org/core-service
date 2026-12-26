@@ -231,7 +231,7 @@ More than 1000 messages of one topic wait for 10 minutes. One worker handles abo
 
 1. `core.cache-refresh.v1`: harmless. The next read fills the cache too.
 2. A topic with `.retry`: its messages wait for their delay. Find the failing handler in the logs.
-3. `core.events.v1`: look for a slow or failing handler, and check the database.
+3. `core.events.v1`: look for a slow or failing handler, and check the database. While its messages wait, the worker reads nothing else: retries, cache refreshes and the sweep wait too. After 5 minutes Kafka takes the other topics from the worker, and gives them back after the backlog.
 4. The worker is healthy and only too slow: raise `kafka.worker.replicas` in the values file to at most 3, the number of partitions. The quota of test has no room for a second pod.
 
 ### CoreServiceSweepStopped

@@ -11,19 +11,23 @@ use RdKafka\KafkaConsumer;
 
 final class KafkaLagReporterTest extends UnitTestCase
 {
-    public function testReportsTheSumOfTheKnownLagsOfEachTopic(): void
+    public function testReportsTheKnownLagsOfThePartitionsThatTheWorkerHas(): void
     {
         $metrics = new BusinessMetricsEmitterSpy();
+        $owned = static fn (int $lag): array => ['desired' => true, 'consumer_lag' => $lag];
+        $lost = static fn (int $lag): array => ['desired' => false, 'consumer_lag' => $lag];
         $statistics = json_encode(['topics' => [
             'events' => ['partitions' => [
-                '0' => ['consumer_lag' => 3],
-                '1' => ['consumer_lag' => 0],
-                '2' => ['consumer_lag' => 4],
-                '-1' => ['consumer_lag' => -1],
+                '0' => $owned(3),
+                '1' => $owned(-1),
+                '2' => $owned(4),
+                '3' => $lost(1408),
+                '-1' => $lost(-1),
             ],
             ],
-            'unknown' => ['partitions' => ['0' => ['consumer_lag' => -1]]],
-            'empty' => ['partitions' => ['0' => ['consumer_lag' => 0]]],
+            'unknown' => ['partitions' => ['0' => $owned(-1), '1' => $lost(5)]],
+            'empty' => ['partitions' => ['0' => $owned(0)]],
+            'moved' => ['partitions' => ['0' => $lost(934), '-1' => $lost(-1)]],
         ],
         ], JSON_THROW_ON_ERROR);
 
@@ -37,7 +41,7 @@ final class KafkaLagReporterTest extends UnitTestCase
             self::assertSame('MessagingConsumerLag', $metric->name());
             $reported[$metric->dimensions()->values()->get('Topic')] = $metric->value();
         }
-        self::assertSame(['events' => 7, 'empty' => 0], $reported);
+        self::assertSame(['events' => 7, 'empty' => 0, 'moved' => 0], $reported);
     }
 
     public function testReportsNothingBeforeTheFirstTopic(): void

@@ -39,6 +39,18 @@ final class CustomerAuditTest extends PinningTestCase
         self::assertStringNotContainsString(self::EMAIL, json_encode($lines, JSON_THROW_ON_ERROR));
     }
 
+    public function testTheServiceRegistersTheListener(): void
+    {
+        $events = self::getContainer()->get(EntityManagerInterface::class)->getEventManager();
+
+        foreach ([Events::onFlush, Events::postFlush] as $event) {
+            self::assertCount(1, array_filter(
+                $events->getListeners($event),
+                static fn (object $listener): bool => $listener instanceof CustomerAuditListener
+            ));
+        }
+    }
+
     /**
      * @return array{string, string, array<string, string>}
      */
