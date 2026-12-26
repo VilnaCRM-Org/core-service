@@ -7,12 +7,16 @@ from pathlib import Path
 import pytest
 
 SCRIPT = Path(__file__).resolve().parents[1] / "ci" / "nightly.sh"
-FAKE_GH = '#!/usr/bin/env bash\nif [ "${3:-}" = --jq ]; then jq -r "$4" "$ANSWER"; else echo "$*" >> "$CALLS"; fi\n'
+FAKE_GH = """#!/usr/bin/env bash
+if [ "$2" = repos/org/name/commits/main ]; then echo "$MAIN"
+elif [ "${3:-}" = --jq ]; then jq -r "$4" "$ANSWER"
+else echo "$*" >> "$CALLS"; fi
+"""
 
 
 @pytest.fixture
 def nightly(tmp_path):
-    def run(answer, *arguments, event="schedule"):
+    def run(answer, *arguments, event="schedule", main="abc", attempt="1"):
         (tmp_path / "gh").write_text(FAKE_GH, encoding="utf-8")
         (tmp_path / "gh").chmod(0o755)
         (tmp_path / "answer").write_text(json.dumps(answer), encoding="utf-8")
@@ -22,6 +26,7 @@ def nightly(tmp_path):
             "PATH": f"{tmp_path}:{os.environ['PATH']}", "ANSWER": str(tmp_path / "answer"), "CALLS": str(calls),
             "GITHUB_REPOSITORY": "org/name", "GITHUB_REF_NAME": "main", "GITHUB_SHA": "abc", "GITHUB_RUN_ID": "7",
             "GITHUB_SERVER_URL": "https://github.com", "GITHUB_EVENT_NAME": event,
+            "GITHUB_RUN_ATTEMPT": attempt, "MAIN": main,
         }
         done = subprocess.run([str(SCRIPT), *arguments], env=environment, capture_output=True, text=True)
         return done.returncode, done.stdout.strip(), calls.read_text(encoding="utf-8")
@@ -75,6 +80,19 @@ def test_a_green_run_closes_the_issue(nightly):
     status, output, calls = nightly([{"number": 5, "title": "The nightly run failed"}], "report", "Bats=success")
     assert (status, output) == (0, "nightly: closed issue 5")
     assert "api -X PATCH repos/org/name/issues/5 -f state=closed" in calls
+
+
+@pytest.mark.parametrize("result", ["Bats=success", "Bats=failure"])
+def test_a_new_attempt_of_an_old_commit_leaves_the_issue(nightly, result):
+    answer = [{"number": 5, "title": "The nightly run failed"}]
+    status, output, calls = nightly(answer, "report", result, main="new", attempt="2")
+    assert (status, output, calls) == (0, "nightly: an old commit, the issue stays as it is", "")
+
+
+@pytest.mark.parametrize(("main", "attempt"), [("new", "1"), ("abc", "2")])
+def test_a_first_run_and_a_new_attempt_on_main_report(nightly, main, attempt):
+    answer = [{"number": 5, "title": "The nightly run failed"}]
+    assert nightly(answer, "report", "Bats=success", main=main, attempt=attempt)[1] == "nightly: closed issue 5"
 
 
 def test_a_green_run_without_an_issue_changes_nothing(nightly):

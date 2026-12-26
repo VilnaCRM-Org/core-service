@@ -25,6 +25,13 @@ changes() {
 
 report() {
   local issue result failed='' url="${GITHUB_SERVER_URL:?}/$GITHUB_REPOSITORY/actions/runs/${GITHUB_RUN_ID:?}"
+  # A new attempt of an old run says nothing about `main` of today.
+  if [ "${GITHUB_RUN_ATTEMPT:?}" -gt 1 ] &&
+    [ "$(gh api "$repo/commits/${GITHUB_REF_NAME:?}" --jq .sha)" != "${GITHUB_SHA:?}" ]; then
+    echo 'nightly: an old commit, the issue stays as it is'
+    return
+  fi
+
   # Only an issue that this workflow opened itself.
   issue=$(gh api "$repo/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" \
     --jq "[.[] | select(.title == \"$title\" and .pull_request == null) | .number][0] // empty")
