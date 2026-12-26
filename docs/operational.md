@@ -224,7 +224,7 @@ Nothing serves the metrics of the worker for 5 minutes. The requests of users ar
 1. `kubectl -n core-service get pods -l app.kubernetes.io/name=core-service-worker`. Two containers must be ready.
 2. Only `metrics` is not ready: the worker still works, but nobody sees it. Read the log of that container.
 3. `worker` restarts: read its log with `--previous`. A restart once an hour is normal, because the worker ends itself after 3600 seconds. The liveness probe ends a worker about 3 minutes after it wrote its metrics for the last time.
-4. The log shows `Kafka did not take the message` before each restart: the worker could not move a failed message to its next topic, so it reads the same message again. No message is lost. Check that the retry and dead-letter topics exist, that the login may write to them, and the size of the message.
+4. The log shows `Kafka did not take the message` before each restart: the worker could not move a failed message to its next topic, so it reads the same message again. No message is lost. Check that the retry and dead-letter topics exist and that the login may write to them. `Message size too large` has the same effect: the message is above 1 MB.
 
 ### CoreServiceConsumerLag
 
@@ -257,7 +257,9 @@ For information. The CPU of one instance was above 70 percent for a week, the ca
 
 ### Valkey outage
 
-No alert and no failed request: the service reads from the database and logs a warning. Expect a higher latency. An outage costs each cache call up to 0.5 seconds for the connection. Changes that happen during the outage cannot remove old entries, so an entry can be old for up to its lifetime, 30 minutes at most, after Valkey is back.
+No alert and no failed request: the service reads from the database and logs a warning. Expect a higher latency. An outage costs each cache call up to 0.5 seconds for the connection. Changes that happen during the outage cannot remove old entries, so an entry can be old for up to its lifetime, 30 minutes at most, after Valkey is back. With the message worker, its next sweep removes the entries of customers that changed in the last 15 minutes.
+
+No restart is needed: each process connects again with its next request or message.
 
 ### Database Capacity
 

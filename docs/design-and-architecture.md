@@ -118,7 +118,7 @@ flowchart TD
 
 The source tree follows the repository's existing one-directory-per-class-type convention. There is no new bounded-context or Customer cache directory; shared cache helpers stay in the existing `Shared/Infrastructure/Cache` directory, while orchestration abstractions are placed with other application commands, DTOs, resolvers, handlers, infrastructure collections, and listeners.
 
-The async transports are Kafka topics, behind an own small Messenger transport in `src/Shared/Infrastructure/Bus/Event/Kafka`. A message of the same customer, type or status keeps its order, because its id is the key. A delayed message holds back those behind it, so only the retry topics have delays. The table `processed_messages` records which subscriber has finished which event, so a second delivery has no second effect. One case remains: when the worker dies after the effect and before it is recorded, the effect runs again after 2 minutes. Handlers must allow that; those of today clear the cache and count metrics.
+The async transports are Kafka topics, behind an own small Messenger transport in `src/Shared/Infrastructure/Bus/Event/Kafka`. A message of the same customer, type or status keeps its order, because its id is the key. A delayed message holds back those behind it, so only the retry topics have delays. The table `processed_messages` records which subscriber has finished which event, so a second delivery has no second effect. Two cases remain. When the worker dies after the effect and before it is recorded, the effect runs again after 2 minutes. And the record is deleted after 14 days, so a later replay of a dead letter repeats what had already worked. Handlers must allow both; those of today clear the cache and count metrics.
 
 ```text
 src/

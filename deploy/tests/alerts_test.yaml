@@ -66,6 +66,14 @@ tests:
         exp_samples: [{ labels: '{alertname="CoreServiceEventFailures"}', value: 1 }]
       - { expr: count(ALERTS), eval_time: 50m, exp_samples: [] }
 
+  - name: a missed scrape of an old counter raises nothing
+    interval: 1m
+    input_series:
+      - { series: 'up{namespace="core-service",pod="core-service-a-1"}', values: 1x60 }
+      - { series: 'dlq_routed_total{namespace="core-service"}', values: 3x29 stale 3x30 }
+    promql_expr_test:
+      - { expr: count(ALERTS), eval_time: 45m, exp_samples: [] }
+
   - name: each fault raises its alert
     interval: 1m
     input_series:

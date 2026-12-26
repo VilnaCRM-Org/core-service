@@ -24,6 +24,7 @@
 - **#401:** Kafka replaces SQS for domain events and cache refreshes. The `KAFKA_*` variables are new, and the DSNs have the form `kafka://<topic>`. The variables with the names of the queues and `MESSENGER_RETRY_DELAY_MS` are gone. `make start` starts a broker and a message worker.
 - **#401:** the chart can run a message worker (`kafka.enabled`), a dashboard and alerts for the [scale-out path](docs/performance.md#scale-out-path). All are off by default.
 - **#401:** the worker removes the cache entries of types, statuses and recently changed customers every 5 minutes and forgets handled events after 14 days.
+- **#401:** after an outage of the cache, each process uses it again with its next request. It used to stay without the cache until its restart.
 - **#434:** the release and template workflows read the app key from the environment `org-deploy-app`. A pull request with a formatting error, or with an outdated GraphQL or OpenAPI specification, now fails instead of getting a commit.
 
 ### Features

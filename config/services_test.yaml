@@ -42,3 +42,7 @@ services:
   # Use sync event bus for integration tests (not async via SQS)
   App\Shared\Domain\Bus\Event\EventBusInterface:
     alias: App\Shared\Infrastructure\Bus\Event\InMemorySymfonyEventBus
+
+  app.test.cache.connection:
+    alias: app.cache.connection
+    public: true

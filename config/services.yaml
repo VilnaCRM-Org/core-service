@@ -148,6 +148,16 @@ services:
       - '../src/Shared/Infrastructure/Bus/Event/Kafka/{KafkaMessageStamp,KafkaReceiver,KafkaTransport,UndecodableMessageHandler}.php'
       - '../src/Shared/Infrastructure/Bus/Event/Tenant/TenantStamp.php'
 
+  # One connection for all pools. Its own service, so that `CacheConnectionListener` can replace it.
+  app.cache.connection:
+    class: Redis
+    factory: ['Symfony\Component\Cache\Adapter\RedisAdapter', 'createConnection']
+    arguments: ['%env(resolve:REDIS_URL)%', { lazy: true }]
+
+  App\Shared\Infrastructure\EventListener\CacheConnectionListener:
+    arguments:
+      $connection: '@app.cache.connection'
+
   app.cache.adapter.valkey:
     parent: 'cache.adapter.redis'
     abstract: true

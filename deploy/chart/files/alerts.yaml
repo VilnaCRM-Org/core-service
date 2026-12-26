@@ -47,7 +47,7 @@ groups:
         # counter that did not exist 15 minutes ago counts as a whole, here and in the next rule.
         expr: |
           (sum(increase(dlq_routed_total{namespace="core-service"}[15m])) or vector(0))
-          + (sum(dlq_routed_total{namespace="core-service"} unless dlq_routed_total{namespace="core-service"} offset 15m) or vector(0))
+          + (sum(dlq_routed_total{namespace="core-service"} unless last_over_time(dlq_routed_total{namespace="core-service"}[5m] offset 15m)) or vector(0))
           > 0
         labels: { severity: warning, owner: core-service }
         annotations:
@@ -56,9 +56,9 @@ groups:
       - alert: CoreServiceEventFailures
         expr: |
           (sum(increase(event_subscriber_failures_total{namespace="core-service"}[15m])) or vector(0))
-          + (sum(event_subscriber_failures_total{namespace="core-service"} unless event_subscriber_failures_total{namespace="core-service"} offset 15m) or vector(0))
+          + (sum(event_subscriber_failures_total{namespace="core-service"} unless last_over_time(event_subscriber_failures_total{namespace="core-service"}[5m] offset 15m)) or vector(0))
           + (sum(increase(messaging_dispatch_failures_total{namespace="core-service"}[15m])) or vector(0))
-          + (sum(messaging_dispatch_failures_total{namespace="core-service"} unless messaging_dispatch_failures_total{namespace="core-service"} offset 15m) or vector(0))
+          + (sum(messaging_dispatch_failures_total{namespace="core-service"} unless last_over_time(messaging_dispatch_failures_total{namespace="core-service"}[5m] offset 15m)) or vector(0))
           > 0
         labels: { severity: warning, owner: core-service }
         annotations:
