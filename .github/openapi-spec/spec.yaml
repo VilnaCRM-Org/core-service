@@ -3265,6 +3265,49 @@ components:
             - boolean
             - 'null'
       minProperties: 1
+      anyOf:
+        -
+          required:
+            - confirmed
+          properties:
+            confirmed:
+              type: boolean
+        -
+          required:
+            - initials
+          properties:
+            initials:
+              type: string
+        -
+          required:
+            - email
+          properties:
+            email:
+              type: string
+        -
+          required:
+            - phone
+          properties:
+            phone:
+              type: string
+        -
+          required:
+            - leadSource
+          properties:
+            leadSource:
+              type: string
+        -
+          required:
+            - type
+          properties:
+            type:
+              type: string
+        -
+          required:
+            - status
+          properties:
+            status:
+              type: string
     Customer.CustomerPut:
       type: object
       additionalProperties: false

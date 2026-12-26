@@ -88,9 +88,21 @@ final class OpenApiInputSchemaUpdater
         ],
     ];
 
+    /** PatchPayloadGuard refuses a payload in which every field is null. */
+    private const ANY_CUSTOMER_FIELD_WITH_A_VALUE = [
+        ['required' => ['confirmed'], 'properties' => ['confirmed' => ['type' => 'boolean']]],
+        ['required' => ['initials'], 'properties' => ['initials' => ['type' => 'string']]],
+        ['required' => ['email'], 'properties' => ['email' => ['type' => 'string']]],
+        ['required' => ['phone'], 'properties' => ['phone' => ['type' => 'string']]],
+        ['required' => ['leadSource'], 'properties' => ['leadSource' => ['type' => 'string']]],
+        ['required' => ['type'], 'properties' => ['type' => ['type' => 'string']]],
+        ['required' => ['status'], 'properties' => ['status' => ['type' => 'string']]],
+    ];
+
     private const INPUT_SCHEMA_UPDATES = [
         'Customer.CustomerPatch.jsonMergePatch' => [
             'minProperties' => 1,
+            'anyOf' => self::ANY_CUSTOMER_FIELD_WITH_A_VALUE,
         ],
     ];
 

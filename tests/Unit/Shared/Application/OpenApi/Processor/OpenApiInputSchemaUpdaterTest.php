@@ -98,6 +98,34 @@ final class OpenApiInputSchemaUpdaterTest extends UnitTestCase
         );
     }
 
+    public function testCustomerPatchNeedsOneFieldWithAValue(): void
+    {
+        $name = 'Customer.CustomerPatch.jsonMergePatch';
+        $schemas = new ArrayObject([$name => ['properties' => ['confirmed' => []]]]);
+        $openApi = new OpenApi(
+            new Info('VilnaCRM', '1.0.0', 'Spec under test'),
+            [],
+            new Paths(),
+            new Components($schemas)
+        );
+
+        $updated = $this->createUpdater()->update($openApi)->getComponents()->getSchemas();
+        $anyOf = (new SchemaNormalizer())->normalize($updated[$name])['anyOf'];
+
+        self::assertSame(
+            ['confirmed', 'initials', 'email', 'phone', 'leadSource', 'type', 'status'],
+            array_merge(...array_column($anyOf, 'required'))
+        );
+        self::assertSame(
+            ['required' => ['confirmed'], 'properties' => ['confirmed' => ['type' => 'boolean']]],
+            $anyOf[0]
+        );
+        self::assertSame(
+            ['required' => ['initials'], 'properties' => ['initials' => ['type' => 'string']]],
+            $anyOf[1]
+        );
+    }
+
     public function testUpdateAddsIriConstraintsToPatchSchemasWithoutForcingNullability(): void
     {
         $schemas = new ArrayObject([
@@ -325,7 +353,10 @@ final class OpenApiInputSchemaUpdaterTest extends UnitTestCase
 
     public function testUpdatedSchemaKeywordsDoesNotReportChangesForNoOpSchemaPatch(): void
     {
-        $schema = ['minProperties' => 1];
+        $schema = $this->invokeUpdaterMethod('updatedSchemaKeywords', [
+            'Customer.CustomerPatch.jsonMergePatch',
+            [],
+        ])[0];
 
         $result = $this->invokeUpdaterMethod('updatedSchemaKeywords', [
             'Customer.CustomerPatch.jsonMergePatch',
@@ -382,10 +413,15 @@ final class OpenApiInputSchemaUpdaterTest extends UnitTestCase
 
     public function testUpdatedSchemaReturnsSchemaWhenOnlyConfiguredPropertiesAreRemoved(): void
     {
+        $upToDate = $this->invokeUpdaterMethod('updatedSchemaKeywords', [
+            'Customer.CustomerPatch.jsonMergePatch',
+            [],
+        ])[0];
+
         $result = $this->invokeUpdaterMethod('updatedSchema', [
             'Customer.CustomerPatch.jsonMergePatch',
             [
-                'minProperties' => 1,
+                ...$upToDate,
                 'properties' => [
                     'id' => ['type' => 'string'],
                     'initials' => ['type' => 'string'],
