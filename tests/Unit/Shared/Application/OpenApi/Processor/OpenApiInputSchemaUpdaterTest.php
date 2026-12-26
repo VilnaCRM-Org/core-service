@@ -124,6 +124,8 @@ final class OpenApiInputSchemaUpdaterTest extends UnitTestCase
             ['required' => ['initials'], 'properties' => ['initials' => ['type' => 'string']]],
             $anyOf[1]
         );
+        self::assertSame('\S', $anyOf[3]['properties']['phone']['pattern']);
+        self::assertSame('\S', $anyOf[4]['properties']['leadSource']['pattern']);
     }
 
     public function testUpdateAddsIriConstraintsToPatchSchemasWithoutForcingNullability(): void

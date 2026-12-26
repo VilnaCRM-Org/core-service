@@ -7,8 +7,10 @@ on:
     paths:
       - 'src/Core/Customer/Infrastructure/Repository/CachedCustomerRepository.php'
       - 'src/Shared/Infrastructure/Cache/**'
+      - 'src/Shared/Infrastructure/EventListener/CacheConnectionListener.php'
       - 'src/Core/Customer/Application/EventSubscriber/*CacheInvalidation*.php'
       - 'config/packages/cache.yaml'
+      - 'config/services.yaml'
       - 'tests/Integration/Customer/Infrastructure/Repository/CachePerformanceTest.php'
       - 'tests/Load/scripts/rest-api/cachePerformance.js'
       - 'tests/Load/execute-load-test.sh'

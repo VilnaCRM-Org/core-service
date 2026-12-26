@@ -37,6 +37,7 @@ Here is the list of primary dependencies used in Core Service and their licenses
 | symfony/messenger        | [MIT](https://license.md/licenses/mit-license/) |
 | symfony/monolog-bundle   | [MIT](https://license.md/licenses/mit-license/) |
 | symfony/runtime          | [MIT](https://license.md/licenses/mit-license/) |
+| symfony/scheduler        | [MIT](https://license.md/licenses/mit-license/) |
 | symfony/translation      | [MIT](https://license.md/licenses/mit-license/) |
 | symfony/twig-bundle      | [MIT](https://license.md/licenses/mit-license/) |
 | symfony/uid              | [MIT](https://license.md/licenses/mit-license/) |

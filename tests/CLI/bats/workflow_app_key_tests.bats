@@ -23,7 +23,7 @@ load 'bats-assert/load'
 }
 
 @test "no pull-request workflow reads the App key" {
-  run grep -l 'pull_request' .github/workflows/*.yml
+  run grep -rl 'pull_request' .github/workflows
   assert_success
   for f in $output; do
     run grep -q 'VILNACRM_APP' "$f"

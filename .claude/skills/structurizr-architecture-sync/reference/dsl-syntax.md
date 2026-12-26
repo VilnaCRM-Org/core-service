@@ -345,7 +345,7 @@ workspace {
                 database = component "Database" "PostgreSQL instance" "PostgreSQL 19" {
                     tags "Database"
                 }
-                messageBroker = component "Message Broker" "AWS SQS" "AWS SQS" {
+                messageBroker = component "Message Broker" "Apache Kafka" "Apache Kafka" {
                     tags "Database"
                 }
 

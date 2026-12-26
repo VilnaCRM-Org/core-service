@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Check a production image: `make image-check IMAGE=<reference>` (S15.2).
 #
-#   1. it holds no .env value, credential file, git, Composer or test;
+#   1. it holds no .env value, credential file, git, Composer or test, and PHP keeps its extensions loaded;
 #   2. it answers /ping with the restrictions of the pod: no capability, a read-only file system, an
 #      unprivileged user, no network, and only /tmp to write to;
 #   3. its access log holds no query string, also not the one of a redirect;
@@ -22,6 +22,7 @@ docker run --rm "${restricted[@]}" --network none --entrypoint sh "${image}" -eu
   [ -z "$(find / -xdev -perm /6000 -type f 2>/dev/null)" ] || fail "the image holds SUID files"
   names="$(php -r "echo implode(\",\", array_keys(require \"/srv/app/.env.local.php\"));")"
   [ "$names" = APP_ENV ] || fail "the image holds settings: $names"
+  [ "${ZEND_DONT_UNLOAD_MODULES:-}" = 1 ] || fail "PHP unloads the Kafka client while its threads run"
   for tool in git composer; do
     ! command -v "$tool" >/dev/null 2>&1 || fail "the image holds $tool"
   done

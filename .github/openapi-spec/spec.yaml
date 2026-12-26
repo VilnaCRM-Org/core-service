@@ -3290,12 +3290,14 @@ components:
           properties:
             phone:
               type: string
+              pattern: \S
         -
           required:
             - leadSource
           properties:
             leadSource:
               type: string
+              pattern: \S
         -
           required:
             - type

@@ -88,13 +88,15 @@ final class OpenApiInputSchemaUpdater
         ],
     ];
 
-    /** PatchPayloadGuard refuses a payload in which every field is null. */
+    private const TEXT_WITH_A_VALUE = ['type' => 'string', 'pattern' => '\S'];
+
+    /** PatchPayloadGuard refuses a payload in which every field is null or blank. */
     private const ANY_CUSTOMER_FIELD_WITH_A_VALUE = [
         ['required' => ['confirmed'], 'properties' => ['confirmed' => ['type' => 'boolean']]],
         ['required' => ['initials'], 'properties' => ['initials' => ['type' => 'string']]],
         ['required' => ['email'], 'properties' => ['email' => ['type' => 'string']]],
-        ['required' => ['phone'], 'properties' => ['phone' => ['type' => 'string']]],
-        ['required' => ['leadSource'], 'properties' => ['leadSource' => ['type' => 'string']]],
+        ['required' => ['phone'], 'properties' => ['phone' => self::TEXT_WITH_A_VALUE]],
+        ['required' => ['leadSource'], 'properties' => ['leadSource' => self::TEXT_WITH_A_VALUE]],
         ['required' => ['type'], 'properties' => ['type' => ['type' => 'string']]],
         ['required' => ['status'], 'properties' => ['status' => ['type' => 'string']]],
     ];

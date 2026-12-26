@@ -134,6 +134,8 @@ FROM debian:13-slim AS frankenphp_prod
 SHELL ["/bin/bash", "-euxo", "pipefail", "-c"]
 
 ENV APP_ENV=prod
+# As in the base image, which this stage does not inherit.
+ENV ZEND_DONT_UNLOAD_MODULES=1
 ENV PHP_INI_SCAN_DIR=":/usr/local/etc/php/app.conf.d"
 ENV XDG_CONFIG_HOME=/tmp/caddy/config
 ENV XDG_DATA_HOME=/tmp/caddy/data
