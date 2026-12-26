@@ -88,7 +88,7 @@ final class CustomerStatusGraphQLTest extends BaseGraphQLCase
         $this->createEntity('/api/customer_statuses', $statusData);
 
         // Try to create another with same value
-        // Should succeed as there's no unique constraint
+        // The value is unique, so the mutation is refused
         $mutation = '
             mutation CreateCustomerStatus($input: createCustomerStatusInput!) {
                 createCustomerStatus(input: $input) {
@@ -102,13 +102,15 @@ final class CustomerStatusGraphQLTest extends BaseGraphQLCase
 
         $response = $this->graphqlMutation($mutation, $statusData);
 
-        // Should succeed as there's no unique constraint on value
-        $this->assertGraphQLSuccess($response);
-        $customerStatus = $this->getGraphQLDataField(
-            $response,
-            'createCustomerStatus.customerStatus'
+        $this->assertSame(
+            'value: This value is already in use',
+            $response['errors'][0]['message']
         );
-        $this->assertSame($statusData['value'], $customerStatus['value']);
+        $this->assertNull($response['data']['createCustomerStatus'] ?? null);
+        $this->assertCount(
+            1,
+            self::createClient()->request('GET', '/api/customer_statuses')->toArray()['member']
+        );
     }
 
     public function testUpdateCustomerStatusMutationSuccess(): void

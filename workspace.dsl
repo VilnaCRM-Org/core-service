@@ -29,6 +29,9 @@ workspace {
                     customerEmailConflictProcessor = component "CustomerEmailConflictProcessor" "Reports a lost race for an email address as a validation error" "RequestProcessor" {
                         tags "Item"
                     }
+                    customerReferenceValueConflictProcessor = component "CustomerReferenceValueConflictProcessor" "Reports a type or status value that is taken as a validation error" "RequestProcessor" {
+                        tags "Item"
+                    }
                     createTypeProcessor = component "CreateTypeProcessor" "Processes HTTP requests for type creation" "RequestProcessor" {
                         tags "Item"
                     }
@@ -209,6 +212,8 @@ workspace {
                 customerEmailConflictProcessor -> createCustomerProcessor "wraps"
                 customerEmailConflictProcessor -> customerPatchProcessor "wraps"
                 customerEmailConflictProcessor -> customerPutProcessor "wraps"
+                customerReferenceValueConflictProcessor -> createTypeProcessor "wraps"
+                customerReferenceValueConflictProcessor -> createStatusProcessor "wraps"
 
                 tenantFilterActivator -> tenantIdResolver "asks for the tenant"
                 tenantQueryExtension -> tenantFilterActivator "activates"

@@ -44,6 +44,7 @@ Keep identifier conversion at the application and infrastructure boundaries. Dom
 ## Constraints
 
 - An email is unique per tenant. A duplicate is reported as 422, also when two requests race for it.
+- The `value` of a type is unique, and so is the `value` of a status. Both tables are shared by all tenants. The comparison is byte by byte, so `VIP` and `vip` differ. A duplicate is reported as 422; the unique index decides, so two racing requests cannot both win.
 - A type or status that customers still use cannot be deleted. The API answers 409.
 - Text is limited to 255 characters, sorts byte by byte (`COLLATE "C"`), and cannot contain a NUL character, which PostgreSQL does not store. The API answers 422.
 
@@ -56,6 +57,17 @@ Before adding a new filter or sort option:
 - confirm the query is part of the API contract
 - add or reuse an index that supports the expected access pattern
 - add load or API tests if the query is user-facing and performance-sensitive
+
+## Duplicate type or status values
+
+The migration that creates the unique indexes (`Version20261226120000`) fails on a database that already holds two types, or two statuses, with the same `value`. There is no live data, so no migration repairs this. Find the duplicates:
+
+```sql
+SELECT value, array_agg(id ORDER BY id) FROM customer_types GROUP BY value HAVING count(*) > 1;
+SELECT value, array_agg(id ORDER BY id) FROM customer_statuses GROUP BY value HAVING count(*) > 1;
+```
+
+Then, for each value, either rename all rows but one, or merge them: point the customers of the extra rows (`customers.type_id` or `customers.status_id`) to the row you keep and delete the extra rows. Run the migration again.
 
 ## Connection Pooling
 

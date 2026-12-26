@@ -625,6 +625,8 @@ schemathesis-validate: ensure-test-services reset-db generate-openapi-spec ## Ru
 	$(DOCKER) run --rm --network=host \
 		-v "$(CURDIR)/.github/openapi-spec:/schema" \
 		-v "$(SCHEMATHESIS_REPORT_DIR):/reports" \
+		-v "$(CURDIR)/scripts/schemathesis_hooks.py:/hooks/schemathesis_hooks.py:ro" \
+		-e SCHEMATHESIS_HOOKS=/hooks/schemathesis_hooks.py \
 		$(SCHEMATHESIS_IMAGE) run /schema/spec.yaml \
 		--url "$(SCHEMATHESIS_API_URL)" \
 		--checks all \

@@ -25,7 +25,7 @@ final readonly class TestEntityFactory
     public function createType(string $id, ?string $value = null): CustomerType
     {
         return $this->typeFactory->create(
-            $value ?? $this->faker->word(),
+            $value ?? $this->defaultValue($id),
             $this->ulidFactory->create($id)
         );
     }
@@ -33,7 +33,7 @@ final readonly class TestEntityFactory
     public function createStatus(string $id, ?string $value = null): CustomerStatus
     {
         return $this->statusFactory->create(
-            $value ?? $this->faker->word(),
+            $value ?? $this->defaultValue($id),
             $this->ulidFactory->create($id)
         );
     }
@@ -66,5 +66,14 @@ final readonly class TestEntityFactory
     public function createUlid(string $id): Ulid
     {
         return $this->ulidFactory->create($id);
+    }
+
+    /**
+     * Values are unique, so a random word alone could collide. Some scenarios
+     * expect letters only, so the digits of the id become small letters.
+     */
+    private function defaultValue(string $id): string
+    {
+        return $this->faker->word() . strtr($id, '0123456789', 'abcdefghij');
     }
 }

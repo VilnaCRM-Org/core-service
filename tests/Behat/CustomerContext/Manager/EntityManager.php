@@ -33,10 +33,12 @@ final readonly class EntityManager
 
     /**
      * Steps may name the same type twice. The second one updates the first.
+     * A value is unique, so a type that already has it is used again.
      */
     public function saveType(CustomerType $type): CustomerType
     {
-        $existing = $this->typeRepository->find($type->getUlid());
+        $existing = $this->typeRepository->find($type->getUlid())
+            ?? $this->typeRepository->findOneByCriteria(['value' => $type->getValue()]);
         $existing?->setValue($type->getValue());
         $saved = $existing ?? $type;
         $this->typeRepository->save($saved);
@@ -46,10 +48,12 @@ final readonly class EntityManager
 
     /**
      * Steps may name the same status twice. The second one updates the first.
+     * A value is unique, so a status that already has it is used again.
      */
     public function saveStatus(CustomerStatus $status): CustomerStatus
     {
-        $existing = $this->statusRepository->find($status->getUlid());
+        $existing = $this->statusRepository->find($status->getUlid())
+            ?? $this->statusRepository->findOneByCriteria(['value' => $status->getValue()]);
         $existing?->setValue($status->getValue());
         $saved = $existing ?? $status;
         $this->statusRepository->save($saved);

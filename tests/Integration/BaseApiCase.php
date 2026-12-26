@@ -158,7 +158,7 @@ abstract class BaseApiCase extends ApiTestCase
     protected function getCustomerTypePayload(?string $value = null): array
     {
         return [
-            'value' => $value ?? $this->faker->word(),
+            'value' => $value ?? $this->faker->unique()->word(),
         ];
     }
 
@@ -168,7 +168,7 @@ abstract class BaseApiCase extends ApiTestCase
     protected function getCustomerStatusPayload(?string $value = null): array
     {
         return [
-            'value' => $value ?? $this->faker->word(),
+            'value' => $value ?? $this->faker->unique()->word(),
         ];
     }
 

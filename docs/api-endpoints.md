@@ -81,7 +81,7 @@ In the GraphQL IDE, add `{"Authorization": "Bearer <token>"}` under **Headers**.
 
 A type or status that customers still use cannot be deleted; the API answers `409`.
 
-In a create or update request, a text with a NUL character and an e-mail address that another customer already has are refused with `422`, also when two requests create the same address at the same time.
+In a create or update request, a text with a NUL character and an e-mail address that another customer already has are refused with `422`, also when two requests create the same address at the same time. So is a type or status `value` that another type or status already has; upper and lower case differ.
 
 ### Health Check
 

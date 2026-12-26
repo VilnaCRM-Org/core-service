@@ -124,7 +124,7 @@ final class SharedInfrastructureIntegrationTest extends BaseApiCase
     public function testInvalidUlidFilterIsRejectedByCustomerStatusCollection(): void
     {
         $validUlid = basename($this->createEntity('/api/customer_statuses', [
-            'value' => $this->faker->word(),
+            'value' => $this->faker->unique()->word(),
         ]));
 
         $this->assertInvalidUlidCollectionFilterIsRejected('/api/customer_statuses', $validUlid);
@@ -133,7 +133,7 @@ final class SharedInfrastructureIntegrationTest extends BaseApiCase
     public function testInvalidUlidFilterIsRejectedByCustomerTypeCollection(): void
     {
         $validUlid = basename($this->createEntity('/api/customer_types', [
-            'value' => $this->faker->word(),
+            'value' => $this->faker->unique()->word(),
         ]));
 
         $this->assertInvalidUlidCollectionFilterIsRejected('/api/customer_types', $validUlid);
@@ -142,7 +142,7 @@ final class SharedInfrastructureIntegrationTest extends BaseApiCase
     public function testSchemathesisMalformedLookupQueryDoesNotCrashCollection(): void
     {
         foreach ($this->malformedLookupCollectionPaths() as $resourcePath) {
-            $this->createEntity($resourcePath, ['value' => $this->faker->word()]);
+            $this->createEntity($resourcePath, ['value' => $this->faker->unique()->word()]);
 
             $client = self::createClient();
             $response = $client->request(
@@ -275,7 +275,7 @@ final class SharedInfrastructureIntegrationTest extends BaseApiCase
      */
     private function createCustomerType(): string
     {
-        $typeData = ['value' => $this->faker->word()];
+        $typeData = ['value' => $this->faker->unique()->word()];
         return $this->createEntity('/api/customer_types', $typeData);
     }
 
@@ -284,7 +284,7 @@ final class SharedInfrastructureIntegrationTest extends BaseApiCase
      */
     private function createCustomerStatus(): string
     {
-        $statusData = ['value' => $this->faker->word()];
+        $statusData = ['value' => $this->faker->unique()->word()];
         return $this->createEntity('/api/customer_statuses', $statusData);
     }
 

@@ -343,7 +343,7 @@ final class CustomerApiTest extends BaseApiCase
     {
         return $this->createEntity(
             '/api/customer_statuses',
-            ['value' => $this->faker->word()],
+            ['value' => $this->faker->unique()->word()],
             'CustomerStatus'
         );
     }
@@ -352,7 +352,7 @@ final class CustomerApiTest extends BaseApiCase
     {
         return $this->createEntity(
             '/api/customer_types',
-            ['value' => $this->faker->word()],
+            ['value' => $this->faker->unique()->word()],
             'CustomerType'
         );
     }

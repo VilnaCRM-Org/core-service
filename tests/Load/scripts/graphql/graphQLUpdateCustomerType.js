@@ -37,7 +37,7 @@ export function setup() {
 export default function updateCustomerType(data) {
   // Use counter to select different type for each iteration
   const type = data.types[counter.up() % data.totalTypes];
-  const newValue = `UpdatedType_${Date.now()}`;
+  const newValue = utils.generateUniqueValue('UpdatedType');
 
   // Use the full IRI for the ID
   const typeIri = type['@id'];
