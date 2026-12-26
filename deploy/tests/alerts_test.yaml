@@ -30,6 +30,56 @@ tests:
         eval_time: 6m
         exp_samples: [{ labels: '{alertname="CoreServiceDown"}', value: 1 }]
 
+  - name: one dead letter is enough
+    interval: 1m
+    input_series:
+      - { series: 'up{namespace="core-service",pod="core-service-a-1"}', values: 1x60 }
+      - { series: 'dlq_routed_total{namespace="core-service"}', values: 1x5 _x15 1x40 }
+    promql_expr_test:
+      # The counter starts again after a restart, and one event is all that happens.
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 25m
+        exp_samples: [{ labels: '{alertname="CoreServiceDeadLetters"}', value: 1 }]
+      - { expr: count(ALERTS), eval_time: 50m, exp_samples: [] }
+
+  - name: one event that failed is enough
+    interval: 1m
+    input_series:
+      - { series: 'up{namespace="core-service",pod="core-service-a-1"}', values: 1x60 }
+      - {
+          series: 'event_subscriber_failures_total{namespace="core-service"}',
+          values: 1x5 _x15 1x40,
+        }
+    promql_expr_test:
+      # The counter starts again after a restart, and one event is all that happens.
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 25m
+        exp_samples: [{ labels: '{alertname="CoreServiceEventFailures"}', value: 1 }]
+      - { expr: count(ALERTS), eval_time: 50m, exp_samples: [] }
+
+  - name: one event that was not sent is enough
+    interval: 1m
+    input_series:
+      - { series: 'up{namespace="core-service",pod="core-service-a-1"}', values: 1x60 }
+      - {
+          series: 'messaging_dispatch_failures_total{namespace="core-service"}',
+          values: 1x5 _x15 1x40,
+        }
+    promql_expr_test:
+      # The counter starts again after a restart, and one event is all that happens.
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 25m
+        exp_samples: [{ labels: '{alertname="CoreServiceEventFailures"}', value: 1 }]
+      - { expr: count(ALERTS), eval_time: 50m, exp_samples: [] }
+
+  - name: a missed scrape of an old counter raises nothing
+    interval: 1m
+    input_series:
+      - { series: 'up{namespace="core-service",pod="core-service-a-1"}', values: 1x60 }
+      - { series: 'dlq_routed_total{namespace="core-service"}', values: 3x29 stale 3x30 }
+    promql_expr_test:
+      - { expr: count(ALERTS), eval_time: 45m, exp_samples: [] }
+
   - name: each fault raises its alert
     interval: 1m
     input_series:

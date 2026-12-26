@@ -120,7 +120,7 @@ load 'bats-assert/load'
   assert_output --partial 'ensure-test-services'
   assert_output --partial 'DOCKER_COMPOSE_UP_RETRIES:-5'
   assert_output --partial 'DOCKER_COMPOSE_UP_RETRY_DELAY_SECONDS:-5'
-  assert_output --partial 'up --detach --wait database redis php aws-emulator'
+  assert_output --partial 'up --detach --wait database redis php kafka-init'
 }
 
 @test "make start waits for required services before building k6" {

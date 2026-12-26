@@ -103,3 +103,14 @@ load 'bats-assert/load'
   refute_output --partial 'composer install'
   refute_output --partial 'setup-php'
 }
+
+@test "graphql-diff workflow uses the default token and fails on a stale spec instead of committing" {
+  run cat .github/workflows/graphql-diff.yml
+  assert_success
+  refute_output --partial 'VILNACRM_APP'
+  refute_output --partial 'create-github-app-token'
+  refute_output --partial 'add-and-commit'
+  assert_output --partial 'persist-credentials: false'
+  assert_output --partial 'git status --porcelain'
+  assert_output --partial 'GITHUB_TOKEN: ${{ github.token }}'
+}

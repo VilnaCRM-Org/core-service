@@ -6,7 +6,7 @@ services:
         condition: service_healthy
       redis:
         condition: service_started
-      aws-emulator:
+      kafka-init:
         condition: service_healthy
     restart: unless-stopped
     environment:
@@ -20,7 +20,18 @@ services:
     extra_hosts:
       - host.docker.internal:host-gateway
 
+  kafka:
+    extends:
+      file: docker-compose.override.yml
+      service: kafka
+
+  kafka-init:
+    extends:
+      file: docker-compose.override.yml
+      service: kafka-init
+
   aws-emulator:
+    profiles: ['aws-harness']
     image: floci/floci:1.5.13-compat
     ports:
       - '${AWS_EMULATOR_PORT}:4566'

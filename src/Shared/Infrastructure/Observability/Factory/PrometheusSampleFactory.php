@@ -29,6 +29,7 @@ final readonly class PrometheusSampleFactory
         'Result' => 'result',
         'Source' => 'source',
         'Subscriber' => 'subscriber',
+        'Topic' => 'topic',
     ];
 
     public function create(BusinessMetric $metric): PrometheusSample

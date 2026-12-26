@@ -131,6 +131,9 @@ workspace {
                     tenantRequestListener = component "TenantRequestListener" "Rejects a business request without a tenant" "EventListener" {
                         tags "Item"
                     }
+                    cacheConnectionListener = component "CacheConnectionListener" "Replaces a broken connection to the cache" "EventListener" {
+                        tags "Item"
+                    }
                     tenantMiddleware = component "TenantMiddleware" "Carries the tenant with every message" "Middleware" {
                         tags "Item"
                     }
@@ -161,6 +164,15 @@ workspace {
                     metricsController = component "MetricsController" "Serves /metrics/app on the management port" "Controller" {
                         tags "Item"
                     }
+                    messageWorker = component "Message worker" "Handles messages and the periodic tasks in a process of its own" "messenger:consume" {
+                        tags "Item"
+                    }
+                    reconcileCustomerCacheCommand = component "ReconcileCustomerCacheCommand" "Removes the cache entries of customers that changed recently" "Command" {
+                        tags "Item"
+                    }
+                    customerAuditListener = component "CustomerAuditListener" "Logs who changed which customer, type or status" "EventListener" {
+                        tags "Item"
+                    }
                     prometheusStorage = component "ApcuPrometheusStorage" "Keeps the series that all workers of the pod share" "Storage" {
                         tags "Item"
                     }
@@ -175,7 +187,7 @@ workspace {
                 cache = component "Cache" "Caches application data" "Valkey" {
                     tags "Database"
                 }
-                messageBroker = component "Message Broker" "Handles asynchronous messaging" "AWS SQS" {
+                messageBroker = component "Message Broker" "Handles asynchronous messaging" "Kafka" {
                     tags "Database"
                 }
                 prometheus = component "Prometheus" "Scrapes the metrics and judges a canary" "Prometheus-compatible store" {
@@ -213,6 +225,7 @@ workspace {
                 tenantFilterActivator -> tenantIdResolver "asks for the tenant"
                 tenantQueryExtension -> tenantFilterActivator "activates"
                 tenantRequestListener -> tenantFilterActivator "activates"
+                cacheConnectionListener -> cache "connects again to"
                 tenantMiddleware -> tenantFilterActivator "activates"
                 tenantMiddleware -> messageBroker "stamps messages for"
                 tenantFilterActivator -> tenantFilter "sets the tenant of"
@@ -252,7 +265,12 @@ workspace {
                 cacheInvalidationDoctrineEventListener -> cacheInvalidationCommandHandler "dispatches after flush"
                 cacheInvalidationCommandHandler -> cache "invalidates tags"
                 cacheInvalidationCommandHandler -> messageBroker "enqueues CacheRefreshCommand"
-                messageBroker -> cacheRefreshCommandHandler "delivers cache refresh work"
+                messageBroker -> messageWorker "delivers events and cache refresh work"
+                messageWorker -> cacheRefreshCommandHandler "runs"
+                messageWorker -> reconcileCustomerCacheCommand "runs every 5 minutes"
+                reconcileCustomerCacheCommand -> ormCustomerRepository "reads recent changes from"
+                reconcileCustomerCacheCommand -> cacheInvalidationCommandHandler "invalidates through"
+                ormCustomerRepository -> customerAuditListener "flush changes observed by"
                 cacheRefreshCommandHandler -> cacheRefreshCommandHandlerResolver "routes through"
                 cacheRefreshCommandHandlerResolver -> customerCacheRefreshCommandHandler "selects customer warmer"
                 customerCacheRefreshCommandHandler -> ormCustomerRepository "loads source data"

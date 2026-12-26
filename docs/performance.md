@@ -93,6 +93,7 @@ The database grows in five steps. Each step has a trigger; do not take it earlie
 | 4. Move Core Service to a database cluster of its own       | Another service in the shared cluster uses more than 30 % of the CPU or I/O while the p95 of Core Service misses its target                                      |
 | 5. Split the writes by tenant with Citus                    | The biggest instance is above 70 % CPU on writes for a week, or the estimated time to copy (rebalance) the largest table is longer than a maintenance window     |
 
+- The chart has alerts for information for steps 1 to 3 (`observability.scaleOut.enabled`, off by default). They follow the names in the documentation of CloudNativePG; compare them with the real metrics before you rely on them. They do not see the share of reads and the p95 of step 2, nor steps 4 and 5: check those by hand.
 - Step 2 needs code: reads that follow a write in the same request must use the primary, and the replication lag must stay below the time that clients accept. The repositories already have `findFresh()` for reads that must not be stale.
 - Only step 5 needs Citus. Until then production runs plain PostgreSQL.
 - Step 5 needs no change of the schema or the queries, because the [shard-ready rules](shard-ready-rules.md) already hold. `make citus-guard` proves it for every change.

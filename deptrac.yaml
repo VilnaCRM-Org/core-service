@@ -61,6 +61,11 @@ parameters:
         - type: classNameRegex
           value: '#.*GraphQL\\.*#'
 
+    - name: Kafka
+      collectors:
+        - type: classNameRegex
+          value: '#^RdKafka\\.*#'
+
     - name: BSON
       collectors:
         - type: classNameRegex
@@ -82,5 +87,6 @@ parameters:
       - Doctrine
       - ApiPlatform
       - Logging
+      - Kafka
       - BSON
     Domain: []

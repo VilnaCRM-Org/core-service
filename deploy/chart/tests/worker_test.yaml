@@ -1,0 +1,115 @@
+suite: message worker
+release: { name: core-service, namespace: core-service-test }
+values: [../values-test.yaml, values-kafka.yaml]
+tests:
+  - it: is absent without Kafka, and the service handles messages in the request
+    template: worker.yaml
+    set: { kafka.enabled: false }
+    asserts:
+      - hasDocuments: { count: 0 }
+  - it: leaves the pods of the service alone without Kafka
+    template: service.yaml
+    documentSelector: { path: kind, value: Rollout }
+    set: { kafka.enabled: false }
+    asserts:
+      - notExists: { path: 'spec.template.metadata.labels["vilna.io/egress-kafka"]' }
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: { name: DOMAIN_EVENTS_TRANSPORT_DSN }
+          any: true
+  - it: lets the service send its messages to Kafka
+    template: service.yaml
+    documentSelector: { path: kind, value: Rollout }
+    asserts:
+      - equal: { path: 'spec.template.metadata.labels["vilna.io/egress-kafka"]', value: 'true' }
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: DOMAIN_EVENTS_TRANSPORT_DSN, value: 'kafka://core.events.v1' }
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: MESSAGE_BROKER_ADDRESS, value: 'kafka-0.kafka.svc:9093' }
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: KAFKA_SECURITY_PROTOCOL, value: sasl_ssl }
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: { name: kafka-ca, mountPath: /etc/kafka-ca, readOnly: true }
+  - it: reads all topics but the dead letters in one pod
+    template: worker.yaml
+    documentSelector: { path: kind, value: Deployment }
+    asserts:
+      - equal: { path: spec.replicas, value: 1 }
+      - equal: { path: spec.strategy.type, value: Recreate }
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value:
+            - php
+            - bin/console
+            - messenger:consume
+            - domain-events
+            - failed-domain-events
+            - cache-refresh
+            - failed-cache-refresh
+            - scheduler_default
+            - --time-limit=3600
+            - --memory-limit=128M
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_SASL_PASSWORD
+            valueFrom: { secretKeyRef: { name: core-service, key: KAFKA_SASL_PASSWORD } }
+  - it: gets no request of the service
+    template: worker.yaml
+    documentSelector: { path: kind, value: Deployment }
+    asserts:
+      - equal:
+          path: 'spec.template.metadata.labels["app.kubernetes.io/name"]'
+          value: core-service-worker
+  - it: serves the metrics from a sidecar that holds no credential
+    template: worker.yaml
+    documentSelector: { path: kind, value: Deployment }
+    asserts:
+      # The entrypoint of the image needs the settings of the service.
+      - equal: { path: 'spec.template.spec.containers[1].command', value: [frankenphp] }
+      - equal: { path: 'spec.template.spec.containers[1].ports[0].containerPort', value: 9464 }
+      - equal:
+          path: spec.template.spec.containers[1].env
+          value: [{ name: WORKER_METRICS_DIRECTORY, value: /run/worker }]
+      - notExists: { path: 'spec.template.spec.containers[1].envFrom' }
+  - it: is scraped
+    template: worker.yaml
+    documentSelector: { path: kind, value: ServiceMonitor }
+    asserts:
+      - equal: { path: 'spec.endpoints[0].port', value: metrics }
+      - equal:
+          path: 'spec.selector.matchLabels["app.kubernetes.io/name"]'
+          value: core-service-worker
+  - it: refuses Kafka without its password
+    template: worker.yaml
+    set: { credentials.keys: [APP_SECRET, DATABASE_URL, REDIS_URL] }
+    asserts:
+      - failedTemplate: { errorPattern: KAFKA_SASL_PASSWORD }
+  - it: refuses Kafka without a broker
+    template: worker.yaml
+    set: { kafka.bootstrapServers: '' }
+    asserts:
+      - failedTemplate: { errorPattern: bootstrapServers }
+  - it: puts the names of the release into the alerts
+    template: prometheusrule.yaml
+    documentSelector: { path: metadata.name, value: core-service-scale-out }
+    set:
+      observability.scaleOut.databaseNamespace: db-test
+      observability.scaleOut.databaseCluster: shared
+    asserts:
+      - matchRegex:
+          path: spec.groups[0].rules[0].expr
+          pattern: 'namespace="db-test",pod=~"shared-\[0-9\]\+"'
+  - it: raises only the alerts whose metrics exist
+    template: prometheusrule.yaml
+    set: { kafka.enabled: false, observability.scaleOut.enabled: false }
+    asserts:
+      - hasDocuments: { count: 1 }
+  - it: holds the dashboard
+    template: dashboards.yaml
+    asserts:
+      - matchRegex: { path: 'data["core-service-overview.json"]', pattern: 'Core service overview' }

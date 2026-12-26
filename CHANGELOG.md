@@ -21,11 +21,17 @@
 - **#401:** the production image holds no settings; every value comes from the environment ([deployment.md](docs/deployment.md)).
 - **#401:** a Helm chart in `deploy/chart` runs the service on Kubernetes. A job migrates the database before the new pods start.
 - **#403:** the packages with known security advisories are updated.
+- **#401:** Kafka replaces SQS for domain events and cache refreshes. The `KAFKA_*` variables are new, and the DSNs have the form `kafka://<topic>`. The variables with the names of the queues and `MESSENGER_RETRY_DELAY_MS` are gone. `make start` starts a broker and a message worker.
+- **#401:** the chart can run a message worker (`kafka.enabled`), a dashboard and alerts for the [scale-out path](docs/performance.md#scale-out-path). All are off by default.
+- **#401:** the worker removes the cache entries of types, statuses and recently changed customers every 5 minutes and forgets handled events after 14 days.
+- **#401:** after an outage of the cache, each process uses it again within seconds. It used to stay without the cache until its restart.
+- **#434:** the release and template workflows read the app key from the environment `org-deploy-app`. A pull request with a formatting error, or with an outdated GraphQL or OpenAPI specification, now fails instead of getting a commit.
 
 ### Features
 
 - **#398:** store data in PostgreSQL 19 through Doctrine ORM instead of MongoDB. `DATABASE_URL` replaces `DB_URL`. Existing MongoDB data is not migrated, because the service has no live data.
 - **#399:** tenant-aware schema, one tenant filter, and CI checks for the [shard-ready rules](docs/shard-ready-rules.md). `CORE_TENANCY_MODE` and `CORE_DEFAULT_TENANT_ID` are new.
+- **#348:** an [audit log](docs/security.md#audit-log) names who changed which customer, type or status.
 - **#176:** add layered asynchronous cache invalidation and refresh. Customer cache TTLs can be tuned with integer environment variables: `CUSTOMER_CACHE_DETAIL_TTL` (default 600), `CUSTOMER_CACHE_LOOKUP_TTL` (default 300), `CUSTOMER_CACHE_COLLECTION_TTL` (default 300), `CUSTOMER_CACHE_REFERENCE_TTL` (default 1800), and `CUSTOMER_CACHE_NEGATIVE_LOOKUP_TTL` (default 60). These map to `CustomerCachePolicyCollection` constructor arguments for detail, lookup, collection, reference, and negative lookup policies.
 
 # [0.9.0](https://github.com/VilnaCRM-Org/core-service/compare/v0.8.0...v0.9.0) (2025-12-21)

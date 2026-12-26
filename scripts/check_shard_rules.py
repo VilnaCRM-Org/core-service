@@ -24,6 +24,7 @@ DIRECT_ACCESS_ALLOWED = {
     "src/Internal/HealthCheck/Application/EventSub/DBCheckSubscriber.php": "database probe",
     "src/Shared/Application/Validator/Executor/RequestLimitingExecutor.php": "runs GraphQL, not SQL",
     "src/Shared/Infrastructure/Database/DatabaseCleaner.php": "test data cleanup",
+    "src/Shared/Infrastructure/Bus/Event/IdempotentExecutor.php": "atomic claims; every statement names tenant_id",
     "src/Shared/Infrastructure/Filter/TenantFilter.php": "the tenant filter",
     "src/Shared/Infrastructure/Filter/TenantFilterActivator.php": "the tenant filter",
 }

@@ -375,7 +375,7 @@ createCustomerProcessor = component "CreateCustomerProcessor" "Processes HTTP re
 - `Repository` - Data access
 - `EventBus` - Event publishing
 - `Controller` - Controllers for non-CRUD operations
-- `PostgreSQL`, `Redis`, `AWS SQS` - External dependencies
+- `PostgreSQL`, `Redis`, `Apache Kafka` - External dependencies
 
 ---
 

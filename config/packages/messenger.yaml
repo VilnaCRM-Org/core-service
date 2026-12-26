@@ -17,53 +17,49 @@ framework:
           - 'App\Shared\Infrastructure\Bus\Event\Tenant\TenantMiddleware'
 
     transports:
-      # Main transport for async domain events (AP from CAP - resilient dispatch)
+      # Kafka topics (deploy/kafka/topics.yaml). The platform creates them, so nothing here has
+      # `auto_setup`, and `make forbid-legacy-stack` refuses it.
+      #
+      # Kafka keeps the order of a partition, so a delayed message holds back those behind it. Only
+      # the retry topics have delays: a failed message leaves its first topic at once.
       domain-events:
         dsn: '%env(DOMAIN_EVENTS_TRANSPORT_DSN)%'
-        options:
-          auto_setup: true
-
-        retry_strategy:
-          max_retries: 3
-          # milliseconds delay
-          delay: 60000
-          multiplier: 2
-          max_delay: 0
-
+        options: &dead-letters
+          dead_letter_topic: core.events.v1.dlq
+        retry_strategy: &no-retry
+          max_retries: 0
         failure_transport: failed-domain-events
 
-      # Infinite retry transport for failed domain events (AP theorem - eventual delivery)
+      # One attempt at once and five delayed ones within about eight minutes, then the dead letters. A failure that no
+      # attempt can repair goes there at once.
       failed-domain-events:
         dsn: '%env(FAILED_DOMAIN_EVENTS_TRANSPORT_DSN)%'
+        options: *dead-letters
         retry_strategy:
-          service: 'App\Shared\Infrastructure\RetryStrategy\InfiniteRetryStrategy'
+          service: 'App\Shared\Infrastructure\RetryStrategy\BoundedRetryStrategy'
         failure_transport: dead-domain-events
 
-      # Terminal DLQ for domain events that cannot be retried safely.
+      # No worker reads it. A replay (docs/operational.md) that fails starts the attempts again, and a
+      # message that still cannot be read goes back to the end, so a replay never loses an event.
       dead-domain-events:
         dsn: '%env(DEAD_DOMAIN_EVENTS_TRANSPORT_DSN)%'
+        options: *dead-letters
+        retry_strategy: *no-retry
+        failure_transport: failed-domain-events
 
-      # Shared async transport for proactive cache refresh work.
+      # Commands that fill the cache again after a change.
       cache-refresh:
         dsn: '%env(CACHE_REFRESH_TRANSPORT_DSN)%'
-        options:
-          auto_setup: true
-
-        retry_strategy:
-          max_retries: 3
-          delay: 60000
-          multiplier: 2
-          max_delay: 0
-
+        retry_strategy: *no-retry
         failure_transport: failed-cache-refresh
 
+      # No dead letters: the next read fills the cache too, and every entry expires.
       failed-cache-refresh:
         dsn: '%env(FAILED_CACHE_REFRESH_TRANSPORT_DSN)%'
         retry_strategy:
           max_retries: 3
-          delay: 300000
-          multiplier: 2
-          max_delay: 1800000
+          delay: 1000
+          multiplier: 5
 
     routing:
       # Route domain event envelopes to async transport
