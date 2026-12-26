@@ -35,6 +35,10 @@ RUN <<-EOF
 	rm -rf /var/lib/apt/lists/*
 EOF
 
+# PHP unloads its extensions before it ends. A thread of the Kafka client that still runs then has no
+# code any more, and the process ends with a segmentation fault after its work is done.
+ENV ZEND_DONT_UNLOAD_MODULES=1
+
 COPY --link frankenphp/conf.d/10-app.ini $PHP_INI_DIR/app.conf.d/
 COPY --link --chmod=755 frankenphp/docker-entrypoint.sh /usr/local/bin/docker-entrypoint
 COPY --link --chmod=755 frankenphp/healthcheck.php /usr/local/bin/frankenphp-healthcheck
