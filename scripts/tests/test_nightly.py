@@ -8,7 +8,7 @@ import pytest
 
 SCRIPT = Path(__file__).resolve().parents[1] / "ci" / "nightly.sh"
 FAKE_GH = """#!/usr/bin/env bash
-if [ "$2" = repos/org/name/commits/main ]; then echo "$MAIN"
+if [ "$2" = repos/org/name/commits/main ]; then [ -n "$MAIN" ] && echo "$MAIN"
 elif [ "${3:-}" = --jq ]; then jq -r "$4" "$ANSWER"
 else echo "$*" >> "$CALLS"; fi
 """
@@ -87,6 +87,11 @@ def test_a_new_attempt_of_an_old_commit_leaves_the_issue(nightly, result):
     answer = [{"number": 5, "title": "The nightly run failed"}]
     status, output, calls = nightly(answer, "report", result, main="new", attempt="2")
     assert (status, output, calls) == (0, "nightly: an old commit, the issue stays as it is", "")
+
+
+def test_a_new_attempt_fails_when_github_does_not_name_main(nightly):
+    status, output, calls = nightly([], "report", "Bats=failure", main="", attempt="2")
+    assert (status, output, calls) == (1, "", "")
 
 
 @pytest.mark.parametrize(("main", "attempt"), [("new", "1"), ("abc", "2")])
