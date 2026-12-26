@@ -368,6 +368,11 @@ services:
       - { name: 'doctrine.event_listener', event: 'onFlush' }
       - { name: 'doctrine.event_listener', event: 'postFlush' }
 
+  App\Core\Customer\Infrastructure\EventListener\CustomerAuditListener:
+    tags:
+      - { name: 'doctrine.event_listener', event: 'onFlush' }
+      - { name: 'doctrine.event_listener', event: 'postFlush' }
+
   App\Shared\Infrastructure\Resolver\CacheInvalidationTagResolver:
     arguments:
       $resolvers: !tagged_iterator 'app.cache_invalidation_resolver'

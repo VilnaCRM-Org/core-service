@@ -49,6 +49,12 @@ final readonly class IdempotentExecutor implements IdempotentExecutorInterface
             AND claim_token = :claim_token AND processed_at IS NULL
         SQL;
 
+    private const PURGE = <<<'SQL'
+        DELETE FROM processed_messages
+        WHERE tenant_id = :tenant_id
+            AND claimed_at < CURRENT_TIMESTAMP - INTERVAL '14 days'
+        SQL;
+
     public function __construct(
         private Connection $connection,
         private TenantIdResolverInterface $tenantIdResolver,
@@ -68,6 +74,11 @@ final readonly class IdempotentExecutor implements IdempotentExecutorInterface
         }
 
         $this->executeOnce($messageId, $handler, $effect);
+    }
+
+    public function purge(): int
+    {
+        return $this->run(self::PURGE, ['tenant_id' => $this->tenantIdResolver->resolve()]);
     }
 
     /**

@@ -20,4 +20,11 @@ interface IdempotentExecutorInterface
      * @throws MessageInProgressException another delivery of the message runs the effect right now
      */
     public function execute(string $messageId, string $handler, callable $effect): void;
+
+    /**
+     * Forgets every message that no topic can deliver again.
+     *
+     * @return int the number of forgotten messages
+     */
+    public function purge(): int;
 }

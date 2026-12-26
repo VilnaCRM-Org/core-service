@@ -119,6 +119,28 @@ final class IdempotentExecutorTest extends KernelTestCase
         ));
     }
 
+    public function testForgetsAMessageAfterFourteenDays(): void
+    {
+        $executor = $this->executor();
+        $executor->execute($this->messageId, 'first', $this->effect(...));
+
+        $this->expireClaim('13 days');
+        $executor->purge();
+        self::assertSame(1, $this->rememberedMessages());
+
+        $this->expireClaim('15 days');
+        $executor->purge();
+        self::assertSame(0, $this->rememberedMessages());
+    }
+
+    private function rememberedMessages(): int
+    {
+        return $this->connection->fetchOne(
+            'SELECT count(*) FROM processed_messages WHERE message_id = ?',
+            [$this->messageId]
+        );
+    }
+
     private function effect(): void
     {
         ++$this->runs;

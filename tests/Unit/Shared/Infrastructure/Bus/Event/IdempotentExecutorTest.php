@@ -99,6 +99,16 @@ final class IdempotentExecutorTest extends UnitTestCase
         self::assertSame([], $this->statements);
     }
 
+    public function testForgetsTheOldMessagesOfTheTenant(): void
+    {
+        $this->claimSucceeds(3);
+
+        self::assertSame(3, $this->executor()->purge());
+        self::assertSame(['DELETE'], $this->verbs());
+        self::assertSame(['tenant_id'], array_keys($this->statements[0][1]));
+        self::assertSame(['tenant_id' => 'tenant_id'], $this->statements[0][2]);
+    }
+
     private function claimSucceeds(int $rows): void
     {
         $this->connection->method('executeStatement')->willReturnCallback(
