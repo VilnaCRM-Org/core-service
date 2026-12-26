@@ -46,7 +46,10 @@ tests:
     interval: 1m
     input_series:
       - { series: 'up{namespace="core-service",pod="core-service-a-1"}', values: 1x60 }
-      - { series: 'event_subscriber_failures_total{namespace="core-service"}', values: 1x5 _x15 1x40 }
+      - {
+          series: 'event_subscriber_failures_total{namespace="core-service"}',
+          values: 1x5 _x15 1x40,
+        }
     promql_expr_test:
       # The counter starts again after a restart, and one event is all that happens.
       - expr: count by (alertname) (ALERTS{alertstate="firing"})
@@ -58,7 +61,10 @@ tests:
     interval: 1m
     input_series:
       - { series: 'up{namespace="core-service",pod="core-service-a-1"}', values: 1x60 }
-      - { series: 'messaging_dispatch_failures_total{namespace="core-service"}', values: 1x5 _x15 1x40 }
+      - {
+          series: 'messaging_dispatch_failures_total{namespace="core-service"}',
+          values: 1x5 _x15 1x40,
+        }
     promql_expr_test:
       # The counter starts again after a restart, and one event is all that happens.
       - expr: count by (alertname) (ALERTS{alertstate="firing"})

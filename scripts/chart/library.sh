@@ -56,7 +56,7 @@ fi
 
 work_dir="$(mktemp -d)"
 trap 'rm -rf "${work_dir}"' EXIT
-fetch=(curl --fail --silent --show-error --location --proto '=https' --retry 3 --max-time 60)
+fetch=(curl --fail --silent --show-error --location --proto '=https' --retry 6 --max-time 60)
 # The registry wants a token for a public package too; this anonymous one is no credential.
 token="$("${fetch[@]}" "https://ghcr.io/token?scope=repository:${path}:pull" | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["token"])')"
 "${fetch[@]}" --header "Authorization: Bearer ${token}" --header 'Accept: application/vnd.oci.image.manifest.v1+json' \

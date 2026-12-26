@@ -4,11 +4,10 @@ on:
   pull_request:
 
 # Pull-request workflow: it cannot use the org-deploy-app environment (main only),
-# so it uses the default token with the least permissions (#370). Super-linter
-# writes commit statuses; nothing here pushes.
+# so it uses the default token with the least permissions (#370). Nothing here
+# writes: the findings of Super-Linter are in the log of its step.
 permissions:
   contents: read
-  statuses: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -46,6 +45,7 @@ jobs:
           VALIDATE_JAVASCRIPT_PRETTIER: true
           FIX_JAVASCRIPT_PRETTIER: true
           VALIDATE_ALL_CODEBASE: true
+          MULTI_STATUS: false
           GITHUB_TOKEN: ${{ github.token }}
 
       - name: Fail when the linters changed files of this pull request

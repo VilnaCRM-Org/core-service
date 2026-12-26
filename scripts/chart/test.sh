@@ -41,7 +41,7 @@ if "${helm[@]}" template core-service . > /dev/null 2>&1; then
 fi
 
 checker="${work}/platform_chart_admission.py"
-curl --fail --silent --show-error --location --proto '=https' --retry 3 --max-time 60 --output "${checker}" \
+curl --fail --silent --show-error --location --proto '=https' --retry 6 --max-time 60 --output "${checker}" \
   "https://raw.githubusercontent.com/VilnaCRM-Org/bootstrap-infrastructure/${CHECKER_COMMIT}/scripts/platform_chart_admission.py"
 sha256sum --check --strict --status <<< "${CHECKER_SHA256}  ${checker}"
 
