@@ -1,0 +1,73 @@
+"""scripts/ci/nightly.sh with a fake `gh`, which applies the jq filter to a prepared answer and notes the other calls."""
+import json
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+
+SCRIPT = Path(__file__).resolve().parents[1] / "ci" / "nightly.sh"
+FAKE_GH = '#!/usr/bin/env bash\nif [ "${3:-}" = --jq ]; then jq -r "$4" "$ANSWER"; else echo "$*" >> "$CALLS"; fi\n'
+
+
+@pytest.fixture
+def nightly(tmp_path):
+    def run(answer, *arguments, event="schedule"):
+        (tmp_path / "gh").write_text(FAKE_GH, encoding="utf-8")
+        (tmp_path / "gh").chmod(0o755)
+        (tmp_path / "answer").write_text(json.dumps(answer), encoding="utf-8")
+        calls = tmp_path / "calls"
+        calls.write_text("", encoding="utf-8")
+        environment = {
+            "PATH": f"{tmp_path}:{os.environ['PATH']}", "ANSWER": str(tmp_path / "answer"), "CALLS": str(calls),
+            "GITHUB_REPOSITORY": "org/name", "GITHUB_REF_NAME": "main", "GITHUB_SHA": "abc", "GITHUB_RUN_ID": "7",
+            "GITHUB_SERVER_URL": "https://github.com", "GITHUB_EVENT_NAME": event,
+        }
+        done = subprocess.run([str(SCRIPT), *arguments], env=environment, capture_output=True, text=True)
+        return done.returncode, done.stdout.strip(), calls.read_text(encoding="utf-8")
+
+    return run
+
+
+@pytest.mark.parametrize(
+    ("runs", "event", "expected"),
+    [
+        ([{"conclusion": "success", "head_sha": "abc"}], "schedule", "run=false"),
+        ([{"conclusion": "success", "head_sha": "abc"}], "workflow_dispatch", "run=true"),
+        ([{"conclusion": "failure", "head_sha": "abc"}], "schedule", "run=true"),
+        ([{"conclusion": "success", "head_sha": "old"}], "schedule", "run=true"),
+        ([], "schedule", "run=true"),
+    ],
+)
+def test_skips_only_a_commit_that_was_green(nightly, runs, event, expected):
+    assert nightly({"workflow_runs": runs}, "changes", event=event)[:2] == (0, expected)
+
+
+def test_a_failure_opens_one_issue(nightly):
+    status, output, calls = nightly([{"number": 3, "title": "Another"}], "report", "Bats=failure", "Infection=success")
+    assert (status, output) == (0, "nightly: opened an issue")
+    assert "api repos/org/name/issues -f title=The nightly run failed" in calls
+    assert "https://github.com/org/name/actions/runs/7" in calls
+    assert "- Bats: failure" in calls
+    assert "Infection" not in calls
+
+
+def test_a_second_failure_updates_the_open_issue(nightly):
+    status, output, calls = nightly([{"number": 5, "title": "The nightly run failed"}], "report", "Bats=skipped")
+    assert (status, output) == (0, "nightly: updated issue 5")
+    assert "issues/5/comments" in calls
+
+
+def test_a_green_run_closes_the_issue(nightly):
+    status, output, calls = nightly([{"number": 5, "title": "The nightly run failed"}], "report", "Bats=success")
+    assert (status, output) == (0, "nightly: closed issue 5")
+    assert "api -X PATCH repos/org/name/issues/5 -f state=closed" in calls
+
+
+def test_a_green_run_without_an_issue_changes_nothing(nightly):
+    assert nightly([], "report", "Bats=success") == (0, "nightly: green", "")
+
+
+@pytest.mark.parametrize("arguments", [(), ("report",)])
+def test_wrong_usage_fails(nightly, arguments):
+    assert nightly([], *arguments)[0] == 2

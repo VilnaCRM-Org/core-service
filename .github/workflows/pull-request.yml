@@ -1,0 +1,78 @@
+name: pull request checks
+
+# These checks share a job, because starting the application takes longer than most of them. Each has its
+# own step, and a failed one does not stop the next. The slow tests are in nightly.yml.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static:
+    name: Static checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      # The report of Psalm.
+      security-events: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+
+      - name: Validate documentation
+        if: ${{ !cancelled() }}
+        run: make docs-check
+
+      - name: Check the shard-ready rules
+        if: ${{ !cancelled() }}
+        run: make shard-rules
+
+      - name: Check for removed technologies
+        if: ${{ !cancelled() }}
+        run: make forbid-legacy-stack
+
+      - name: Start application services
+        id: start
+        if: ${{ !cancelled() }}
+        run: make ensure-test-services
+
+      - name: Run Psalm
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        run: make psalm
+
+      - name: Psalm Security Analysis
+        id: taint
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        run: |
+          make psalm-security-report
+          docker compose cp php:/srv/app/results.sarif ./results.sarif
+
+      # The token of Dependabot and of a fork may not write.
+      - name: Upload Security Analysis results to GitHub
+        if: >-
+          ${{ !cancelled() && steps.taint.outcome == 'success' && !startsWith(github.actor, 'dependabot') &&
+          github.event.pull_request.head.repo.full_name == github.repository }}
+        uses: github/codeql-action/upload-sarif@dd903d2e4f5405488e5ef1422510ee31c8b32357
+        with:
+          sarif_file: results.sarif
+
+      - name: Run Deptrac
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        run: make deptrac
+
+      - name: Validate OpenAPI spec
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        run: make validate-openapi-spec
+
+      # It may change files, so it comes last.
+      - name: Run PHP Insights checks
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        run: make phpinsights

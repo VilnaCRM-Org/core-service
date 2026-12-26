@@ -59,11 +59,10 @@ load 'bats-assert/load'
 }
 
 @test "deptrac workflow uses Makefile startup and deptrac entrypoints" {
-  run cat .github/workflows/deptrac.yml
+  run cat .github/workflows/pull-request.yml
   assert_success
-  assert_output --partial 'run: make start'
+  assert_output --partial 'run: make ensure-test-services'
   assert_output --partial 'run: make deptrac'
-  assert_output --partial 'run: make down'
   refute_output --partial 'docker compose up --detach --wait php'
   refute_output --partial 'vendor/bin/deptrac'
   refute_output --partial 'composer install'
@@ -71,21 +70,20 @@ load 'bats-assert/load'
 }
 
 @test "psalm workflow uses Makefile startup and analysis entrypoints" {
-  run sed -n '/Start application services/,/Upload Security Analysis results to GitHub/p' .github/workflows/psalm.yml
+  run sed -n '/Start application services/,/Upload Security Analysis results to GitHub/p' .github/workflows/pull-request.yml
   assert_success
-  assert_output --partial 'run: make start'
+  assert_output --partial 'run: make ensure-test-services'
   assert_output --partial 'run: make psalm'
-  assert_output --partial 'run: make psalm-security-report'
+  assert_output --partial 'make psalm-security-report'
   refute_output --partial 'docker compose up --detach --wait php'
   refute_output --partial 'vendor/bin/psalm'
 }
 
 @test "phpinsights workflow uses Makefile startup and analysis entrypoints" {
-  run sed -n '/Start application services/,$p' .github/workflows/phpinsights.yml
+  run sed -n '/Start application services/,$p' .github/workflows/pull-request.yml
   assert_success
-  assert_output --partial 'run: make start'
+  assert_output --partial 'run: make ensure-test-services'
   assert_output --partial 'run: make phpinsights'
-  assert_output --partial 'run: make down'
   refute_output --partial 'docker compose up --detach --wait php'
   refute_output --partial 'vendor/bin/phpinsights'
   refute_output --partial 'composer install'

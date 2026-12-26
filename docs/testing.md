@@ -105,7 +105,7 @@ make memory-tests
 make ci
 ```
 
-GitHub Actions runs this suite through `.github/workflows/memory-tests.yml` as separate `Memory leak tests (dev env)`, `Memory leak tests (test env)`, and `Memory leak tests (prod env)` checks. The workflow boots the FrankenPHP worker stack for each environment using only `make` entrypoints, executes the object-level PHPUnit memory suite in the test-environment job, reruns the K6 smoke suite against the live worker in every environment, and fails if the memory-support helper coverage drops below 100% or if the worker memory guardrail detects sustained growth across the soak loop. The guardrail smooths each checkpoint with multiple `docker stats` reads so borderline failures are driven by real sustained growth instead of a single noisy sample, and it allows the workflow to require extra warmup passes before the measured baseline in environments that still finish lazy dev-only initialization after the first endpoint sweep.
+GitHub Actions runs the object-level suite through `.github/workflows/memory-tests.yml` on each pull request that is ready for review, and fails if the coverage of the memory-support helpers drops below 100%. The `Memory soak` jobs of `.github/workflows/nightly.yml` rerun the K6 smoke suite against the live worker in the dev, test and prod environment every night, and fail if the worker memory guardrail detects sustained growth across the soak loop. Both boot the FrankenPHP worker stack with `make` entrypoints only. The guardrail smooths each checkpoint with multiple `docker stats` reads so borderline failures are driven by real sustained growth instead of a single noisy sample, and it allows the workflow to require extra warmup passes before the measured baseline in environments that still finish lazy dev-only initialization after the first endpoint sweep.
 
 The development-environment row intentionally uses `APP_ENV=dev` with `APP_DEBUG=0` and disables the `watch` helper snippet during the leak gate. Symfony allows `APP_ENV` and `APP_DEBUG` to vary independently, and this keeps the gate focused on the long-running worker contract instead of profiler/debug collectors or file watchers. The workflow still covers the dev kernel and full endpoint inventory, but it does so without the development-only diagnostics that intentionally retain extra request metadata.
 
@@ -136,11 +136,25 @@ make schemathesis-validate SCHEMATHESIS_MAX_EXAMPLES=10
 
 In GitHub Actions, the dedicated Schemathesis workflow follows the same Docker-first path by starting the application with `make start` before invoking the validation target. It also uses 10 generated inputs per operation: with the default of 5, an operation can miss every existing id by chance, and Schemathesis then reports a warning that fails the run.
 
+## What Runs When in GitHub Actions
+
+| When                                                   | Checks                                                                                                                                                                                                                                                    |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Every pull request                                     | `Static checks` (documentation, shard-ready rules, Psalm with the security analysis, Deptrac, Spectral, PHP Insights), `symfony-checks` (with the security advisories), PHPUnit, Behat, Schemathesis, K6 smoke tests, the diffs of both API specs, `lint` |
+| A pull request that is ready for review                | `Database checks` (migrations, PgBouncer, Citus) and the memory suite                                                                                                                                                                                     |
+| Every night on `main`, `.github/workflows/nightly.yml` | All Bats suites, the mutation tests and the memory soak                                                                                                                                                                                                   |
+
+The nightly run skips a commit that was green in the last run. A failure opens the issue `The nightly run failed`, or adds a comment to it, and the next green run closes it. Start a run by hand with:
+
+```bash
+gh workflow run nightly.yml --repo VilnaCRM-Org/core-service --ref main
+```
+
 ## Mutation Testing
 
 Mutation testing is a rigorous approach to testing that involves making small, deliberate modifications to our code (mutants) to verify that our tests can detect these changes. This method helps in evaluating the quality and effectiveness of our test suites.
 
-We have **0** escaped and uncovered mutants in Core Service. You can check [this](https://github.com/VilnaCRM-Org/core-service/actions) GitHub CI workflow to see the results of the latest Mutation test execution.
+We have **0** escaped and uncovered mutants in Core Service. The [nightly run](https://github.com/VilnaCRM-Org/core-service/actions/workflows/nightly.yml) shows the latest result. Pull requests do not run mutation tests, so run `make infection` before you push a change of the code or its unit tests.
 
 ### Tools
 

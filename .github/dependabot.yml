@@ -10,6 +10,10 @@ updates:
       all-deps:
         patterns:
           - '*'
+      security:
+        applies-to: security-updates
+        patterns:
+          - '*'
     commit-message:
       prefix: 'feat'
       prefix-development: 'chore'
@@ -23,6 +27,10 @@ updates:
       - 'Kravalg'
     groups:
       all-deps:
+        patterns:
+          - '*'
+      security:
+        applies-to: security-updates
         patterns:
           - '*'
     commit-message:

@@ -1,0 +1,45 @@
+name: Database checks
+
+# Not for a draft: the checks start when the pull request becomes ready.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  database:
+    name: Database checks
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+
+      - name: Start application services
+        id: start
+        run: make ensure-test-services
+
+      - name: Compare the migrations with the mapping
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        run: make migrations-diff-check
+
+      - name: Run the integration tests through PgBouncer
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        run: make integration-tests-pooler
+
+      - name: Distribute the migrated schema with Citus
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        run: make citus-guard
+
+      - name: Prove that the Citus guard rejects broken tables
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        run: make citus-guard-negative
