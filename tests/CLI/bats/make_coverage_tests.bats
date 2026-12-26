@@ -47,7 +47,7 @@ load 'bats-assert/load'
   assert_success
   assert_output --partial 'run: make start'
   assert_output --partial 'run: make coverage-xml'
-  assert_output --partial 'files: coverage/coverage.xml'
+  assert_output --partial 'files: /tmp/coverage.xml'
   assert_output --partial 'run: make down'
   refute_output --partial 'composer install'
   refute_output --partial 'setup-php'
