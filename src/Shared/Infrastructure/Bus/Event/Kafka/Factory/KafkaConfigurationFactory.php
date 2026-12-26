@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Shared\Infrastructure\Bus\Event\Kafka\Factory;
 
+use InvalidArgumentException;
 use Psr\Log\LoggerInterface;
 use Psr\Log\LogLevel;
 use RdKafka\Conf;
@@ -78,6 +79,8 @@ final readonly class KafkaConfigurationFactory
      */
     private function configuration(array $settings): Conf
     {
+        $this->refuseAPasswordWithoutEncryption();
+
         $configuration = new Conf();
         // Without it the library writes plain text to stderr, past the JSON log.
         $configuration->setLogCb($this->log(...));
@@ -89,6 +92,7 @@ final readonly class KafkaConfigurationFactory
             'sasl.username' => $this->saslUsername,
             'sasl.password' => $this->saslPassword,
             'ssl.ca.location' => $this->caFile,
+            'ssl.endpoint.identification.algorithm' => 'https',
             ...$settings,
         ], static fn (string $value): bool => $value !== '');
         foreach ($configured as $name => $value) {
@@ -96,6 +100,15 @@ final readonly class KafkaConfigurationFactory
         }
 
         return $configuration;
+    }
+
+    private function refuseAPasswordWithoutEncryption(): void
+    {
+        if ($this->saslPassword !== '' && $this->securityProtocol !== 'sasl_ssl') {
+            throw new InvalidArgumentException(
+                'KAFKA_SASL_PASSWORD needs KAFKA_SECURITY_PROTOCOL=sasl_ssl.'
+            );
+        }
     }
 
     private function log(object $_client, int $level, string $facility, string $message): void

@@ -21,6 +21,10 @@ tests:
         values: 0+600x12001
       - series: container_cpu_usage_seconds_total{namespace="databases",pod="core-db-1",container="postgres"}
         values: 0+30x12001
+      - series: container_cpu_usage_seconds_total{namespace="databases",pod="core-db-2",container="postgres"}
+        values: 0+3x12001
+      - series: kube_pod_container_resource_limits{exported_namespace="databases",exported_pod="core-db-2",container="postgres",resource="cpu"}
+        values: 1x12001
       - series: kube_pod_container_resource_limits{exported_namespace="databases",exported_pod="core-db-1",container="postgres",resource="cpu"}
         values: 1x12001
       - {
@@ -58,6 +62,10 @@ tests:
         values: 0+600x12001
       - series: container_cpu_usage_seconds_total{namespace="databases",pod="core-db-1",container="postgres"}
         values: 0+30x12001
+      - series: container_cpu_usage_seconds_total{namespace="databases",pod="core-db-2",container="postgres"}
+        values: 0+3x12001
+      - series: kube_pod_container_resource_limits{exported_namespace="databases",exported_pod="core-db-2",container="postgres",resource="cpu"}
+        values: 1x12001
       - series: kube_pod_container_resource_limits{exported_namespace="databases",exported_pod="core-db-1",container="postgres",resource="cpu"}
         values: 1x12001
       - {
@@ -96,6 +104,10 @@ tests:
         values: 0+600x12001
       - series: container_cpu_usage_seconds_total{namespace="databases",pod="core-db-1",container="postgres"}
         values: 0+30x12001
+      - series: container_cpu_usage_seconds_total{namespace="databases",pod="core-db-2",container="postgres"}
+        values: 0+3x12001
+      - series: kube_pod_container_resource_limits{exported_namespace="databases",exported_pod="core-db-2",container="postgres",resource="cpu"}
+        values: 1x12001
       - series: kube_pod_container_resource_limits{exported_namespace="databases",exported_pod="core-db-1",container="postgres",resource="cpu"}
         values: 1x12001
       - {
@@ -134,6 +146,10 @@ tests:
         values: 0+600x12001
       - series: container_cpu_usage_seconds_total{namespace="databases",pod="core-db-1",container="postgres"}
         values: 0+39x12001
+      - series: container_cpu_usage_seconds_total{namespace="databases",pod="core-db-2",container="postgres"}
+        values: 0+3x12001
+      - series: kube_pod_container_resource_limits{exported_namespace="databases",exported_pod="core-db-2",container="postgres",resource="cpu"}
+        values: 1x12001
       - series: kube_pod_container_resource_limits{exported_namespace="databases",exported_pod="core-db-1",container="postgres",resource="cpu"}
         values: 1x12001
       - {
@@ -172,6 +188,10 @@ tests:
         values: 0+600x12001
       - series: container_cpu_usage_seconds_total{namespace="databases",pod="core-db-1",container="postgres"}
         values: 0+48x12001
+      - series: container_cpu_usage_seconds_total{namespace="databases",pod="core-db-2",container="postgres"}
+        values: 0+3x12001
+      - series: kube_pod_container_resource_limits{exported_namespace="databases",exported_pod="core-db-2",container="postgres",resource="cpu"}
+        values: 1x12001
       - series: kube_pod_container_resource_limits{exported_namespace="databases",exported_pod="core-db-1",container="postgres",resource="cpu"}
         values: 1x12001
       - {
@@ -192,6 +212,8 @@ tests:
         exp_samples:
           - { labels: '{alertname="CoreServiceScaleOutInstance"}', value: 1 }
           - { labels: '{alertname="CoreServiceScaleOutReadReplica"}', value: 1 }
+      # Two days are no week.
+      - { expr: 'ALERTS{alertname!="CoreServiceScaleOutStandby"}', eval_time: 48h, exp_samples: [] }
 
   - name: a cold cache is step 3
     interval: 1m
@@ -211,6 +233,10 @@ tests:
         values: 0+600x12001
       - series: container_cpu_usage_seconds_total{namespace="databases",pod="core-db-1",container="postgres"}
         values: 0+30x12001
+      - series: container_cpu_usage_seconds_total{namespace="databases",pod="core-db-2",container="postgres"}
+        values: 0+3x12001
+      - series: kube_pod_container_resource_limits{exported_namespace="databases",exported_pod="core-db-2",container="postgres",resource="cpu"}
+        values: 1x12001
       - series: kube_pod_container_resource_limits{exported_namespace="databases",exported_pod="core-db-1",container="postgres",resource="cpu"}
         values: 1x12001
       - {
@@ -249,6 +275,10 @@ tests:
         values: 0+600x12001
       - series: container_cpu_usage_seconds_total{namespace="databases",pod="core-db-1",container="postgres"}
         values: 0+30x12001
+      - series: container_cpu_usage_seconds_total{namespace="databases",pod="core-db-2",container="postgres"}
+        values: 0+3x12001
+      - series: kube_pod_container_resource_limits{exported_namespace="databases",exported_pod="core-db-2",container="postgres",resource="cpu"}
+        values: 1x12001
       - series: kube_pod_container_resource_limits{exported_namespace="databases",exported_pod="core-db-1",container="postgres",resource="cpu"}
         values: 1x12001
       - {
@@ -268,3 +298,11 @@ tests:
         eval_time: 200h
         exp_samples:
           - { labels: '{alertname="CoreServiceScaleOutInstance"}', value: 1 }
+
+  - name: a database without any instance is step 1
+    interval: 1h
+    input_series: [{ series: 'up{namespace="other"}', values: 1x10 }]
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 5h
+        exp_samples: [{ labels: '{alertname="CoreServiceScaleOutStandby"}', value: 1 }]

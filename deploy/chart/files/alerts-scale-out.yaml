@@ -6,7 +6,7 @@ groups:
       - alert: CoreServiceScaleOutStandby
         expr: |
           max(cnpg_pg_replication_lag{namespace="databases",pod=~"core-db-[0-9]+"}) > 5
-          or count(cnpg_collector_up{namespace="databases",pod=~"core-db-[0-9]+"} == 1) < 2
+          or (count(cnpg_collector_up{namespace="databases",pod=~"core-db-[0-9]+"} == 1) or vector(0)) < 2
         for: 15m
         labels: { severity: info, owner: core-service }
         annotations:
@@ -14,14 +14,32 @@ groups:
           runbook_url: https://github.com/VilnaCRM-Org/core-service/blob/main/docs/operational.md#coreservicescaleoutstandby
       - alert: CoreServiceScaleOutReadReplica
         expr: |
-          avg_over_time((sum(rate(container_cpu_usage_seconds_total{namespace="databases",pod=~"core-db-[0-9]+",container="postgres"}[5m])) / sum(kube_pod_container_resource_limits{exported_namespace="databases",exported_pod=~"core-db-[0-9]+",container="postgres",resource="cpu"}))[7d:1h]) > 0.6
+          (
+            max by (pod) (avg_over_time((
+              sum by (pod) (rate(container_cpu_usage_seconds_total{namespace="databases",pod=~"core-db-[0-9]+",container="postgres"}[5m]))
+              / sum by (pod) (label_replace(kube_pod_container_resource_limits{exported_namespace="databases",exported_pod=~"core-db-[0-9]+",container="postgres",resource="cpu"}, "pod", "$1", "exported_pod", "(.+)"))
+            )[7d:1h])) > 0.6
+            and count_over_time((
+              sum by (pod) (rate(container_cpu_usage_seconds_total{namespace="databases",pod=~"core-db-[0-9]+",container="postgres"}[5m]))
+              / sum by (pod) (label_replace(kube_pod_container_resource_limits{exported_namespace="databases",exported_pod=~"core-db-[0-9]+",container="postgres",resource="cpu"}, "pod", "$1", "exported_pod", "(.+)"))
+            )[7d:1h]) >= 144
+          )
         labels: { severity: info, owner: core-service }
         annotations:
-          summary: Step 2. The database used more than 60 percent of its CPU for a week.
+          summary: Step 2. One instance of the database used more than 60 percent of its CPU for a week.
           runbook_url: https://github.com/VilnaCRM-Org/core-service/blob/main/docs/operational.md#coreservicescaleoutreadreplica
       - alert: CoreServiceScaleOutInstance
         expr: |
-          avg_over_time((sum(rate(container_cpu_usage_seconds_total{namespace="databases",pod=~"core-db-[0-9]+",container="postgres"}[5m])) / sum(kube_pod_container_resource_limits{exported_namespace="databases",exported_pod=~"core-db-[0-9]+",container="postgres",resource="cpu"}))[7d:1h]) > 0.7
+          (
+            max by (pod) (avg_over_time((
+              sum by (pod) (rate(container_cpu_usage_seconds_total{namespace="databases",pod=~"core-db-[0-9]+",container="postgres"}[5m]))
+              / sum by (pod) (label_replace(kube_pod_container_resource_limits{exported_namespace="databases",exported_pod=~"core-db-[0-9]+",container="postgres",resource="cpu"}, "pod", "$1", "exported_pod", "(.+)"))
+            )[7d:1h])) > 0.7
+            and count_over_time((
+              sum by (pod) (rate(container_cpu_usage_seconds_total{namespace="databases",pod=~"core-db-[0-9]+",container="postgres"}[5m]))
+              / sum by (pod) (label_replace(kube_pod_container_resource_limits{exported_namespace="databases",exported_pod=~"core-db-[0-9]+",container="postgres",resource="cpu"}, "pod", "$1", "exported_pod", "(.+)"))
+            )[7d:1h]) >= 144
+          )
           or sum(rate(cnpg_pg_stat_database_blks_hit{namespace="databases",pod=~"core-db-[0-9]+"}[1d])) / (sum(rate(cnpg_pg_stat_database_blks_hit{namespace="databases",pod=~"core-db-[0-9]+"}[1d])) + sum(rate(cnpg_pg_stat_database_blks_read{namespace="databases",pod=~"core-db-[0-9]+"}[1d]))) < 0.99
           or max(kubelet_volume_stats_used_bytes{namespace="databases",persistentvolumeclaim=~"core-db-[0-9]+"} / kubelet_volume_stats_capacity_bytes{namespace="databases",persistentvolumeclaim=~"core-db-[0-9]+"}) > 0.7
         labels: { severity: info, owner: core-service }

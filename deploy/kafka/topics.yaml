@@ -3,6 +3,9 @@
 # scripts/kafka-init.sh reads this file line by line: one `- name:` for each topic, then one
 # `key: value` on each line below it.
 #
+# The number of replicas is a setting of the cluster and not of this file: the plan wants 3 with 2 in
+# sync in production.
+#
 # The service remembers handled messages for 14 days. A retention must stay below that, except for
 # the dead letters, which nobody consumes without a decision.
 topics:

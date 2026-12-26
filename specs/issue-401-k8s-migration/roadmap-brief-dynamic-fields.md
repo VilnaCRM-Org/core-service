@@ -6,6 +6,15 @@
 
 A tenant adds its own fields to customers, for example `contract.end` as a date. Users write them, filter by them and sort by them, through REST and GraphQL. It is a product feature of about 3 to 4 weeks.
 
+User stories:
+
+1. As an administrator of a tenant, I define a field with a name, a type and its rules, so that my customers carry the data that my business needs.
+2. As a user of a tenant, I read and write these fields with a customer, so that I need no second system.
+3. As a user of a tenant, I filter and sort customers by these fields, so that I find for example the contracts that end this month.
+4. As an administrator, I change or remove a definition and know what happens to the values that exist.
+
+The types are simple values (question 3) and objects that contain them (question 4).
+
 ## What it is not
 
 - **No part of the migration.** No phase from P0 to P5 depends on it, and nothing of it is needed to deploy core-service.

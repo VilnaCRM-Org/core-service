@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Shared\Infrastructure\Bus\Event\Kafka;
 use App\Shared\Infrastructure\Bus\Event\Kafka\Factory\KafkaClientFactory;
 use App\Shared\Infrastructure\Bus\Event\Kafka\Factory\KafkaConfigurationFactory;
 use App\Tests\Unit\UnitTestCase;
+use InvalidArgumentException;
 use Psr\Log\LoggerInterface;
 use Psr\Log\LogLevel;
 use Psr\Log\NullLogger;
@@ -34,6 +35,7 @@ final class KafkaClientFactoryTest extends UnitTestCase
             ...self::LOGIN,
             'metadata.broker.list' => 'localhost:1',
             'client.id' => 'core-service',
+            'ssl.endpoint.identification.algorithm' => 'https',
             'enable.idempotence' => 'true',
             'queue.buffering.max.ms' => '0',
         ], $configuration);
@@ -59,6 +61,14 @@ final class KafkaClientFactoryTest extends UnitTestCase
         self::assertArrayHasKey('rebalance_cb', $configuration);
         self::assertArrayHasKey('stats_cb', $configuration);
         self::assertArrayHasKey('log_cb', $configuration);
+    }
+
+    public function testSendsNoPasswordWithoutEncryption(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        $this->configurationFactory(['sasl.password' => 'password'])
+            ->createForProducer(static fn () => null);
     }
 
     public function testCreatesClientsWithoutALogin(): void

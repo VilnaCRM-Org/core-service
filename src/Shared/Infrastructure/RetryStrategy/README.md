@@ -5,8 +5,8 @@
 ## Transport Flow
 
 1. `domain-events` handles async domain events. Every subscriber runs, also after another one failed.
-2. An event with a failed subscriber moves to `failed-domain-events` at once. Only the subscribers that have not finished it run again.
-3. `BoundedRetryStrategy` tries it five more times, after 1, 5, 25, 125 and 300 seconds.
+2. An event with a failed subscriber moves to `failed-domain-events` at once. It is tried again there without a delay. Only the subscribers that have not finished it run again.
+3. `BoundedRetryStrategy` then tries it five more times, after 1, 5, 25, 125 and 300 seconds.
 4. Then, or at once after a permanent failure, Messenger routes it to `dead-domain-events`.
 
 ## Transient Failures

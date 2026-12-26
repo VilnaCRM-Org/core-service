@@ -37,7 +37,7 @@ Required production values include:
 - `FAILED_CACHE_REFRESH_TRANSPORT_DSN`
 - `CUSTOMER_CACHE_DETAIL_TTL`, `CUSTOMER_CACHE_LOOKUP_TTL`, `CUSTOMER_CACHE_COLLECTION_TTL`, `CUSTOMER_CACHE_REFERENCE_TTL` and `CUSTOMER_CACHE_NEGATIVE_LOOKUP_TTL`
 
-The service has no default for any of them: a missing one fails the first request that needs it. For the chart, the image sets `APP_ENV`, a Secret holds `APP_SECRET`, `DATABASE_URL` and `REDIS_URL`, and `deploy/chart/values.yaml` sets the others. The `KAFKA_*` variables are needed only with a `kafka://` address.
+The service has no default for any of them: a missing one fails the first request that needs it. For the chart, the image sets `APP_ENV`, a Secret holds `APP_SECRET`, `DATABASE_URL` and `REDIS_URL`, and `deploy/chart/values.yaml` sets the others. The `KAFKA_*` variables are needed only with a `kafka://` address. The service refuses a `KAFKA_SASL_PASSWORD` unless `KAFKA_SECURITY_PROTOCOL` is `sasl_ssl`, so the password never leaves it without encryption.
 
 The production image holds none of these values. It runs as an unprivileged user with a read-only file system and writes only to `/tmp`. `make image-check IMAGE=<reference>` proves both.
 
@@ -76,7 +76,7 @@ DATABASE_URL="$DIRECT_DATABASE_URL" php bin/console doctrine:migrations:migrate 
 
 `DIRECT_DATABASE_URL` stands for the URL of the primary, which the migration Job of the chart gets from a Secret of its own ([platform.md](platform.md#database-migrations)). The `DATABASE_URL` of the application points at the pooler, which migrations must not use; see [database.md](database.md#connection-pooling). Do not run destructive schema-drop commands against production databases.
 
-Queue configuration is handled by Symfony Messenger. Ensure the configured queue exists and the worker runtime has permission to consume and acknowledge messages.
+With Kafka, the topics of `deploy/kafka/topics.yaml` must exist before the first message; the service never creates one. The login needs the rights that [platform.md](platform.md#messages) lists.
 
 ## Health and Smoke Checks
 

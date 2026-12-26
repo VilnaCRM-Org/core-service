@@ -12,7 +12,7 @@ metadata:
     {{- include "core-service.workerSelector" . | nindent 4 }}
     app.kubernetes.io/part-of: vilnacrm
 spec:
-  replicas: 1
+  replicas: {{ $w.replicas }}
   revisionHistoryLimit: 3
   # Messages wait in Kafka during a restart, and a second pod would not fit into the quota of test.
   strategy:

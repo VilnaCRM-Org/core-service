@@ -30,7 +30,7 @@ framework:
           max_retries: 0
         failure_transport: failed-domain-events
 
-      # Five more attempts within about eight minutes, then the dead letters. A failure that no
+      # One attempt at once and five delayed ones within about eight minutes, then the dead letters. A failure that no
       # attempt can repair goes there at once.
       failed-domain-events:
         dsn: '%env(FAILED_DOMAIN_EVENTS_TRANSPORT_DSN)%'
@@ -39,10 +39,11 @@ framework:
           service: 'App\Shared\Infrastructure\RetryStrategy\BoundedRetryStrategy'
         failure_transport: dead-domain-events
 
-      # No worker reads it. A replay (docs/operational.md) that fails starts the attempts again, so
-      # a replay never loses an event.
+      # No worker reads it. A replay (docs/operational.md) that fails starts the attempts again, and a
+      # message that still cannot be read goes back to the end, so a replay never loses an event.
       dead-domain-events:
         dsn: '%env(DEAD_DOMAIN_EVENTS_TRANSPORT_DSN)%'
+        options: *dead-letters
         retry_strategy: *no-retry
         failure_transport: failed-domain-events
 

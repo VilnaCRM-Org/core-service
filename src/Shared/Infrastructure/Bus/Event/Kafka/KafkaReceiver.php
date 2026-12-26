@@ -10,11 +10,11 @@ use RdKafka\Message;
 use RdKafka\TopicPartition;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\Messenger\Envelope;
-use Symfony\Component\Messenger\Exception\MessageDecodingFailedException;
 use Symfony\Component\Messenger\Exception\TransportException;
 use Symfony\Component\Messenger\Stamp\DelayStamp;
 use Symfony\Component\Messenger\Transport\Receiver\ReceiverInterface;
 use Symfony\Component\Messenger\Transport\Serialization\SerializerInterface;
+use Throwable;
 
 /**
  * Reads one topic as a member of a consumer group.
@@ -30,6 +30,9 @@ final class KafkaReceiver implements ReceiverInterface
      * polls each topic before every message: a wait on an empty one would slow down all others.
      */
     private const POLL_TIMEOUT_MS = 0;
+
+    /** The longest delay of a retry. A longer one is an error and must not block its partition. */
+    private const MAX_DELAY_MS = 300000;
 
     /** What a poll returns while nothing is wrong with this consumer. */
     private const NOTHING_TO_READ = [
@@ -112,7 +115,9 @@ final class KafkaReceiver implements ReceiverInterface
                 'body' => $message->payload,
                 'headers' => $message->headers ?? [],
             ])->with(new KafkaMessageStamp($message));
-        } catch (MessageDecodingFailedException $exception) {
+        } catch (Throwable $exception) {
+            // Any failure, not only that of the decoder: a wrong type fails elsewhere, and a message
+            // that is not committed would stop the worker again after each restart.
             $this->undecodableMessageHandler->handle($message, $exception);
             $this->consumer()->commit($message);
 
@@ -137,9 +142,10 @@ final class KafkaReceiver implements ReceiverInterface
             return true;
         }
 
-        $sentAt = $envelope->last(KafkaMessageStamp::class)->getMessage()->timestamp;
+        $dueAt = $envelope->last(KafkaMessageStamp::class)->getMessage()->timestamp
+            + min($delay->getDelay(), self::MAX_DELAY_MS);
 
-        return $sentAt + $delay->getDelay() <= $this->clock->now()->format('Uv');
+        return $dueAt <= $this->clock->now()->format('Uv');
     }
 
     private function consumer(): KafkaConsumer

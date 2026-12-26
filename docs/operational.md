@@ -125,9 +125,9 @@ Before the first step:
 | 4    | 25, 50 percent | One day each  | The same, and none of the [scale-out triggers](performance.md#scale-out-path) fires |
 | 5    | 100 percent    |               | After one quiet week, remove the flag from the callers                              |
 
-The times are a proposal. Each step is one pull request that changes the flag, and only the owner merges it. `flags-lint` refuses a step above 5 percent without the signed record.
+The times are a proposal. Each step is one pull request that changes the flag, and only the owner merges it. `flags-lint` of the flag platform must refuse a step above 5 percent without the signed record; that check does not exist yet.
 
-To go back, set the flag to 0. It works within a minute and changes no data. Then do a [rollback](#rollback) if the release is the cause. The last resort is to remove the route from the gateway.
+To go back, set the flag to 0. It changes no data. How fast it works was never measured; the flag platform should need no more than a minute. Then do a [rollback](#rollback) if the release is the cause. The last resort is to remove the route from the gateway.
 
 ### Red gate
 
@@ -200,15 +200,22 @@ Check the brokers, the egress label `vilna.io/egress-kafka` of the pods and the 
 
 ### CoreServiceDeadLetters
 
-A message failed all its retries, or could not be read at all. It stays in `core.events.v1.dlq` for 14 days, and nothing else waits for it. The alert needs the worker, so it cannot fire without `kafka.enabled`.
+An event failed all its attempts, or could not be read at all. It stays in `core.events.v1.dlq` for 14 days, and nothing else waits for it. The alert needs the worker, so it cannot fire without `kafka.enabled`.
 
 1. Find the cause in the logs: search for the event id.
 2. Correct the cause and deploy it.
-3. Send the messages again, from a pod with the same version: `php bin/console messenger:failed:retry --transport=dead-domain-events`.
+3. Handle the messages again, in the pod of the worker:
+
+   ```bash
+   kubectl -n core-service exec -it deploy/core-service-worker -c worker -- \
+     env WORKER_METRICS_FILE= php bin/console messenger:consume dead-domain-events --time-limit=60 -vv
+   ```
+
+   The empty variable keeps the metrics of the worker as they are. Repeat the command while it still handles messages. An event that fails again starts all its attempts again. A message that still cannot be read goes back to the end of the topic, so the log shows it about once a second; correct the service first. Do not use `messenger:failed:retry`: it cannot list the messages of Kafka.
 
 ### CoreServiceEventFailures
 
-An event was not sent, or its handler failed. The request of the user succeeded. **Such an event is lost** when it was not sent, or when there is no Kafka and its handler failed inside the request: find its name and id in the logs and repeat its effect by hand. With Kafka, an event whose handler failed is tried five more times. For a cache event nothing is needed; the entry ends with its lifetime.
+An event was not sent, or its handler failed. The request of the user succeeded. **Such an event is lost** when it was not sent, or when there is no Kafka and its handler failed inside the request: find its name and id in the logs and repeat its effect by hand. With Kafka, an event whose handler failed is tried six more times: at once, and then five times with a delay. For a cache event nothing is needed; the entry ends with its lifetime.
 
 ### CoreServiceWorkerDown
 
@@ -216,7 +223,7 @@ Nothing serves the metrics of the worker for 5 minutes. The requests of users ar
 
 1. `kubectl -n core-service get pods -l app.kubernetes.io/name=core-service-worker`. Two containers must be ready.
 2. Only `metrics` is not ready: the worker still works, but nobody sees it. Read the log of that container.
-3. `worker` restarts: read its log with `--previous`. A restart once an hour is normal, because the worker ends itself after 3600 seconds. The liveness probe ends a worker that has not written its metrics for 2 minutes.
+3. `worker` restarts: read its log with `--previous`. A restart once an hour is normal, because the worker ends itself after 3600 seconds. The liveness probe ends a worker about 3 minutes after it wrote its metrics for the last time.
 
 ### CoreServiceConsumerLag
 
@@ -225,11 +232,11 @@ More than 1000 messages of one topic wait for 10 minutes. One worker handles abo
 1. `core.cache-refresh.v1`: harmless. The next read fills the cache too.
 2. A topic with `.retry`: its messages wait for their delay. Find the failing handler in the logs.
 3. `core.events.v1`: look for a slow or failing handler, and check the database.
-4. The worker is healthy and only too slow: raise `replicas` of the Deployment to at most 3, the number of partitions. The quota of test has no room for a second pod.
+4. The worker is healthy and only too slow: raise `kafka.worker.replicas` in the values file to at most 3, the number of partitions. The quota of test has no room for a second pod.
 
 ### CoreServiceSweepStopped
 
-The sweep `app:cache:reconcile` has not finished for 20 minutes. The worker runs it every 5 minutes. It removes the cache entries of customers that changed in the last 15 minutes, in case a write could not do it.
+The sweep `app:cache:reconcile` has not finished for about 30 minutes. The worker runs it every 5 minutes. It removes the cache entries of customers that changed in the last 15 minutes, and those of all types and statuses, in case a write could not do it.
 
 1. The log of the worker names the error. If the cache does not answer, see [Valkey](#valkey-outage).
 2. After a long backlog the sweep waits for the messages before it. See [CoreServiceConsumerLag](#coreserviceconsumerlag).
@@ -237,15 +244,15 @@ The sweep `app:cache:reconcile` has not finished for 20 minutes. The worker runs
 
 ### CoreServiceScaleOutStandby
 
-For information. The database cluster has fewer than two instances, or its standby is more than 5 seconds behind for 15 minutes. This is step 1 of the [scale-out path](performance.md#scale-out-path). In test one instance is intended, so leave `observability.scaleOut` off there.
+For information. The database cluster has fewer than two running instances, or none, or its standby is more than 5 seconds behind for 15 minutes. This is step 1 of the [scale-out path](performance.md#scale-out-path). In test one instance is intended, so leave `observability.scaleOut` off there.
 
 ### CoreServiceScaleOutReadReplica
 
-For information. The primary used more than 60 percent of its CPU for a week. Read `pg_stat_statements` before you take step 2 of the [scale-out path](performance.md#scale-out-path): it helps only if most of the time is spent on reads.
+For information. One instance, normally the primary, used more than 60 percent of its CPU on average for a week. The rule needs six days of measurements. Read `pg_stat_statements` before you take step 2 of the [scale-out path](performance.md#scale-out-path): it helps only if most of the time is spent on reads.
 
 ### CoreServiceScaleOutInstance
 
-For information. The CPU was above 70 percent for a week, the cache of the database finds less than 99 percent of the blocks, or its volume is 70 percent full. This is step 3 of the [scale-out path](performance.md#scale-out-path). A full volume cannot wait: enlarge it at once.
+For information. The CPU of one instance was above 70 percent for a week, the cache of the database finds less than 99 percent of the blocks, or its volume is 70 percent full. This is step 3 of the [scale-out path](performance.md#scale-out-path). A full volume cannot wait: enlarge it at once.
 
 ### Valkey outage
 

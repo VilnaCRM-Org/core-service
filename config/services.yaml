@@ -9,8 +9,8 @@ parameters:
   app.customer_cache.collection_ttl: '%env(int:CUSTOMER_CACHE_COLLECTION_TTL)%'
   app.customer_cache.reference_ttl: '%env(int:CUSTOMER_CACHE_REFERENCE_TTL)%'
   app.customer_cache.negative_lookup_ttl: '%env(int:CUSTOMER_CACHE_NEGATIVE_LOOKUP_TTL)%'
-  # The lowest level that production writes to stderr
-  env(LOG_LEVEL): 'warning'
+  # The lowest level that production writes to stderr; `notice` holds the audit lines
+  env(LOG_LEVEL): 'notice'
   # Only an environment with Kafka sets these (docs/advanced-configuration.md).
   env(KAFKA_BOOTSTRAP_SERVERS): ''
   env(KAFKA_SECURITY_PROTOCOL): ''

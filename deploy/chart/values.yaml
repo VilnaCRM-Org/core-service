@@ -51,7 +51,9 @@ kafka:
   # The ConfigMap of the platform with the certificate authority of the brokers, key `ca.crt`.
   caConfigMap: kafka-ca
   worker:
-    # One worker for both kinds of messages: 128Mi requested together with its sidecar.
+    # One worker for both kinds of messages: 128Mi requested together with its sidecar. At most 3,
+    # the partitions of a topic; the quota of test has room for one.
+    replicas: 1
     memoryLimit: 128M
     resources:
       requests:

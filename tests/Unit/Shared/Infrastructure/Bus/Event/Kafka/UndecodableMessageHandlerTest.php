@@ -46,7 +46,7 @@ final class UndecodableMessageHandlerTest extends UnitTestCase
         $this->handler('', $producer, $this->expectedLog(''), $metrics)
             ->handle($this->message(), new MessageDecodingFailedException('secret'));
 
-        self::assertSame(1, $metrics->count());
+        self::assertSame(0, $metrics->count());
     }
 
     private function expectedLog(string $deadLetterTopic): LoggerInterface

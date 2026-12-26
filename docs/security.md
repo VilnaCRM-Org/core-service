@@ -80,7 +80,18 @@ Each change of a customer, a type or a status writes one JSON log line with the 
 | `actor_id`                | The user of the access token, or `system` when no request caused the change |
 | `tenant_id`               | The tenant of the change                                                    |
 
-The line never says what was written, so it holds no personal data of a customer. A failed write leaves no line. The lines live as long as the logs of the platform; they are not protected against an administrator of the cluster. `LOG_LEVEL` must be `notice` or lower, as in the chart.
+The line never says what was written, so it holds no personal data of a customer. A failed write leaves no line, and neither does a read. The service changes these records only through the entity manager; a change by SQL or by a bulk query would leave no line either. The lines live as long as the logs of the platform; they are not protected against an administrator of the cluster. `LOG_LEVEL` must be `notice` or lower, as in the chart.
+
+## Personal Data in Messages
+
+An event about a customer holds the e-mail address, because a handler needs it to clear the cache. A cache refresh by e-mail holds it too.
+
+- **Where:** the topics of `deploy/kafka/topics.yaml`. Events stay there for 7 days, dead letters for 14 days, cache refreshes for 1 day. A deleted customer can therefore remain in a topic for up to 14 days.
+- **Error details:** Messenger adds the text and the trace of an exception to a failed message, so a dead letter can hold more than the event.
+- **Who can read:** only the login of core-service and the administrators of Kafka. The platform must give no other service the right to read these topics.
+- **Who can write:** only the login of core-service. The worker believes the tenant that a message names, and messages have no signature. That is enough for one tenant. Before `CORE_TENANCY_MODE=multi`, the messages need a signature.
+- **On the way:** SASL with TLS. The client checks the certificate and the name of the broker.
+- **Logs:** a message that cannot be read is logged with its place in the topic, never with its content.
 
 ## Reporting Security Vulnerabilities
 

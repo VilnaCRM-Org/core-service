@@ -20,6 +20,7 @@ use RdKafka\Message;
 use RdKafka\TopicPartition;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\Exception\InvalidMessageSignatureException;
 use Symfony\Component\Messenger\Exception\MessageDecodingFailedException;
 use Symfony\Component\Messenger\Exception\TransportException;
 use Symfony\Component\Messenger\Stamp\DelayStamp;
@@ -123,16 +124,28 @@ final class KafkaReceiverTest extends UnitTestCase
         $this->receiver->get();
     }
 
-    public function testTakesAnUndecodableMessageOutOfTheTopic(): void
+    /**
+     * @return iterable<string, array{\Throwable}>
+     */
+    public function decoderFailures(): iterable
+    {
+        yield 'no message' => [new MessageDecodingFailedException('bad')];
+        yield 'an array instead of an object' => [new \TypeError('bad')];
+        yield 'no signature' => [new InvalidMessageSignatureException('bad')];
+    }
+
+    /**
+     * @dataProvider decoderFailures
+     */
+    public function testTakesAnUndecodableMessageOutOfTheTopic(\Throwable $failure): void
     {
         $message = $this->message();
         $this->consumer->method('consume')->willReturn($message);
         $this->serializer->method('decode')
-            ->willThrowException(new MessageDecodingFailedException('bad'));
+            ->willThrowException($failure);
         $this->consumer->expects(self::once())->method('commit')->with($message);
 
         self::assertSame([], $this->receiver->get());
-        self::assertSame(1, $this->metrics->count());
     }
 
     public function testHoldsADelayedMessageBackAndPausesItsPartition(): void
@@ -147,6 +160,17 @@ final class KafkaReceiverTest extends UnitTestCase
         $this->clock->sleep(0.001);
         self::assertCount(1, $this->receiver->get());
         self::assertSame([], $this->receiver->get());
+    }
+
+    public function testNoDelayIsLongerThanFiveMinutes(): void
+    {
+        $this->receiveDelayedMessage(1000000000);
+
+        self::assertSame([], $this->receiver->get());
+        $this->clock->sleep(299.999);
+        self::assertSame([], $this->receiver->get());
+        $this->clock->sleep(0.001);
+        self::assertCount(1, $this->receiver->get());
     }
 
     public function testForgetsAWaitingMessageWhenThePartitionsMove(): void
@@ -170,7 +194,7 @@ final class KafkaReceiverTest extends UnitTestCase
         self::assertSame([null, $partitions], $assigned);
     }
 
-    private function receiveDelayedMessage(): void
+    private function receiveDelayedMessage(int $delay = 5000): void
     {
         $this->consumer->method('consume')->willReturnOnConsecutiveCalls(
             $this->message(),
@@ -179,7 +203,7 @@ final class KafkaReceiverTest extends UnitTestCase
         $this->consumer->expects(self::once())->method('pausePartitions')
             ->with(self::callback($this->isPartitionTwo(...)));
         $this->serializer->method('decode')
-            ->willReturn(new Envelope(new \stdClass(), [new DelayStamp(5000)]));
+            ->willReturn(new Envelope(new \stdClass(), [new DelayStamp($delay)]));
     }
 
     /**

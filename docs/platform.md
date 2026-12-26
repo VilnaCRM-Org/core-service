@@ -6,17 +6,17 @@ What the k3s platform of `VilnaCRM-Org/bootstrap-infrastructure` accepts, how `d
 
 ## Stories of epic E15
 
-| Story                             | State                                                                                                                                                                                                                                                                                                                                      |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| S15.1 Security blockers           | List and guard are done, and all five fixes ([security-blockers.md](security-blockers.md))                                                                                                                                                                                                                                                 |
-| S15.2 Mercure, plain HTTP, image  | Done                                                                                                                                                                                                                                                                                                                                       |
-| S15.3 Kafka, UUID v7, worker      | Done in the service and the chart, tested with Kafka and with the production image. Off in the cluster, see [Messages](#messages)                                                                                                                                                                                                          |
-| S15.4 Metrics and probes          | Done, with the [audit log](security.md#audit-log), the metrics of the worker and the ban of SQS outside the load-test harness                                                                                                                                                                                                              |
-| S15.5 Valkey and flags            | Valkey is done ([advanced-configuration.md](advanced-configuration.md#valkey)). The flag platform is not part of this work                                                                                                                                                                                                                 |
-| S15.6 Chart, values, Tilt, routes | Done and checked by rendering, not in a cluster. `deploy/Tiltfile` was never run. It has the [migration Job](#database-migrations) and the message worker; the platform creates the topics                                                                                                                                                 |
-| S15.7 Import of live data         | Not needed: the owner decided on 2026-12-12 that there is no production data and every database starts empty (ADR-47 of bootstrap-infrastructure)                                                                                                                                                                                          |
-| S15.8 Exposure in steps           | Waiting. The [runbook](operational.md#exposure-in-steps) is prepared. It needs a deployed service, the flag platform, closed issues of the blockers, and the token of a test user                                                                                                                                                          |
-| S15.9 Gate and runbooks           | Gate, alerts, [runbooks](operational.md#runbooks) and a dashboard are done and tested without a cluster. The dashboard is off (`observability.dashboards.enabled`), because the platform cannot load one yet. Missing: `deployed-verify.yml` with the status `deploy/verify` (S37.3), which does not exist in bootstrap-infrastructure yet |
+| Story                             | State                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| S15.1 Security blockers           | List and guard are done, and all five fixes ([security-blockers.md](security-blockers.md))                                                                                                                                                                                                                                                                                                                               |
+| S15.2 Mercure, plain HTTP, image  | Done                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| S15.3 Kafka, UUID v7, worker      | Done except for the [shared package, the topic names and the tenant and actor in the envelope](#differences-from-the-texts-of-the-epic), so issue 396 stays open. Tests with Kafka prove one effect for two deliveries. Off in the cluster, see [Messages](#messages)                                                                                                                                                    |
+| S15.4 Metrics and probes          | Done, with the [audit log](security.md#audit-log), the metrics of the worker and the ban of SQS outside the load-test harness                                                                                                                                                                                                                                                                                            |
+| S15.5 Valkey and flags            | Valkey is done ([advanced-configuration.md](advanced-configuration.md#valkey)). The flag platform is not part of this work                                                                                                                                                                                                                                                                                               |
+| S15.6 Chart, values, Tilt, routes | Done and checked by rendering, not in a cluster. `deploy/Tiltfile` was never run. It has the [migration Job](#database-migrations) and the message worker; the platform creates the topics                                                                                                                                                                                                                               |
+| S15.7 Import of live data         | Not needed: the owner decided on 2026-12-12 that there is no production data and every database starts empty (ADR-47 of bootstrap-infrastructure)                                                                                                                                                                                                                                                                        |
+| S15.8 Exposure in steps           | Waiting. The [runbook](operational.md#exposure-in-steps) is prepared. It needs a deployed service, the flag platform, closed issues of the blockers, and the token of a test user                                                                                                                                                                                                                                        |
+| S15.9 Gate and runbooks           | Gate, alerts, [runbooks](operational.md#runbooks) and a dashboard are done and tested without a cluster. The dashboard is off (`observability.dashboards.enabled`), because the platform cannot load one yet. It has the format of Grafana; the plan names Perses, so it must be converted. Missing: `deployed-verify.yml` with the status `deploy/verify` (S37.3), which does not exist in bootstrap-infrastructure yet |
 
 ## Stories of epics E32 and E34
 
@@ -37,9 +37,9 @@ What the k3s platform of `VilnaCRM-Org/bootstrap-infrastructure` accepts, how `d
 | Image               | Only `ghcr.io/vilnacrm-org/<service>` by digest                                     | Argo CD sets the digest from `deploy/chart/release.yaml`. The zero digest of the values files only renders                                                                                                 |
 | Names               | Release `core-service`, namespaces `core-service-test` and `core-service`           | The same                                                                                                                                                                                                   |
 | Canary              | Argo Rollouts; a Job of the Rollouts controller is refused                          | Queries on the metrics of the new pods: scraped, share of 5xx, p95 latency, restarts. No data counts as a failure                                                                                          |
-| Network policies    | Owned by the tenancy, chosen by labels `vilna.io/egress-<class>`                    | The pods carry `databases` and `valkey`. The chart has no NetworkPolicy, because the platform refuses one                                                                                                  |
+| Network policies    | Owned by the tenancy, chosen by labels `vilna.io/egress-<class>`                    | The pods carry `databases` and `valkey`, and with Kafka also `kafka`. The chart has no NetworkPolicy, because the platform refuses one                                                                     |
 | Quota, size `small` | test: 500m CPU, 512Mi requested, 1Gi limit, 10 pods; prod: 1 CPU, 1Gi, 2Gi, 20 pods | Peak during a rollout: test 200m, 384Mi, 768Mi, 2 pods; prod 300m, 576Mi, 1152Mi, 3 pods. With Kafka: test 260m, 512Mi, 1024Mi, 3 pods, which is all the memory there is; prod 360m, 704Mi, 1408Mi, 4 pods |
-| Metrics             | Scrape of allowed ports                                                             | One ServiceMonitor, port 9090, paths `/metrics` and `/metrics/app`                                                                                                                                         |
+| Metrics             | Scrape of allowed ports                                                             | One ServiceMonitor, port 9090, paths `/metrics` and `/metrics/app`. With Kafka a second one for the worker, port 9464                                                                                      |
 | Admission           | Offline checker `platform_chart_admission.py`                                       | One accepted finding, `AD005` for the `SealedSecret`: the checker does not know this kind yet                                                                                                              |
 
 `make chart-test` repeats the comparison: it renders both environments as Argo CD does, checks the schemas, runs the checker of the pinned commit and adds up the quota.
@@ -121,7 +121,7 @@ The service and the chart are ready for Kafka, and the local stack uses it:
 2. **Topics.** `deploy/kafka/topics.yaml`: `core.events.v1` with `.retry` and `.dlq`, and `core.cache-refresh.v1` with `.retry`. The platform creates them.
 3. **Consumer.** It stores each event that a subscriber has finished, in `processed_messages`.
 4. **Metrics of the worker.** The worker writes them to `WORKER_METRICS_FILE`, which a sidecar on port 9464 serves (decision C1 of the epic). A stopped sidecar raises `CoreServiceWorkerDown`.
-5. **Periodic tasks.** The worker also runs two: `app:cache:reconcile` every 5 minutes removes the cache entries of customers that changed recently, and `app:idempotency:purge` once a day removes the entries of `processed_messages` that are older than 14 days.
+5. **Periodic tasks.** The worker also runs two: `app:cache:reconcile` every 5 minutes removes the cache entries of customers that changed recently and those of all types and statuses, and `app:idempotency:purge` once a day removes the entries of `processed_messages` that are older than 14 days.
 
 There is no outbox: an event is lost when the broker is down or the process dies right after a customer is saved. Each write clears the cache itself, so such a loss costs a cache refresh and a count in the metrics.
 
@@ -134,10 +134,21 @@ There is no outbox: an event is lost when the broker is down or the process dies
 
 It handles about 400 cache refreshes per second. The measurement had no TLS to the brokers.
 
+Two separate consumers, measured the same day with 1000 new customers, need 28 MiB each at rest. The one for events needed 36 MiB at most, the one for cache refreshes 39 MiB.
+
+The budget of the service is 0.50 GB of requested memory, read as 0.50 GiB (512 MiB):
+
+| Variant                                                   | Requested in production     | Fits |
+| --------------------------------------------------------- | --------------------------- | ---- |
+| One worker for both kinds of messages, with its sidecar   | 2 × 192 + 128 = 512 MiB     | Yes  |
+| Two workers, one for each kind, each with its own sidecar | 2 × 192 + 2 × 128 = 640 MiB | No   |
+
+A rollout of the service needs 192 MiB more for a short time.
+
 To turn it on:
 
 1. The platform needs Kafka, the tenant entry `kafka: true`, the topics of `deploy/kafka/topics.yaml`, a login for `core-service` and the ConfigMap `kafka-ca` in the namespace.
-2. The login needs: write to all five topics, read from all but `core.events.v1.dlq`, and the consumer groups `core-service.*`.
+2. The login needs: write to all five topics, read from all five (the dead letters only for [a replay](operational.md#coreservicedeadletters)), and the consumer groups `core-service.*`.
 3. Seal `KAFKA_SASL_PASSWORD`, add its name to `credentials.keys`, and set `kafka.enabled` and `kafka.bootstrapServers` in the values file of the environment.
 
 ## Workflow callers
@@ -157,9 +168,13 @@ To turn it on:
 - **The gate cannot roll back.** It runs when the new version already serves all requests; a red gate marks the sync as failed. See [the runbook](operational.md#red-gate).
 - **No autoscaler.** A third replica exceeds the 0.50 GB that the epic gives this service.
 - **No alerts for failed Jobs or a stopped rollout.** The platform does not export these metrics.
-
 - **The sweep of the cache is no CronJob.** The platform refuses a CronJob of a service, so the message worker runs it.
 - **The worker replaces its pod instead of rolling.** A second pod does not fit into the quota of test. Messages wait in Kafka for that time.
+- **An own transport instead of a shared package.** The epic wants one package for all PHP services. No such package exists.
+- **One topic for events.** The epic names `core.customers.v1` and `core.customer-reference.v1`. With one topic, `core.events.v1`, one retry topic and one topic of dead letters are enough. No other service reads it.
+- **The envelope is not the shared one.** It has the class, id, time and data of the event, and the tenant as a header of Messenger. It names no actor, and no contract test checks it. This must change before another service reads the events.
+- **No claim for cache refreshes.** A refresh that arrives twice fills the same entry twice, which does no harm.
+- **No `make worker-smoke`.** The tests with Kafka run in CI. The worker in the production image was tested by hand.
 
 ## Order of the first deploy
 

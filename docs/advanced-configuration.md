@@ -37,7 +37,6 @@ The Core Service utilizes environment variables for configuration to ensure that
 - `STRUCTURIZR_PORT`: The port on which Structurizr is running (for architecture diagrams).
 - `REDIS_URL`: The Valkey server of the cache pools, see [Valkey](#valkey).
 - `MESSAGE_BROKER_ADDRESS`: `host:port` of the message broker for the metric `messaging_broker_up`. Empty: there is no broker to check.
-- `DEAD_DOMAIN_EVENTS_TRANSPORT_DSN`: The Messenger DSN for domain events that failed for good.
 - `LOG_LEVEL`: The lowest level that the production log shows. Above `notice` the [audit log](security.md#audit-log) is lost.
 - `TRUSTED_PROXIES`: The networks whose `X-Forwarded-*` headers count, for Caddy and Symfony. Empty: nobody is trusted.
 - `JWT_ISSUER`: The `iss` of the access tokens that the service accepts.
@@ -93,10 +92,10 @@ You can use `.env.test` and `.env.prod` to override variables for other environm
 Messenger has separate transports for domain events and cache refresh work:
 
 - `domain-events`: new domain events.
-- `failed-domain-events`: events with a failed subscriber. Five more attempts, after 1, 5, 25, 125 and 300 seconds.
+- `failed-domain-events`: events with a failed subscriber. Six more attempts: at once, and after 1, 5, 25, 125 and 300 seconds.
 - `dead-domain-events`: events that failed for good. No worker reads it.
 - `cache-refresh`: commands that fill the cache again after a change.
-- `failed-cache-refresh`: failed cache refreshes. Three more attempts, then the message is dropped, because the next read fills the cache too.
+- `failed-cache-refresh`: failed cache refreshes. Four more attempts, then the message is dropped, because the next read fills the cache too.
 
 A DSN `kafka://<topic>` names only the topic. The brokers and the login come from the `KAFKA_*` variables, so no DSN holds a password. `sync://` handles a message inside the request. In tests `config/packages/messenger.yaml` uses `in-memory://`.
 

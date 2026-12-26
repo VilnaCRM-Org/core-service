@@ -246,7 +246,7 @@
         "worker": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["memoryLimit", "resources", "metricsResources"],
+          "required": ["replicas", "memoryLimit", "resources", "metricsResources"],
           "properties": {
             "memoryLimit": {
               "type": "string",
@@ -257,6 +257,11 @@
             },
             "metricsResources": {
               "type": "object"
+            },
+            "replicas": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 3
             }
           }
         }

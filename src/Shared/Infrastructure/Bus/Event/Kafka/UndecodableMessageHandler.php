@@ -37,6 +37,9 @@ final readonly class UndecodableMessageHandler
                 (string) $message->payload,
                 $message->headers ?? []
             );
+            $this->metricsEmitter->emit(
+                $this->metricFactory->dlqRouting('Undecodable', $exception::class)
+            );
         }
 
         // The place, not the payload: it can hold personal data.
@@ -47,8 +50,5 @@ final readonly class UndecodableMessageHandler
             'dead_letter_topic' => $this->deadLetterTopic,
             'exception_class' => $exception::class,
         ]);
-        $this->metricsEmitter->emit(
-            $this->metricFactory->dlqRouting('Undecodable', $exception::class)
-        );
     }
 }
