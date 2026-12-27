@@ -1,0 +1,18 @@
+# The rules of the platform for a service: no SDK of AWS among the dependencies, and no template sync that
+# changes what belongs to this repository (.templatesyncignore). Not a required check.
+name: service-rules
+
+on:
+  pull_request:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rules:
+    permissions:
+      contents: read
+    uses: VilnaCRM-Org/bootstrap-infrastructure/.github/workflows/service-rules.yml@036cfaf8e260906fcd76efee54c4fb06645e1bb3 # v0.83.0

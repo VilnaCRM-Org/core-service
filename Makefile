@@ -200,6 +200,12 @@ docs-api: ## Generate PHP API reference with PHPDocumentor Docker image
 		$(DOCS_PHPDOC_IMAGE) \
 		--config=phpdoc.dist.xml
 
+pin-check: ## Check that the workflows of VilnaCRM-Org are pinned by commit
+	python3 scripts/check_workflow_pins.py
+
+ci-lanes-check: ## Check that ci-release covers every target that a workflow runs
+	python3 scripts/check_ci_lanes.py
+
 bats: ## Run tests for bash commands
 	$(BATS_BIN) $(BATS_ARGS) $(BATS_FILES)
 
@@ -235,6 +241,9 @@ chart-library: ## Download the pinned library chart of the platform
 
 chart-test: chart-library ## Lint, test and check the Helm chart against the platform
 	bash scripts/chart/test.sh
+
+chart-render: chart-library ## Render the Helm chart of ENV (test or prod) into build/chart-render
+	bash scripts/chart/render.sh "$(ENV)"
 
 chart-readiness: ## Refuse placeholders in the values of CHART_ENV (test or prod)
 	python3 scripts/chart/readiness.py --env $(or $(CHART_ENV),test)
@@ -613,6 +622,9 @@ generate-openapi-spec: ## Generate OpenAPI specification
 generate-graphql-spec: ## Generate GraphQL specification
 	$(EXEC_PHP) php bin/console api:graphql:export --output=.github/graphql-spec/spec
 
+contract-snapshot-check: ensure-test-services ## Fail when a committed API specification is out of date
+	bash scripts/ci/contract-snapshots.sh
+
 validate-openapi-spec: generate-openapi-spec build-spectral-docker ## Generate and lint the OpenAPI spec with Spectral
 	./scripts/validate-openapi-spec.sh
 
@@ -730,6 +742,15 @@ ci: ## Run comprehensive CI checks (excludes bats and load tests)
 	else \
 		echo "✅ CI checks successfully passed!"; \
 	fi
+
+# A target that a workflow runs belongs here, in `ci` or in the list of exemptions (ci-lanes-check).
+CI_RELEASE_TARGETS := ci bats docs-check pin-check ci-lanes-check helper-tests chart-test alerts-test \
+	contract-snapshot-check integration-negative-tests migrations-diff-check integration-tests-pooler \
+	citus-guard citus-guard-negative cache-performance-tests cache-performance-load-tests \
+	schemathesis-validate smoke-load-tests worker-mode-verification
+
+ci-release: ## Run every check of the release gate against the running stack of `make start`
+	@bash scripts/ci/release.sh $(CI_RELEASE_TARGETS)
 
 pr-comments: ## Retrieve ALL unresolved comments (including outdated) for current PR (markdown format)
 	@if ! command -v gh >/dev/null 2>&1; then \

@@ -17,6 +17,8 @@ What the k3s platform of `VilnaCRM-Org/bootstrap-infrastructure` accepts, how `d
 | S15.7 Import of live data         | Not needed: the owner decided on 2026-12-12 that there is no production data and every database starts empty (ADR-47 of bootstrap-infrastructure)                                                                                                                                                                                                                                                                        |
 | S15.8 Exposure in steps           | Waiting. The [runbook](operational.md#exposure-in-steps) is prepared. It needs a deployed service, the flag platform, closed issues of the blockers, and the token of a test user                                                                                                                                                                                                                                        |
 | S15.9 Gate and runbooks           | Gate, alerts, [runbooks](operational.md#runbooks) and a dashboard are done and tested without a cluster. The dashboard is off (`observability.dashboards.enabled`), because the platform cannot load one yet. It has the format of Grafana; the plan names Perses, so it must be converted. Missing: `deployed-verify.yml` with the status `deploy/verify` (S37.3), which does not exist in bootstrap-infrastructure yet |
+| S15.10 Release gate               | Done: [`make ci-release`](testing.md#ci-lanes-and-their-release-equivalents), the comparison with the workflows, the pins and `.templatesyncignore`. **Open:** the publish does not run the gate first. The publish workflow of the organisation has no input for it yet (story S36.1 of bootstrap-infrastructure); add `quality_target: make ci-release` to `publish.yml` then                                          |
+| S15.11 Guards of the chart        | Done except for the install in a k3d cluster (T15.11.2), which waits for the k3d harness of bootstrap-infrastructure. So no pull request proves yet that the migration Job runs in a cluster                                                                                                                                                                                                                             |
 
 ## Stories of epics E32 and E34
 
@@ -43,6 +45,10 @@ What the k3s platform of `VilnaCRM-Org/bootstrap-infrastructure` accepts, how `d
 | Admission           | Offline checker `platform_chart_admission.py`                                       | One accepted finding, `AD005` for the `SealedSecret`: the checker does not know this kind yet                                                                                                              |
 
 `make chart-test` repeats the comparison: it renders both environments as Argo CD does, checks the schemas, runs the checker of the pinned commit and adds up the quota.
+
+It also refuses what the chart must never have: a kind of object that it does not need (one that keeps data or reaches beyond its namespace, for example), a volume that keeps data, a wildcard or access to Secrets in a Role, and a workload without the labels `vilna.io/owner`, `vilna.io/cost-center` and `app.kubernetes.io/part-of`. The owner `platform` is a name of the register of owners in bootstrap-infrastructure. The platform proposes to drop the cost center; until the owner decides, it names this service.
+
+`make chart-render ENV=test` writes the manifests of an environment to `build/chart-render`. Two renders of one commit are identical.
 
 **The canary is weaker than a test of the endpoints.** While nobody calls the service, only the probes make requests. The canary then proves that the new pods start, reach the database and answer the health check. The gate Job after the sync checks the health, the release and that a request without a token is refused. It has no token, so it reads no data.
 
@@ -91,9 +97,11 @@ The gateway and the service both check the access token of user-service ([securi
 | ----------------- | ------------------------------------------------ | ---------------------------------- | ---------------------------------------------------------------- |
 | `core-service`    | `APP_SECRET`, `DATABASE_URL`, `REDIS_URL`        | The service                        | `sealedSecret.encryptedData`, one entry per key                  |
 | `core-service`    | `KAFKA_SASL_PASSWORD`, only with `kafka.enabled` | The service and the message worker | `sealedSecret.encryptedData`, and its name in `credentials.keys` |
-| `core-db-migrate` | `DATABASE_URL`                                   | The migration Job                  | `migration.encryptedDatabaseUrl`                                 |
+| `core-db-migrate` | `DATABASE_PASSWORD`                              | The migration Job                  | `migration.encryptedPassword`                                    |
 
-Both URLs of the database end in `?serverVersion=19&charset=utf8`. The one of the service has the login `core-service` and names the pooler, the one of the migration Job has the login `core-db-migrate` and names the primary (the `-rw` service of CloudNativePG).
+The URL of the service has the login `core-service`, names the pooler and ends in `?sslmode=require&serverVersion=19&charset=utf8`.
+
+The chart builds the URL of the migration Job itself, from the password and the plain values `migration.host`, `migration.username` and `migration.database`. So everybody can read the host, and the schema refuses one that is not the `-rw` service of CloudNativePG. The password becomes a part of the URL: use only letters and digits, for example the output of `openssl rand -hex 24`.
 
 The owner seals each value for one cluster, one namespace and one Secret name, and puts only the sealed text into `values-test.yaml` or `values-prod.yaml`. For `core-db-migrate`, change `--name`:
 
@@ -107,7 +115,7 @@ The command reads the value from the standard input, so it is in no file and no 
 
 The Job `core-service-migrate` runs `doctrine:migrations:migrate` with the new image in each sync, before the Rollout changes. If it fails, the sync stops and the old version keeps serving ([runbook](operational.md#failed-migration)).
 
-- It connects to the primary and not to the pooler, because long statements and `CREATE INDEX CONCURRENTLY` do not work in transaction mode (decision C4). Its URL has a Secret of its own; the chart refuses to share it with the pods of the service.
+- It connects to the primary and not to the pooler, because long statements and `CREATE INDEX CONCURRENTLY` do not work in transaction mode (decision C4). Its login has a Secret of its own; the chart refuses to share it with the pods of the service.
 - It is a Sync hook in wave -1 and not a PreSync hook, as the epic says. Argo CD creates a `SealedSecret` in the Sync phase, so a PreSync Job of the first deploy would wait for its Secret until it fails. The order that the epic wants is the same.
 - The platform has one egress class for the whole namespace of the databases. It cannot yet let only this Job reach the primary, as the architecture asks.
 
@@ -153,12 +161,18 @@ To turn it on:
 
 ## Workflow callers
 
-| File                               | What it calls                                                                                     | When it runs                                                                              |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `.github/workflows/publish.yml`    | `service-publish.yml` of bootstrap-infrastructure v0.53.0, then a start of the published digest   | On `main`, only with the repository variable `CORE_SERVICE_PUBLISH_ENABLED` set to `true` |
-| `.github/workflows/service-ci.yml` | `service-ci.yml` of the same release: only the release App may change `deploy/chart/release.yaml` | On pull requests, with the same variable                                                  |
+| File                                  | What it calls                                                                                                    | When it runs                                                                              |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `.github/workflows/publish.yml`       | `service-publish.yml` of bootstrap-infrastructure v0.83.0, then a start of the published digest                  | On `main`, only with the repository variable `CORE_SERVICE_PUBLISH_ENABLED` set to `true` |
+| `.github/workflows/service-ci.yml`    | `service-ci.yml` of the same release: only the release App may change `deploy/chart/release.yaml`                | On pull requests, with the same variable                                                  |
+| `.github/workflows/service-diff.yml`  | `service-diff.yml` of the same release: a comment with the change of the manifests of test and prod              | On pull requests that change `deploy/chart`                                               |
+| `.github/workflows/service-rules.yml` | `service-rules.yml` of the same release: no SDK of AWS, and no template sync that changes a file of this service | On pull requests                                                                          |
 
 `publish.yml` needs the environment `publish`, limited to `main`, with the secrets `COSIGN_PRIVATE_KEY` and `COSIGN_PASSWORD`. Its first job stops while `values-test.yaml` holds a placeholder. It does not wait for the other checks of `main`, like the caller of the website.
+
+The publish stops before the signature when the image has a critical vulnerability. A reviewed exception goes into `.trivyignore.yaml` ([rules](https://github.com/VilnaCRM-Org/bootstrap-infrastructure/blob/main/docs/service-publish.md)).
+
+`.templatesyncignore` keeps a sync of the template out of `deploy/` and of these four files and `nightly.yml`.
 
 ## Differences from the texts of the epic
 
@@ -175,6 +189,9 @@ To turn it on:
 - **The envelope is not the shared one.** It has the class, id, time and data of the event, and the tenant as a header of Messenger. It names no actor, and no contract test checks it. This must change before another service reads the events.
 - **No claim for cache refreshes.** A refresh that arrives twice fills the same entry twice, which does no harm.
 - **No `make worker-smoke`.** The tests with Kafka run in CI. The worker in the production image was tested by hand.
+- **The guards of the chart are in `make chart-test`, not in suites of helm-unittest.** They read the whole render of both environments, with and without Kafka; a suite sees one template at a time.
+- **No tests of network policies and topics in the chart.** The platform owns both. The chart only chooses its egress classes, and tests check these labels.
+- **No `sealed/{test,prod}/README`.** The sealed values are in the values files, and [Credentials](#credentials) says how to make them.
 
 ## Order of the first deploy
 

@@ -1,0 +1,11 @@
+# Targets of the workflows that `make ci` and `make ci-release` leave out, each with its reason.
+# Add a line only for a target that cannot run in the gate or checks nothing (docs/testing.md).
+start # Starts the stack; it checks nothing.
+down # Stops the stack; it checks nothing.
+ensure-test-services # Starts the services; the checks that need them call it themselves.
+coverage-xml # Report for Codecov; unit-tests and integration-tests check the same code.
+export-memory-coverage # Copies the report of memory-tests.
+psalm-security-report # Report for GitHub; psalm-security runs the same analysis.
+generate-openapi-spec # A step of contract-snapshot-check and validate-openapi-spec.
+generate-graphql-spec # A step of contract-snapshot-check.
+image-check # Needs the built image: the pull request checks its own, publish.yml the published digest.

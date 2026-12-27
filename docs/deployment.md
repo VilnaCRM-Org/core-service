@@ -74,7 +74,7 @@ In production, run the migrations once per release, before the new version start
 DATABASE_URL="$DIRECT_DATABASE_URL" php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration
 ```
 
-`DIRECT_DATABASE_URL` stands for the URL of the primary, which the migration Job of the chart gets from a Secret of its own ([platform.md](platform.md#database-migrations)). The `DATABASE_URL` of the application points at the pooler, which migrations must not use; see [database.md](database.md#connection-pooling). Do not run destructive schema-drop commands against production databases.
+`DIRECT_DATABASE_URL` stands for the URL of the primary, which the chart builds for its migration Job from `migration.host` and the password in a Secret of its own ([platform.md](platform.md#database-migrations)). The `DATABASE_URL` of the application points at the pooler, which migrations must not use; see [database.md](database.md#connection-pooling). Do not run destructive schema-drop commands against production databases.
 
 With Kafka, the topics of `deploy/kafka/topics.yaml` must exist before the first message; the service never creates one. The login needs the rights that [platform.md](platform.md#messages) lists.
 

@@ -69,9 +69,15 @@ load 'bats-assert/load'
   run make install
 }
 
+# The newer packages must not stay: `make ci-release` runs the next checks in the same tree.
 @test "make update command executes" {
+  cp composer.lock "$BATS_TEST_TMPDIR/composer.lock"
   run bash -c "CI=1 make update"
   run make update
+  cp "$BATS_TEST_TMPDIR/composer.lock" composer.lock
+  docker compose exec -T php rm -rf var/cache
+  run make install
+  assert_success
 }
 
 @test "make cache-warmup command executes" {

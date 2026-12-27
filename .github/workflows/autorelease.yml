@@ -33,22 +33,14 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Sync version file with latest tag
+      # git ignores var/. A version in composer.json would change the hash that composer.lock holds, and
+      # `composer validate` would fail after every release. The action alone (skip-version-file) sees only
+      # the tags on main and would take the number of a release again whose commit was not pushed.
+      - name: Take the version from the highest tag
         run: |
           latest_tag="$(git tag --list 'v[0-9]*' --sort=-v:refname | head -n 1)"
-          if [ -z "$latest_tag" ]; then
-            exit 0
-          fi
-
-          latest_version="${latest_tag#v}"
-          current_version="$(jq -r '.version // "0.0.0"' composer.json)"
-          highest_version="$(printf '%s\n%s\n' "$current_version" "$latest_version" | sort -V | tail -n 1)"
-
-          if [ "$highest_version" = "$latest_version" ] && [ "$current_version" != "$latest_version" ]; then
-            tmp_file="$(mktemp)"
-            jq --arg version "$latest_version" '.version = $version' composer.json > "$tmp_file"
-            mv "$tmp_file" composer.json
-          fi
+          mkdir -p var
+          jq -n --arg version "${latest_tag#v}" '{version: ($version | if . == "" then "0.0.0" else . end)}' > var/release-version.json
 
       - name: Conventional Changelog Action
         id: changelog
@@ -56,7 +48,7 @@ jobs:
         with:
           github-token: ${{ steps.generate_token.outputs.token }}
           output-file: 'CHANGELOG.md'
-          version-file: 'composer.json'
+          version-file: 'var/release-version.json'
       - name: Create Release
         uses: softprops/action-gh-release@b4309332981a82ec1c5618f44dd2e27cc8bfbfda
         if: ${{ steps.changelog.outputs.skipped == 'false' }}

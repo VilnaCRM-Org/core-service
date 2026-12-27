@@ -5,8 +5,9 @@ Usage: helm template ... | platform_check.py --env test|prod --findings FILE
 
 FILE is the output of the offline admission checker of bootstrap-infrastructure for the same render.
 It does not know SealedSecret, although services get their secrets as such, so this one finding is
-accepted. The rest is what the checker does not look at: kinds that the platform owns, Jobs of the
-Rollouts controller, priority classes, egress classes and the quota at the peak of a deploy.
+accepted. The rest is what the checker does not look at: the kinds that the chart may have, objects
+that keep data, rights in the cluster, Jobs of the Rollouts controller, priority classes, egress classes,
+the labels of the owner and the quota at the peak of a deploy.
 
 Exit status: 0 clean, 1 findings.
 """
@@ -19,7 +20,20 @@ import yaml
 # platform/tenancy/values.yaml of bootstrap-infrastructure, size `small`: millicores, MiB, MiB, pods.
 QUOTA = {"test": (500, 512, 1024, 10), "prod": (1000, 1024, 2048, 20)}
 PRIORITY = {"test": {"vilna-test"}, "prod": {"vilna-prod", "vilna-batch"}}
-OWNED_BY_PLATFORM = {"NetworkPolicy", "ResourceQuota", "LimitRange", "Namespace"}
+NAMESPACE = {"test": "core-service-test", "prod": "core-service"}
+# Every other kind keeps data, reaches beyond the namespace, belongs to the platform or hides objects from
+# this check, as a List does.
+ALLOWED_KINDS = {
+    "AnalysisTemplate", "ConfigMap", "Deployment", "Job", "PodDisruptionBudget", "PrometheusRule", "Role",
+    "RoleBinding", "Rollout", "SealedSecret", "Service", "ServiceAccount", "ServiceMonitor",
+}
+# The chart has no data of its own: PostgreSQL, Valkey and Kafka are add-ons of the platform.
+VOLUMES = {"configMap", "downwardAPI", "emptyDir", "projected", "secret"}
+SEAL_SCOPES = {"sealedsecrets.bitnami.com/cluster-wide", "sealedsecrets.bitnami.com/namespace-wide"}
+MOST_ROLES = 2
+FORBIDDEN_VERBS = {"*", "bind", "escalate", "impersonate"}
+WORKLOADS = {"Deployment", "Job", "Rollout"}
+OWNER_LABELS = ("app.kubernetes.io/part-of", "vilna.io/cost-center", "vilna.io/owner")
 EGRESS_CLASSES = {"databases", "valkey", "kafka", "flags"}
 ACCEPTED = re.compile(r"^AD005 SealedSecret/\S+: bitnami\.com/v1alpha1 SealedSecret is not an admitted kind$")
 
@@ -65,12 +79,59 @@ def peak(items):
     return [have + more + max(values) for have, more, values in zip(steady, surge, zip(*extra))]
 
 
-def check(items, env, findings):
-    problems = [line for line in findings if line.strip() and not ACCEPTED.match(line.strip())]
+def role_problems(name, item):
+    """What a Role grants beyond reading or changing named kinds of its own namespace."""
+    for rule in item.get("rules") or []:
+        if "*" in rule.get("apiGroups", []) + rule.get("resources", []):
+            yield f"{name}: a wildcard grants rights that nobody reviewed"
+        for verb in sorted(FORBIDDEN_VERBS & set(rule.get("verbs", []))):
+            yield f"{name}: the verb {verb} is not allowed"
+        if any(resource.split("/")[0] == "secrets" for resource in rule.get("resources", [])):
+            yield f"{name}: it reaches Secrets"
+
+
+def rights(items):
+    roles = [item for item in items if item["kind"] == "Role"]
+    if len(roles) > MOST_ROLES:
+        yield f"{len(roles)} Roles, at most {MOST_ROLES} are allowed"
     for item in items:
         name = f"{item['kind']}/{item['metadata']['name']}"
-        if item["kind"] in OWNED_BY_PLATFORM:
-            problems.append(f"{name}: the platform owns this kind")
+        if item["kind"] == "Role":
+            yield from role_problems(name, item)
+        if item["kind"] == "RoleBinding" and item["roleRef"]["kind"] != "Role":
+            yield f"{name}: it must refer to a Role of the chart"
+
+
+def places(items, env):
+    """What reaches beyond the namespace or keeps data."""
+    for item in items:
+        name, metadata = f"{item['kind']}/{item['metadata']['name']}", item["metadata"]
+        if item["kind"] not in ALLOWED_KINDS:
+            yield f"{name}: the chart must not have this kind"
+        if metadata.get("namespace", NAMESPACE[env]) != NAMESPACE[env]:
+            yield f"{name}: it belongs to another namespace"
+        if item["kind"] == "SealedSecret" and SEAL_SCOPES & set(metadata.get("annotations") or {}):
+            yield f"{name}: seal it for one name and namespace"
+        if item["kind"] in WORKLOADS:
+            for volume in item["spec"]["template"]["spec"].get("volumes") or []:
+                if not set(volume) - {"name"} <= VOLUMES:
+                    yield f"{name}: the volume {volume['name']} is not temporary or read-only"
+
+
+def unowned(items):
+    for item in items:
+        if item["kind"] in WORKLOADS:
+            for place, metadata in (("object", item["metadata"]), ("pods", item["spec"]["template"]["metadata"])):
+                missing = [label for label in OWNER_LABELS if not (metadata.get("labels") or {}).get(label)]
+                if missing:
+                    yield f"{item['kind']}/{item['metadata']['name']}: no label on the {place}: {', '.join(missing)}"
+
+
+def check(items, env, findings):
+    problems = [line for line in findings if line.strip() and not ACCEPTED.match(line.strip())]
+    problems += [*rights(items), *places(items, env), *unowned(items)]
+    for item in items:
+        name = f"{item['kind']}/{item['metadata']['name']}"
         if item["kind"] == "AnalysisTemplate":
             problems += [f"{name}: the metric {metric['name']} creates a Job, which the platform refuses"
                          for metric in item["spec"]["metrics"] if "job" in metric["provider"]]

@@ -12,10 +12,15 @@ sealedSecret:
   encryptedData: {}
 
 # A Job that applies the database migrations before the Rollout changes. It connects to the primary,
-# not to the pooler, so its URL has a Secret of its own that no pod of the service reads.
+# not to the pooler, with a login of its own, whose Secret no pod of the service reads. The Secret holds
+# only DATABASE_PASSWORD, letters and digits, because it becomes a part of a URL.
 migration:
   enabled: true
   secretName: core-db-migrate
+  # The `-rw` Service of CloudNativePG. The schema refuses every other host.
+  host: pg-rw.databases.svc
+  username: core-db-migrate
+  database: core
   deadlineSeconds: 600
 
 # The analysis steps of the canary: queries on the pods of the new version only.
@@ -85,6 +90,10 @@ gate:
 
 vilna-service:
   name: core-service
+  # On each object and pod. The owner is a name of docs/registers/owners.json in bootstrap-infrastructure.
+  commonLabels:
+    vilna.io/owner: platform
+    vilna.io/cost-center: core-service
   image:
     # No digest here on purpose: a render without one fails, so an unreleased chart cannot run.
     repository: ghcr.io/vilnacrm-org/core-service

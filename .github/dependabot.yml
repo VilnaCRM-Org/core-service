@@ -4,6 +4,8 @@ updates:
     directory: '/'
     schedule:
       interval: 'weekly'
+    # A rebase starts every check again. Ask for one with the comment `@dependabot rebase`.
+    rebase-strategy: 'disabled'
     reviewers:
       - 'Kravalg'
     groups:
@@ -23,6 +25,7 @@ updates:
     directory: '/tests/Load'
     schedule:
       interval: 'weekly'
+    rebase-strategy: 'disabled'
     reviewers:
       - 'Kravalg'
     groups:
@@ -36,4 +39,41 @@ updates:
     commit-message:
       prefix: 'feat'
       prefix-development: 'chore'
+      include: 'scope'
+
+  - package-ecosystem: 'github-actions'
+    directory: '/'
+    schedule:
+      interval: 'weekly'
+    rebase-strategy: 'disabled'
+    groups:
+      all-deps:
+        patterns:
+          - '*'
+      security:
+        applies-to: security-updates
+        patterns:
+          - '*'
+    commit-message:
+      prefix: 'ci'
+      include: 'scope'
+
+  - package-ecosystem: 'docker'
+    directories:
+      - '/'
+      - '/docker/spectral'
+      - '/tests/Load'
+    schedule:
+      interval: 'weekly'
+    rebase-strategy: 'disabled'
+    groups:
+      all-deps:
+        patterns:
+          - '*'
+      security:
+        applies-to: security-updates
+        patterns:
+          - '*'
+    commit-message:
+      prefix: 'build'
       include: 'scope'

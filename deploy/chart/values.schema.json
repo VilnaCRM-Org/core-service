@@ -57,7 +57,7 @@
     "migration": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["enabled", "secretName", "deadlineSeconds"],
+      "required": ["enabled", "secretName", "host", "username", "database", "deadlineSeconds"],
       "properties": {
         "enabled": {
           "type": "boolean"
@@ -66,7 +66,20 @@
           "type": "string",
           "pattern": "^[a-z0-9][a-z0-9-]*$"
         },
-        "encryptedDatabaseUrl": {
+        "host": {
+          "description": "The primary. The pooler cannot run a migration: it changes the server connection between two transactions.",
+          "type": "string",
+          "pattern": "^pg-rw\\.databases\\.svc(\\.cluster\\.local)?$"
+        },
+        "username": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "database": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "encryptedPassword": {
           "$ref": "#/$defs/sealed"
         },
         "deadlineSeconds": {
@@ -189,8 +202,22 @@
     "vilna-service": {
       "description": "Rules of this service on top of the library's own schema.",
       "type": "object",
-      "required": ["name", "image", "config"],
+      "required": ["name", "image", "config", "commonLabels"],
       "properties": {
+        "commonLabels": {
+          "description": "Who answers for the service and who pays for it. The standard labels come from the templates.",
+          "type": "object",
+          "required": ["vilna.io/cost-center", "vilna.io/owner"],
+          "propertyNames": {
+            "not": {
+              "pattern": "^(app\\.kubernetes\\.io|helm\\.sh)/"
+            }
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
         "name": {
           "const": "core-service"
         },
