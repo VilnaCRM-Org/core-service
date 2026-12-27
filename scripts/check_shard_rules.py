@@ -80,7 +80,7 @@ INLINE_KEY = re.compile(r"\b(?P<kind>primary\s+key|unique)\b(?!\s*(?:nulls\s+(?:
 FOREIGN_KEY = re.compile(r"\bforeign\s+key\s*\(", re.I)
 REFERENCES = re.compile(r"\breferences\s+" + IDENTIFIER.format("target"), re.I)
 DELETION = re.compile(
-    r"\b(?:drop\s+(?:foreign\s+)?(?:table|column|schema|database|owned)|truncate|delete\s+from)\b"
+    r"\b(?:drop\s+(?:foreign\s+)?(?:table|column|schema|database|owned)|delete\s+from)\b|\btruncate\s+[\w\"{$%]"
     r"|->\s*drop(?:Table|Column|Schema|Database)\s*\(",
     re.I,
 )
@@ -260,7 +260,7 @@ class ShardRules:
         return done.returncode == 0 and done.stdout == path.read_bytes()
 
     def check_deletion(self, path: Path, php: Php) -> None:
-        code = SEAM.sub(lambda match: "\n" * match[0].count("\n"), php.code)
+        code = SEAM.sub(lambda match: "\n" * match[0].count("\n") or " " * match[0].startswith("/*"), php.code)
         places = {match.start() for match in DELETION.finditer(code)}
         for alter in ALTER_STATEMENT.finditer(code):
             places |= {alter.start() for _ in DROP_COLUMN.finditer(alter[0])}

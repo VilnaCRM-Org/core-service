@@ -172,7 +172,7 @@ Learn more about [Deptrac](https://qossmic.github.io/deptrac/), and how to [conf
 `make ci` runs the checks of the code. `make ci-release` runs these and every other check that a release needs ([the full list](testing.md#ci-lanes-and-their-release-equivalents)).
 
 - Do not remove or weaken a test, a check or a threshold. Whoever deletes code moves its tests to an equal one.
-- A target that a workflow runs belongs in `CI_RELEASE_TARGETS` of the `Makefile`, in the same pull request. `make ci-lanes-check` fails otherwise.
+- A target that a workflow runs belongs in the release gate, in the same pull request: in `CI_RELEASE_TARGETS` of the `Makefile`, unless `make ci` runs it already or the [list of exceptions](testing.md#ci-lanes-and-their-release-equivalents) gives a reason. `make ci-lanes-check` fails otherwise.
 - After a change of the API, `make contract-snapshot-check` writes both specifications again. Commit them.
 - Name a workflow of `VilnaCRM-Org` with its full commit SHA and the release in a comment, as `make pin-check` asks. Dependabot updates both.
 

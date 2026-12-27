@@ -84,13 +84,14 @@ STEPS
   cat > "$BATS_TEST_TMPDIR/make" <<'SH'
 #!/bin/sh
 echo "ran $1"
-[ "$1" != broken ]
+[ "$1" != behat ]
 SH
   chmod +x "$BATS_TEST_TMPDIR/make"
-  MAKE="$BATS_TEST_TMPDIR/make" run bash scripts/ci/release.sh ci broken docs-check
+  MAKE="$BATS_TEST_TMPDIR/make" run bash scripts/ci/release.sh ci behat no-such-check docs-check
   assert_failure 1
   assert_output --partial 'ran docs-check'
-  assert_line '  - broken'
+  assert_line '  - behat'
+  assert_line '  - no-such-check (not in the Makefile)'
   refute_line '  - ci'
 
   MAKE="$BATS_TEST_TMPDIR/make" run bash scripts/ci/release.sh ci docs-check
@@ -103,7 +104,8 @@ SH
   script="$PWD/scripts/ci/release.sh"
   cd "$BATS_TEST_TMPDIR/repository"
   echo old > file
-  git add file
+  echo 'formatter:' > Makefile
+  git add file Makefile
   git -c user.name=test -c user.email=test@example.com commit -qm test
   printf '#!/bin/sh\necho new > file\n' > "$BATS_TEST_TMPDIR/make"
   chmod +x "$BATS_TEST_TMPDIR/make"
@@ -124,4 +126,22 @@ SH
   assert_success
   run jq -e 'has("version") | not' composer.json
   assert_success
+}
+
+@test "a target in a folded command counts too" {
+  printf '      - run: >-\n          make\n          planted-check\n' >> "$TREE/.github/workflows/planted.yml"
+  assert_refused 'planted.yml: `make planted-check` is not in ci'
+  printf '      - run: |\n          make \\\n            planted-check\n' > "$TREE/.github/workflows/planted.yml"
+  assert_refused 'planted.yml: `make planted-check` is not in ci'
+}
+
+@test "a template sync leaves the chart and our workflows alone" {
+  mapfile -t rules < <(grep -v '^#' .templatesyncignore)
+  run git ls-files -- "${rules[@]}"
+  assert_success
+  for path in deploy/chart/Chart.yaml .github/workflows/{publish,service-ci,service-diff,service-rules,nightly}.yml; do
+    assert_line "$path"
+  done
+  refute_line .github/workflows/tests.yml
+  refute_line Makefile
 }

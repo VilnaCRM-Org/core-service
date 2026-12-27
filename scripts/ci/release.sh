@@ -17,7 +17,12 @@ before="$(tracked_changes)" || exit 1
 failed=()
 for target in "$@"; do
   echo "ci-release: make ${target}"
-  "${MAKE:-make}" "${target}" || failed+=("${target}")
+  # The Makefile declares every goal as phony, so `make` accepts a target that does not exist.
+  if ! grep -q -- "^${target}:" Makefile; then
+    failed+=("${target} (not in the Makefile)")
+  elif ! "${MAKE:-make}" "${target}"; then
+    failed+=("${target}")
+  fi
 done
 if [[ "$(tracked_changes)" != "${before}" ]]; then
   git --no-pager diff --stat HEAD

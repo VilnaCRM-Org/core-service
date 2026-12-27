@@ -86,12 +86,25 @@ def make_targets(line: str) -> list[str]:
     return shell_targets(quoted[2] if quoted else text)
 
 
+def logical_lines(text: str) -> list[str]:
+    """Join what YAML or the shell reads as one line: a folded `run`, and a backslash at the end."""
+    lines: list[str] = []
+    column = None
+    for line in re.sub(r"\\\n\s*", " ", text).splitlines():
+        if column is not None and (not line.strip() or len(line) - len(line.lstrip()) > column):
+            lines[-1] += " " + line.strip()
+            continue
+        run = re.match(r"\s*(?:-\s+)?(?=run\s*:\s*[^\s|])", line)
+        column = run.end() if run else None
+        lines.append(re.sub(r"(run\s*:\s*)>[-+0-9]*\s*(?:#.*)?$", r"\1", line) if run else line)
+    return lines
+
+
 def workflow_targets(root: Path) -> dict[str, str]:
     """Return each target with the first place that runs it."""
     found: dict[str, str] = {}
     for path in sorted((root / ".github/workflows").glob("*.y*ml")):
-        text = re.sub(r"\\\n\s*", " ", path.read_text(encoding="utf-8"))
-        for line in text.splitlines():
+        for line in logical_lines(path.read_text(encoding="utf-8")):
             for target in make_targets(line):
                 found.setdefault(target, path.name)
     return found

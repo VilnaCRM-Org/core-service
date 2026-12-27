@@ -25,8 +25,8 @@ def problem(line: str) -> str | None:
     if match is None:
         return None
     value = match["value"].strip()
-    if not value or value[0] in "|>&*!#":
-        return "write the value of `uses` on its line, so that this check can read it"
+    if not value or value[0] in "|>&*!#" or "\\" in value:
+        return "write the value of `uses` on its line and without escapes, so that this check can read it"
     if OURS.match(value) and not PINNED.fullmatch(value):
         return f"pin it as @<40-digit commit SHA> # vX.Y.Z: {value}"
     return None

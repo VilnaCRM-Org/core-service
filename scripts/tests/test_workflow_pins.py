@@ -28,6 +28,7 @@ def test_accepted(line):
     f'    "uses": "{OURS}@main"',
     f"  release: {{ uses: {OURS}@main }}",
     "    uses: >-",
+    '    uses: "VilnaCRM-\\u004frg/bootstrap-infrastructure/.github/workflows/service-ci.yml@main"',
     "    uses: &caller x",
 ])
 def test_refused(line):

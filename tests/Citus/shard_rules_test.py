@@ -188,6 +188,8 @@ class ShardRulesTest(unittest.TestCase):
             "$schema->dropTable('lines');",
             "$this->addSql('DELETE FROM lines');",
             "$this->addSql('DROP /* x */ TABLE lines');",
+            "$this->addSql('DROP/* x */TABLE lines');",
+            """$this->addSql("TRUNCATE \\"lines\\"");""",
             "$this->addSql('DROP ' . 'TABLE lines');",
             '$this->addSql("ALTER TABLE \\"lines\\" DROP order_id");',
             "$this->addSql('ALTER TABLE app.lines DROP order_id');",
@@ -201,6 +203,7 @@ class ShardRulesTest(unittest.TestCase):
 
     def test_what_deletes_no_data(self) -> None:
         self.files["migrations/Version2.php"] = """<?php // DROP TABLE lines
+$this->addSql("ALTER TABLE lines ADD kind TEXT DEFAULT 'truncate'");
 $this->addSql('ALTER TABLE lines DROP  CONSTRAINT x, ALTER COLUMN order_id DROP NOT NULL');
 foreach (['ALTER TABLE lines ADD note TEXT', 'DROP INDEX i'] as $sql) { $this->addSql($sql); }"""
         self.assertEqual(0, self.check().returncode)
