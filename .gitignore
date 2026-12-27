@@ -48,6 +48,7 @@ infection.log
 summary.log
 .sandbox-poc/bin/
 /coverage/
+/coverage.txt
 /build/
 .ralph/
 .ralph/logs/

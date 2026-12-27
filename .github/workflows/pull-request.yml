@@ -21,6 +21,8 @@ jobs:
       contents: read
       # The report of Psalm.
       security-events: write
+      # The labels of the pull request.
+      pull-requests: read
     steps:
       - name: Checkout code
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
@@ -32,9 +34,26 @@ jobs:
         if: ${{ !cancelled() }}
         run: make docs-check
 
+      - name: Check the pins of our workflows
+        if: ${{ !cancelled() }}
+        run: make pin-check
+
+      - name: Compare the workflows with the release gate
+        if: ${{ !cancelled() }}
+        run: make ci-lanes-check
+
+      # The rule against migrations that delete data needs main and the labels. The labels come from the
+      # API, because a rerun has those of the first run in its event. Without an answer there is no approval.
       - name: Check the shard-ready rules
         if: ${{ !cancelled() }}
-        run: make shard-rules
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LABELS: repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/labels
+        run: |
+          git fetch --quiet --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
+          PR_LABELS="$(gh api "$LABELS" --jq '.[].name')" || PR_LABELS=''
+          export PR_LABELS
+          make shard-rules
 
       - name: Check for removed technologies
         if: ${{ !cancelled() }}

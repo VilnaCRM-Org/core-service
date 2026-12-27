@@ -139,18 +139,52 @@ In GitHub Actions, the dedicated Schemathesis workflow follows the same Docker-f
 
 ## What Runs When in GitHub Actions
 
-| When                                                         | Checks                                                                                                                                                                                                                                                                                                |
-| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Every pull request                                           | `Static checks` (documentation, shard-ready rules, access to the App key, Psalm with the security analysis, security advisories, Deptrac, Spectral, PHP Insights), `symfony-checks` (with the security advisories), PHPUnit, Behat, Schemathesis, K6 smoke tests, the diffs of both API specs, `lint` |
-| A pull request that is ready for review                      | `Database checks` (migrations, PgBouncer, Citus) and the memory suite. The cache performance tests too, if the pull request changes the cache                                                                                                                                                         |
-| A pull request that changes the image, the chart or the code | `Kubernetes`: the chart, the alerts, the helper scripts and the production image                                                                                                                                                                                                                      |
-| Every night on `main`, `.github/workflows/nightly.yml`       | All Bats suites, the mutation tests and the memory soak                                                                                                                                                                                                                                               |
+| When                                                         | Checks                                                                                                                                                                                                                                                                                                                                              |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Every pull request                                           | `Static checks` (documentation, pins of our workflows, `make ci-lanes-check`, shard-ready rules, access to the App key, Psalm with the security analysis, security advisories, Deptrac, Spectral, PHP Insights), `symfony-checks` (with the security advisories), PHPUnit, Behat, Schemathesis, K6 smoke tests, the diffs of both API specs, `lint` |
+| A pull request that is ready for review                      | `Database checks` (migrations, PgBouncer, Citus) and the memory suite. The cache performance tests too, if the pull request changes the cache                                                                                                                                                                                                       |
+| A pull request that changes the image, the chart or the code | `Kubernetes`: the chart, the alerts, the helper scripts and the production image                                                                                                                                                                                                                                                                    |
+| Every night on `main`, `.github/workflows/nightly.yml`       | All Bats suites, the mutation tests and the memory soak                                                                                                                                                                                                                                                                                             |
 
 The nightly run skips a commit that was green in the last run. A failure opens the issue `The nightly run failed`, or adds a comment to it, and the next green run closes it. Start a run by hand with:
 
 ```bash
 gh workflow run nightly.yml --repo VilnaCRM-Org/core-service --ref main
 ```
+
+## CI Lanes and Their Release Equivalents
+
+`make ci-release` runs every check that a release must pass on one commit: `make ci` and the targets that only the workflows run. Start the stack first. It takes hours, mostly for the mutation tests and the Bats suites. The host needs Bats, pytest and PyYAML (`python3 -m pip install pytest pyyaml`).
+
+```bash
+make start
+make ci-release
+```
+
+It runs every target, also after a failure, and lists the failed ones. A check that rewrites a tracked file fails it too. Nothing starts it automatically yet: the publish workflow of the organisation cannot run a target of the service before story S36.1 of bootstrap-infrastructure.
+
+| Workflow                               | What it runs                                                                                                                                          | In the release gate                                                                  |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `tests.yml`                            | `make coverage-xml`, for Codecov                                                                                                                      | `make unit-tests` and `make integration-tests` in `make ci`                          |
+| `E2Etests.yml`                         | `make behat`                                                                                                                                          | `make ci`                                                                            |
+| `pull-request.yml`                     | `make shard-rules`, `make forbid-legacy-stack`, `make check-security`, `make psalm`, `make deptrac`, `make validate-openapi-spec`, `make phpinsights` | `make ci`                                                                            |
+| `pull-request.yml`                     | `make psalm-security-report`, for GitHub                                                                                                              | `make psalm-security` in `make ci`                                                   |
+| `pull-request.yml`                     | `make docs-check`, `make pin-check`, `make ci-lanes-check`                                                                                            | `make ci-release`                                                                    |
+| `symfony.yml`                          | `make composer-validate`, `make check-requirements`, `make check-security`                                                                            | `make ci`                                                                            |
+| `openapi-diff.yml`, `graphql-diff.yml` | The committed specifications against the code and against `main`                                                                                      | `make contract-snapshot-check`. The comparison with `main` stays in the pull request |
+| `schemathesis.yml`                     | `make schemathesis-validate`                                                                                                                          | `make ci-release`                                                                    |
+| `load-tests.yml`                       | `make smoke-load-tests`, in four parts                                                                                                                | `make ci-release`, in one part                                                       |
+| `cache-performance-tests.yml`          | `make cache-performance-tests`, `make cache-performance-load-tests`                                                                                   | `make ci-release`                                                                    |
+| `memory-tests.yml`                     | `make memory-tests`                                                                                                                                   | `make ci`                                                                            |
+| `database-checks.yml`                  | `make migrations-diff-check`, `make integration-tests-pooler`, `make citus-guard`, `make citus-guard-negative`                                        | `make ci-release`                                                                    |
+| `kubernetes.yml`                       | `make helper-tests`, `make chart-test`, `make alerts-test`                                                                                            | `make ci-release`                                                                    |
+| `kubernetes.yml`                       | `make image-check` of the image of the pull request                                                                                                   | `publish.yml` starts the published digest                                            |
+| `nightly.yml`                          | `make infection`                                                                                                                                      | `make ci`                                                                            |
+| `nightly.yml`                          | `make worker-mode-verification`, in three environments                                                                                                | `make ci-release`, in the environment that runs                                      |
+| `bats-tests.yml`                       | `make bats`, one job per suite                                                                                                                        | `make bats` and `make integration-negative-tests` in `make ci-release`               |
+| `code-lint-and-prettify.yml`           | Super-Linter                                                                                                                                          | None, it has no target                                                               |
+
+`make ci-lanes-check` compares the workflows, the `Makefile`, this table and two lists in `tests/CLI/bats/fixtures`: `ci-release-targets.txt`, which only grows, and `ci-release-exempt-targets.txt`, which gives a reason for each target. A reviewer refuses a new exemption for a target that can run in the gate.
 
 ## Mutation Testing
 

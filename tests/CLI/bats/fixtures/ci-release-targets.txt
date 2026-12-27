@@ -1,0 +1,20 @@
+# What `make ci-release` must run. This list only grows (scripts/check_ci_lanes.py).
+ci
+bats
+docs-check
+pin-check
+ci-lanes-check
+helper-tests
+chart-test
+alerts-test
+contract-snapshot-check
+integration-negative-tests
+migrations-diff-check
+integration-tests-pooler
+citus-guard
+citus-guard-negative
+cache-performance-tests
+cache-performance-load-tests
+schemathesis-validate
+smoke-load-tests
+worker-mode-verification

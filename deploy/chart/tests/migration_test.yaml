@@ -19,16 +19,21 @@ tests:
     asserts:
       - equal: { path: metadata.name, value: core-db-migrate }
       - equal: { path: 'metadata.annotations["argocd.argoproj.io/sync-wave"]', value: '-2' }
-  - it: takes the direct URL from its own Secret and gets no other credential
+  - it: connects to the primary with its own login and gets no other credential
     documentSelector: { path: kind, value: Job }
     asserts:
       - contains:
           path: spec.template.spec.containers[0].env
           content:
             {
-              name: DATABASE_URL,
-              valueFrom: { secretKeyRef: { name: core-db-migrate, key: DATABASE_URL } },
+              name: DATABASE_PASSWORD,
+              valueFrom: { secretKeyRef: { name: core-db-migrate, key: DATABASE_PASSWORD } },
             }
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_URL
+            value: postgresql://core-db-migrate:$(DATABASE_PASSWORD)@pg-rw.databases.svc:5432/core?sslmode=require&serverVersion=19&charset=utf8
       - notContains:
           path: spec.template.spec.containers[0].env
           content: { name: APP_SECRET }
@@ -45,6 +50,8 @@ tests:
           value:
             app.kubernetes.io/name: core-service-migrate
             app.kubernetes.io/part-of: vilnacrm
+            vilna.io/cost-center: core-service
+            vilna.io/owner: platform
             vilna.io/egress-databases: 'true'
   - it: runs without rights, with a read-only file system
     documentSelector: { path: kind, value: Job }
@@ -57,13 +64,23 @@ tests:
             runAsNonRoot: true
             capabilities: { drop: [ALL] }
       - equal: { path: spec.template.spec.automountServiceAccountToken, value: false }
-  - it: refuses the Secret of the service, whose pods must not know the direct URL
+  - it: refuses the Secret of the service, whose pods must not get the login of the migrations
     set:
       migration.secretName: core-service
     asserts:
       - failedTemplate: { errorPattern: must not be credentials.secretName }
-  - it: refuses a plain URL
+  - it: refuses a plain password
     set:
-      migration.encryptedDatabaseUrl: postgresql://user:password@host/db
+      migration.encryptedPassword: a-plain-password
     asserts:
-      - failedTemplate: { errorPattern: encryptedDatabaseUrl }
+      - failedTemplate: { errorPattern: encryptedPassword }
+  - it: refuses the pooler, which cannot run a migration
+    set:
+      migration.host: pg-pooler.databases.svc
+    asserts:
+      - failedTemplate: { errorPattern: migration/host }
+  - it: refuses a host outside the cluster, which would get the password
+    set:
+      migration.host: pg-rw.example.com
+    asserts:
+      - failedTemplate: { errorPattern: migration/host }

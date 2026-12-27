@@ -64,6 +64,14 @@ An outage of the cache or of the message broker does not make the service unheal
 
 The counters live in the memory of a pod and start again at zero after a restart. Read them with `rate()` or `increase()`, as the alerts do.
 
+## Required Checks
+
+The ruleset of `main` requires these 13 checks: `Static checks`, `symfony-checks`, `PHPUnit`, `Behat`, `Schemathesis`, `openapi-diff`, `Openapi-diff` (GraphQL), `lint`, `K6` and `Run K6 Smoke Shard (0)` to `(3)`.
+
+Every other check runs only for some pull requests or is information, so do not require it: GitHub would wait for it without end. Whoever renames a job of the list changes the ruleset at the same time.
+
+The platform adds the statuses `deploy/ci`, `deploy/test-e2e` and `deploy/verify` when it can deploy the service. Require them then.
+
 ## Runbooks
 
 The commands are for production, namespace `core-service`. In the test cluster it is `core-service-test`. They need `kubectl` with the plugin `argo rollouts`. Changes go through Git: Argo CD reverts a manual change of an object.
@@ -159,7 +167,7 @@ The Job `core-service-migrate` failed, and the sync stopped before the Rollout c
 
 1. Read the cause: `kubectl -n core-service logs job/core-service-migrate`.
 2. `CreateContainerConfigError`: the Secret `core-db-migrate` is missing, so its `SealedSecret` was not opened.
-3. No connection: check that the URL names the primary and that the database accepts connections.
+3. No connection: check `migration.host` in the values and that the database accepts connections.
 4. A failed statement: its migration was rolled back, the earlier ones stay. Correct it with a new release. Never edit a migration that has succeeded anywhere.
 5. A failed `CREATE INDEX CONCURRENTLY` leaves an invalid index behind. Drop it before the next sync.
 

@@ -137,6 +137,5 @@
     "twentytwo-labs/behat-open-api": "^1.0",
     "vimeo/psalm": "^6.15",
     "weirdan/doctrine-psalm-plugin": "^2.10"
-  },
-  "version": "0.24.0"
+  }
 }
