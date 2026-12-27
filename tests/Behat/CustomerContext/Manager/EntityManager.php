@@ -33,12 +33,11 @@ final readonly class EntityManager
 
     /**
      * Steps may name the same type twice. The second one updates the first.
-     * A value is unique, so a type that already has it is used again.
+     * It fails when another one has the value, because values are unique.
      */
     public function saveType(CustomerType $type): CustomerType
     {
-        $existing = $this->typeRepository->find($type->getUlid())
-            ?? $this->typeRepository->findOneByCriteria(['value' => $type->getValue()]);
+        $existing = $this->typeRepository->find($type->getUlid());
         $existing?->setValue($type->getValue());
         $saved = $existing ?? $type;
         $this->typeRepository->save($saved);
@@ -47,18 +46,35 @@ final readonly class EntityManager
     }
 
     /**
+     * For a customer whose step names only the value, so the id does not matter.
+     */
+    public function findOrSaveType(CustomerType $type): CustomerType
+    {
+        return $this->typeRepository->findOneByCriteria(['value' => $type->getValue()])
+            ?? $this->saveType($type);
+    }
+
+    /**
      * Steps may name the same status twice. The second one updates the first.
-     * A value is unique, so a status that already has it is used again.
+     * It fails when another one has the value, because values are unique.
      */
     public function saveStatus(CustomerStatus $status): CustomerStatus
     {
-        $existing = $this->statusRepository->find($status->getUlid())
-            ?? $this->statusRepository->findOneByCriteria(['value' => $status->getValue()]);
+        $existing = $this->statusRepository->find($status->getUlid());
         $existing?->setValue($status->getValue());
         $saved = $existing ?? $status;
         $this->statusRepository->save($saved);
 
         return $saved;
+    }
+
+    /**
+     * For a customer whose step names only the value, so the id does not matter.
+     */
+    public function findOrSaveStatus(CustomerStatus $status): CustomerStatus
+    {
+        return $this->statusRepository->findOneByCriteria(['value' => $status->getValue()])
+            ?? $this->saveStatus($status);
     }
 
     public function findType(Ulid $id): ?CustomerType

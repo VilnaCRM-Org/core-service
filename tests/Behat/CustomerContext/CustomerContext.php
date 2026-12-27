@@ -441,8 +441,8 @@ final class CustomerContext implements Context, SnippetAcceptingContext
             $typeValue,
             $statusValue
         );
-        $type = $this->entityManager->saveType($type);
-        $status = $this->entityManager->saveStatus($status);
+        $type = $this->entityManager->findOrSaveType($type);
+        $status = $this->entityManager->findOrSaveStatus($status);
         $this->dataCleaner->trackType($id);
         $this->dataCleaner->trackStatus($id);
 
