@@ -57,8 +57,6 @@ jobs:
           github-token: ${{ steps.generate_token.outputs.token }}
           output-file: 'CHANGELOG.md'
           version-file: 'composer.json'
-          # The new version changes the hash that composer.lock must hold.
-          pre-commit: 'scripts/update_lock_hash.js'
       - name: Create Release
         uses: softprops/action-gh-release@b4309332981a82ec1c5618f44dd2e27cc8bfbfda
         if: ${{ steps.changelog.outputs.skipped == 'false' }}
