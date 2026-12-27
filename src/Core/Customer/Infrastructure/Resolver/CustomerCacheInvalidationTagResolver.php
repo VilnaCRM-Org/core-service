@@ -112,13 +112,12 @@ final readonly class CustomerCacheInvalidationTagResolver implements
         ?string $currentEmail,
         ?string $previousEmail = null
     ): CustomerCacheTagCollection {
-        return $this->withPreviousEmailTag(
-            $this->withCurrentEmailTag(
+        return $this->withEmailTag(
+            $this->withEmailTag(
                 $this->withCustomerIdTag(new CustomerCacheTagCollection(), $customerId),
                 $currentEmail
             ),
-            $previousEmail,
-            $currentEmail
+            $previousEmail
         )->with('customer.collection');
     }
 
@@ -214,42 +213,18 @@ final readonly class CustomerCacheInvalidationTagResolver implements
         return $tags->with('customer.' . $customerId);
     }
 
-    private function withCurrentEmailTag(
+    /**
+     * Each tag stands there once, also when the two addresses differ in upper and lower case only.
+     */
+    private function withEmailTag(
         CustomerCacheTagCollection $tags,
-        ?string $currentEmail
+        ?string $email
     ): CustomerCacheTagCollection {
-        if ($currentEmail === null || $currentEmail === '') {
+        if ($email === null || $email === '') {
             return $tags;
         }
 
-        return $tags->with($this->emailTag($currentEmail));
-    }
-
-    private function withPreviousEmailTag(
-        CustomerCacheTagCollection $tags,
-        ?string $previousEmail,
-        ?string $currentEmail
-    ): CustomerCacheTagCollection {
-        if ($this->shouldAddPreviousEmailTag($previousEmail, $currentEmail)) {
-            return $tags->with($this->emailTag((string) $previousEmail));
-        }
-
-        return $tags;
-    }
-
-    private function shouldAddPreviousEmailTag(
-        ?string $previousEmail,
-        ?string $currentEmail
-    ): bool {
-        if ($previousEmail === null || $previousEmail === '') {
-            return false;
-        }
-
-        if ($currentEmail === null || $currentEmail === '') {
-            return true;
-        }
-
-        return strtolower($previousEmail) !== strtolower($currentEmail);
+        return $tags->with($this->emailTag($email));
     }
 
     private function refreshSourceForOperation(string $operation): string
