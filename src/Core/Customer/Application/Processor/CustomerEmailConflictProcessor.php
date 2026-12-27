@@ -6,12 +6,9 @@ namespace App\Core\Customer\Application\Processor;
 
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProcessorInterface;
-use ApiPlatform\Validator\Exception\ValidationException;
+use App\Core\Customer\Application\Factory\ConflictViolationExceptionFactory;
 use App\Core\Customer\Domain\Entity\Customer;
 use App\Core\Customer\Domain\Exception\CustomerEmailAlreadyUsedException;
-use Symfony\Component\Validator\ConstraintViolation;
-use Symfony\Component\Validator\ConstraintViolationList;
-use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
  * Answers a lost race for an email address like the unique-email validator does.
@@ -23,14 +20,12 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  */
 final readonly class CustomerEmailConflictProcessor implements ProcessorInterface
 {
-    private const TRANSLATION_DOMAIN = 'validators';
-
     /**
      * @param ProcessorInterface<object, Customer> $inner
      */
     public function __construct(
         private ProcessorInterface $inner,
-        private TranslatorInterface $translator
+        private ConflictViolationExceptionFactory $exceptionFactory
     ) {
     }
 
@@ -47,16 +42,12 @@ final readonly class CustomerEmailConflictProcessor implements ProcessorInterfac
         try {
             return $this->inner->process($data, $operation, $uriVariables, $context);
         } catch (CustomerEmailAlreadyUsedException) {
-            throw new ValidationException(new ConstraintViolationList([
-                new ConstraintViolation(
-                    $this->translator->trans('email.not.unique', [], self::TRANSLATION_DOMAIN),
-                    null,
-                    [],
-                    $data,
-                    'email',
-                    $data->email
-                ),
-            ]));
+            throw $this->exceptionFactory->create(
+                $data,
+                'email',
+                $data->email,
+                'email.not.unique'
+            );
         }
     }
 }

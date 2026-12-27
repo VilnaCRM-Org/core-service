@@ -1,7 +1,6 @@
 import http from 'k6/http';
 import ScenarioUtils from '../../utils/scenarioUtils.js';
 import Utils from '../../utils/utils.js';
-import { randomString } from 'https://jslib.k6.io/k6-utils/1.2.0/index.js';
 
 const scenarioName = 'graphQLCreateCustomerType';
 
@@ -15,7 +14,7 @@ export function setup() {
 }
 
 export default function createCustomerType(data) {
-  const value = `GraphQL_Type_${randomString(8)}`;
+  const value = utils.generateUniqueValue('GraphQL_Type');
 
   const mutation = `
     mutation {

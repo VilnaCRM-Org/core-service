@@ -25,11 +25,11 @@ export default function prepareCustomers() {
   // 1. Create customer types
   console.log('Creating customer types...');
   const types = [
-    { value: 'Premium' },
-    { value: 'Standard' },
-    { value: 'Enterprise' },
-    { value: 'Basic' },
-    { value: 'VIP' },
+    { value: utils.generateUniqueValue('Premium') },
+    { value: utils.generateUniqueValue('Standard') },
+    { value: utils.generateUniqueValue('Enterprise') },
+    { value: utils.generateUniqueValue('Basic') },
+    { value: utils.generateUniqueValue('VIP') },
   ];
 
   const createdTypes = [];
@@ -51,11 +51,11 @@ export default function prepareCustomers() {
   // 2. Create customer statuses
   console.log('Creating customer statuses...');
   const statuses = [
-    { value: 'Active' },
-    { value: 'Inactive' },
-    { value: 'Pending' },
-    { value: 'Suspended' },
-    { value: 'Archived' },
+    { value: utils.generateUniqueValue('Active') },
+    { value: utils.generateUniqueValue('Inactive') },
+    { value: utils.generateUniqueValue('Pending') },
+    { value: utils.generateUniqueValue('Suspended') },
+    { value: utils.generateUniqueValue('Archived') },
   ];
 
   const createdStatuses = [];

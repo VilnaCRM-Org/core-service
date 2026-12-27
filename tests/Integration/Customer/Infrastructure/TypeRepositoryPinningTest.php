@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Customer\Infrastructure;
 
 use App\Core\Customer\Domain\Entity\CustomerType;
+use App\Core\Customer\Domain\Exception\CustomerReferenceValueAlreadyUsedException;
 
 final class TypeRepositoryPinningTest extends PinningTestCase
 {
@@ -30,9 +31,16 @@ final class TypeRepositoryPinningTest extends PinningTestCase
         self::assertSame('Renamed', $this->types->find($this->ulid(self::FIRST))->getValue());
     }
 
-    public function testTwoRowsMayShareAValue(): void
+    public function testTwoRowsCannotShareAValue(): void
     {
+        $this->expectException(CustomerReferenceValueAlreadyUsedException::class);
+
         $this->types->save(new CustomerType('Pinned type', $this->ulid(self::SECOND)));
+    }
+
+    public function testValuesThatDifferInCaseAreDifferent(): void
+    {
+        $this->types->save(new CustomerType('PINNED type', $this->ulid(self::SECOND)));
         $this->detachAll();
 
         self::assertNotNull($this->types->find($this->ulid(self::FIRST)));

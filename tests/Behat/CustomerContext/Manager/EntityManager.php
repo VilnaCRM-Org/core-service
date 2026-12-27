@@ -33,6 +33,7 @@ final readonly class EntityManager
 
     /**
      * Steps may name the same type twice. The second one updates the first.
+     * It fails when another one has the value, because values are unique.
      */
     public function saveType(CustomerType $type): CustomerType
     {
@@ -45,7 +46,17 @@ final readonly class EntityManager
     }
 
     /**
+     * For a customer whose step names only the value, so the id does not matter.
+     */
+    public function findOrSaveType(CustomerType $type): CustomerType
+    {
+        return $this->typeRepository->findOneByCriteria(['value' => $type->getValue()])
+            ?? $this->saveType($type);
+    }
+
+    /**
      * Steps may name the same status twice. The second one updates the first.
+     * It fails when another one has the value, because values are unique.
      */
     public function saveStatus(CustomerStatus $status): CustomerStatus
     {
@@ -55,6 +66,15 @@ final readonly class EntityManager
         $this->statusRepository->save($saved);
 
         return $saved;
+    }
+
+    /**
+     * For a customer whose step names only the value, so the id does not matter.
+     */
+    public function findOrSaveStatus(CustomerStatus $status): CustomerStatus
+    {
+        return $this->statusRepository->findOneByCriteria(['value' => $status->getValue()])
+            ?? $this->saveStatus($status);
     }
 
     public function findType(Ulid $id): ?CustomerType

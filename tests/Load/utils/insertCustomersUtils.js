@@ -164,11 +164,11 @@ export default class InsertCustomersUtils {
 
     // If no existing types, create them
     const types = [
-      { value: 'Premium' },
-      { value: 'Standard' },
-      { value: 'Enterprise' },
-      { value: 'Basic' },
-      { value: 'VIP' },
+      { value: this.utils.generateUniqueValue('Premium') },
+      { value: this.utils.generateUniqueValue('Standard') },
+      { value: this.utils.generateUniqueValue('Enterprise') },
+      { value: this.utils.generateUniqueValue('Basic') },
+      { value: this.utils.generateUniqueValue('VIP') },
     ];
 
     const createdTypes = [];
@@ -199,11 +199,11 @@ export default class InsertCustomersUtils {
 
     // If no existing statuses, create them
     const statuses = [
-      { value: 'Active' },
-      { value: 'Inactive' },
-      { value: 'Pending' },
-      { value: 'Suspended' },
-      { value: 'Archived' },
+      { value: this.utils.generateUniqueValue('Active') },
+      { value: this.utils.generateUniqueValue('Inactive') },
+      { value: this.utils.generateUniqueValue('Pending') },
+      { value: this.utils.generateUniqueValue('Suspended') },
+      { value: this.utils.generateUniqueValue('Archived') },
     ];
 
     const createdStatuses = [];
