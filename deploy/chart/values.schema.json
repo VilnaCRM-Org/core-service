@@ -69,7 +69,7 @@
         "host": {
           "description": "The primary. The pooler cannot run a migration: it changes the server connection between two transactions.",
           "type": "string",
-          "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?-rw(\\.[a-z0-9-]+)*$"
+          "pattern": "^pg-rw\\.databases\\.svc(\\.cluster\\.local)?$"
         },
         "username": {
           "type": "string",

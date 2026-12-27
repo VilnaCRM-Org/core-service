@@ -4,7 +4,7 @@
 It reads the ORM mapping, the migrations, tests/Citus/tables.json and src/.
 It prints one line per violation and exits with 1 when there is any.
 
-A new migration must not delete data. PR_LABELS, the labels of the pull request one per line or
+A new migration must not delete data; this finds the usual statements, not every way to do it. PR_LABELS, the labels of the pull request one per line or
 separated by commas, allows it with `approved-config-change`. A migration that is already on
 `origin/main` passed this check there; without that branch every migration counts as new.
 """
@@ -79,10 +79,16 @@ KEY = re.compile(r"\b(?P<kind>primary\s+key|unique)\s*(?:nulls\s+(?:not\s+)?dist
 INLINE_KEY = re.compile(r"\b(?P<kind>primary\s+key|unique)\b(?!\s*(?:nulls\s+(?:not\s+)?distinct\s*)?\()", re.I)
 FOREIGN_KEY = re.compile(r"\bforeign\s+key\s*\(", re.I)
 REFERENCES = re.compile(r"\breferences\s+" + IDENTIFIER.format("target"), re.I)
-DELETION = re.compile(r"\b(?:drop\s+(?:table|column|schema|database|owned)|truncate)\b", re.I)
+DELETION = re.compile(
+    r"\b(?:drop\s+(?:foreign\s+)?(?:table|column|schema|database|owned)|truncate|delete\s+from)\b"
+    r"|->\s*drop(?:Table|Column|Schema|Database)\s*\(",
+    re.I,
+)
+ALTER_STATEMENT = re.compile(r"""\balter\s+table\b(?:(?!["']\s*,)[^;])*""", re.I)
 # PostgreSQL takes `DROP name` for `DROP COLUMN name`.
-DROP_COLUMN = re.compile(r"^drop\s+(?!constraint\b)", re.I)
-DROP_CALL = re.compile(r"->\s*(?:dropTable|dropColumn|dropSchema|dropDatabase)\s*\(", re.I)
+DROP_COLUMN = re.compile(r"\bdrop\s+(?!\s|(?:constraint|default|not|expression|identity)\b)", re.I)
+# What stands between two parts of one statement: the end and start of joined strings, and a comment of SQL.
+SEAM = re.compile(r"""["']\s*\.\s*["']|/\*.*?\*/|\\(?=["'])""", re.S)
 APPROVAL = "approved-config-change"
 JOIN_CALL = re.compile(r"->\s*(?:inner|left)?join\s*\(", re.I)
 DQL_JOIN = re.compile(r"\bjoin\s+(?P<target>[\w\\.]+)", re.I)
@@ -254,18 +260,15 @@ class ShardRules:
         return done.returncode == 0 and done.stdout == path.read_bytes()
 
     def check_deletion(self, path: Path, php: Php) -> None:
-        places = [match.start() for match in DROP_CALL.finditer(php.code)]
-        for position, sql in php.strings:
-            alters = [match for part in sql.split(";") if (match := ALTER_TABLE.search(part))]
-            actions = [action for match in alters for action in split_top_level(match["action"])]
-            if DELETION.search(sql) or any(DROP_COLUMN.match(action) for action in actions):
-                places.append(position)
+        code = SEAM.sub(lambda match: "\n" * match[0].count("\n"), php.code)
+        places = {match.start() for match in DELETION.finditer(code)}
+        for alter in ALTER_STATEMENT.finditer(code):
+            places |= {alter.start() for _ in DROP_COLUMN.finditer(alter[0])}
+        lines = sorted({code.count("\n", 0, place) + 1 for place in places})
         labels = re.split(r"\s*[,\n]\s*", os.environ.get("PR_LABELS", "").strip())
-        if places and APPROVAL not in labels and not self.is_released(path):
-            for position in sorted(places):
-                self.report(
-                    path, f"deletes data; that needs the label {APPROVAL} on the pull request", php.line(position)
-                )
+        if lines and APPROVAL not in labels and not self.is_released(path):
+            for line in lines:
+                self.report(path, f"deletes data; that needs the label {APPROVAL} on the pull request", line)
 
     def check_migration(self, path: Path) -> None:
         php = read_php(path)

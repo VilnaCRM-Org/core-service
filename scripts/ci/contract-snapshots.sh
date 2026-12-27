@@ -10,7 +10,7 @@ for file in openapi-spec/spec.yaml graphql-spec/spec; do
 done
 changed="$(git status --porcelain --untracked-files=all -- .github/openapi-spec .github/graphql-spec)"
 if [[ -n "${changed}" ]]; then
-  git --no-pager diff HEAD -- .github/openapi-spec .github/graphql-spec | head -n 200
+  git --no-pager diff HEAD -- .github/openapi-spec .github/graphql-spec | head -n 200 || true
   printf 'contract-snapshot-check: commit the regenerated files:\n%s\n' "${changed}" >&2
   exit 1
 fi

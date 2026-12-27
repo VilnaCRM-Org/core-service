@@ -5,8 +5,8 @@ Usage: helm template ... | platform_check.py --env test|prod --findings FILE
 
 FILE is the output of the offline admission checker of bootstrap-infrastructure for the same render.
 It does not know SealedSecret, although services get their secrets as such, so this one finding is
-accepted. The rest is what the checker does not look at: kinds that the platform owns, objects that
-keep data, rights in the cluster, Jobs of the Rollouts controller, priority classes, egress classes,
+accepted. The rest is what the checker does not look at: the kinds that the chart may have, objects
+that keep data, rights in the cluster, Jobs of the Rollouts controller, priority classes, egress classes,
 the labels of the owner and the quota at the peak of a deploy.
 
 Exit status: 0 clean, 1 findings.
@@ -20,13 +20,19 @@ import yaml
 # platform/tenancy/values.yaml of bootstrap-infrastructure, size `small`: millicores, MiB, MiB, pods.
 QUOTA = {"test": (500, 512, 1024, 10), "prod": (1000, 1024, 2048, 20)}
 PRIORITY = {"test": {"vilna-test"}, "prod": {"vilna-prod", "vilna-batch"}}
-OWNED_BY_PLATFORM = {"NetworkPolicy", "ResourceQuota", "LimitRange", "Namespace"}
+NAMESPACE = {"test": "core-service-test", "prod": "core-service"}
+# Every other kind keeps data, reaches beyond the namespace, belongs to the platform or hides objects from
+# this check, as a List does.
+ALLOWED_KINDS = {
+    "AnalysisTemplate", "ConfigMap", "Deployment", "Job", "PodDisruptionBudget", "PrometheusRule", "Role",
+    "RoleBinding", "Rollout", "SealedSecret", "Service", "ServiceAccount", "ServiceMonitor",
+}
 # The chart has no data of its own: PostgreSQL, Valkey and Kafka are add-ons of the platform.
-STATEFUL = {"CustomResourceDefinition", "PersistentVolume", "PersistentVolumeClaim", "StatefulSet"}
-CLUSTER_WIDE = {"ClusterRole", "ClusterRoleBinding"}
+VOLUMES = {"configMap", "downwardAPI", "emptyDir", "projected", "secret"}
+SEAL_SCOPES = {"sealedsecrets.bitnami.com/cluster-wide", "sealedsecrets.bitnami.com/namespace-wide"}
 MOST_ROLES = 2
 FORBIDDEN_VERBS = {"*", "bind", "escalate", "impersonate"}
-WORKLOADS = {"CronJob", "Deployment", "Job", "Rollout"}
+WORKLOADS = {"Deployment", "Job", "Rollout"}
 OWNER_LABELS = ("app.kubernetes.io/part-of", "vilna.io/cost-center", "vilna.io/owner")
 EGRESS_CLASSES = {"databases", "valkey", "kafka", "flags"}
 ACCEPTED = re.compile(r"^AD005 SealedSecret/\S+: bitnami\.com/v1alpha1 SealedSecret is not an admitted kind$")
@@ -73,11 +79,6 @@ def peak(items):
     return [have + more + max(values) for have, more, values in zip(steady, surge, zip(*extra))]
 
 
-def pod_template(item):
-    spec = item["spec"]
-    return (spec["jobTemplate"]["spec"] if item["kind"] == "CronJob" else spec)["template"]
-
-
 def role_problems(name, item):
     """What a Role grants beyond reading or changing named kinds of its own namespace."""
     for rule in item.get("rules") or []:
@@ -95,29 +96,32 @@ def rights(items):
         yield f"{len(roles)} Roles, at most {MOST_ROLES} are allowed"
     for item in items:
         name = f"{item['kind']}/{item['metadata']['name']}"
-        if item["kind"] in CLUSTER_WIDE:
-            yield f"{name}: rights in the whole cluster are not allowed"
         if item["kind"] == "Role":
             yield from role_problems(name, item)
         if item["kind"] == "RoleBinding" and item["roleRef"]["kind"] != "Role":
             yield f"{name}: it must refer to a Role of the chart"
 
 
-def state(items):
+def places(items, env):
+    """What reaches beyond the namespace or keeps data."""
     for item in items:
-        name = f"{item['kind']}/{item['metadata']['name']}"
-        if item["kind"] in STATEFUL or item.get("apiVersion", "").startswith("postgresql.cnpg.io/"):
-            yield f"{name}: the chart must hold no data"
+        name, metadata = f"{item['kind']}/{item['metadata']['name']}", item["metadata"]
+        if item["kind"] not in ALLOWED_KINDS:
+            yield f"{name}: the chart must not have this kind"
+        if metadata.get("namespace", NAMESPACE[env]) != NAMESPACE[env]:
+            yield f"{name}: it belongs to another namespace"
+        if item["kind"] == "SealedSecret" and SEAL_SCOPES & set(metadata.get("annotations") or {}):
+            yield f"{name}: seal it for one name and namespace"
         if item["kind"] in WORKLOADS:
-            for volume in pod_template(item)["spec"].get("volumes") or []:
-                if {"ephemeral", "persistentVolumeClaim"} & set(volume):
-                    yield f"{name}: the volume {volume['name']} keeps data, and the chart must hold none"
+            for volume in item["spec"]["template"]["spec"].get("volumes") or []:
+                if not set(volume) - {"name"} <= VOLUMES:
+                    yield f"{name}: the volume {volume['name']} is not temporary or read-only"
 
 
 def unowned(items):
     for item in items:
         if item["kind"] in WORKLOADS:
-            for place, metadata in (("object", item["metadata"]), ("pods", pod_template(item)["metadata"])):
+            for place, metadata in (("object", item["metadata"]), ("pods", item["spec"]["template"]["metadata"])):
                 missing = [label for label in OWNER_LABELS if not (metadata.get("labels") or {}).get(label)]
                 if missing:
                     yield f"{item['kind']}/{item['metadata']['name']}: no label on the {place}: {', '.join(missing)}"
@@ -125,11 +129,9 @@ def unowned(items):
 
 def check(items, env, findings):
     problems = [line for line in findings if line.strip() and not ACCEPTED.match(line.strip())]
-    problems += [*rights(items), *state(items), *unowned(items)]
+    problems += [*rights(items), *places(items, env), *unowned(items)]
     for item in items:
         name = f"{item['kind']}/{item['metadata']['name']}"
-        if item["kind"] in OWNED_BY_PLATFORM:
-            problems.append(f"{name}: the platform owns this kind")
         if item["kind"] == "AnalysisTemplate":
             problems += [f"{name}: the metric {metric['name']} creates a Job, which the platform refuses"
                          for metric in item["spec"]["metrics"] if "job" in metric["provider"]]

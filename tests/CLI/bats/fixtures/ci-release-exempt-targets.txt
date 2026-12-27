@@ -1,5 +1,5 @@
 # Targets of the workflows that `make ci` and `make ci-release` leave out, each with its reason.
-# This list only shrinks (scripts/check_ci_lanes.py).
+# Add a line only for a target that cannot run in the gate or checks nothing (docs/testing.md).
 start # Starts the stack; it checks nothing.
 down # Stops the stack; it checks nothing.
 ensure-test-services # Starts the services; the checks that need them call it themselves.

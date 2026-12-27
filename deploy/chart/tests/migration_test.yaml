@@ -79,3 +79,8 @@ tests:
       migration.host: pg-pooler.databases.svc
     asserts:
       - failedTemplate: { errorPattern: migration/host }
+  - it: refuses a host outside the cluster, which would get the password
+    set:
+      migration.host: pg-rw.example.com
+    asserts:
+      - failedTemplate: { errorPattern: migration/host }

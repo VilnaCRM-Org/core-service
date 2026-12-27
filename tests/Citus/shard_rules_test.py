@@ -186,15 +186,22 @@ class ShardRulesTest(unittest.TestCase):
             "$this->addSql('CREATE INDEX i ON lines (id); alter table lines drop order_id');",
             "$this->addSql(<<<SQL\n  TRUNCATE lines\n  SQL);",
             "$schema->dropTable('lines');",
+            "$this->addSql('DELETE FROM lines');",
+            "$this->addSql('DROP /* x */ TABLE lines');",
+            "$this->addSql('DROP ' . 'TABLE lines');",
+            '$this->addSql("ALTER TABLE \\"lines\\" DROP order_id");',
+            "$this->addSql('ALTER TABLE app.lines DROP order_id');",
+            "$this->addSql(sprintf('ALTER TABLE %s DROP %s', $table, $column));",
         ):
             with self.subTest(code):
                 self.files["migrations/Version2.php"] = "<?php\n" + code
-                self.assert_rejected("Version2.php:2: deletes data; that needs the label approved-config-change")
+                line = 3 if "<<<" in code else 2
+                self.assert_rejected(f"Version2.php:{line}: deletes data; that needs the label approved-config-change")
 
     def test_what_deletes_no_data(self) -> None:
         self.files["migrations/Version2.php"] = """<?php // DROP TABLE lines
-$this->addSql('ALTER TABLE lines DROP CONSTRAINT x, ALTER COLUMN order_id DROP NOT NULL');
-$this->addSql('DROP INDEX i');"""
+$this->addSql('ALTER TABLE lines DROP  CONSTRAINT x, ALTER COLUMN order_id DROP NOT NULL');
+foreach (['ALTER TABLE lines ADD note TEXT', 'DROP INDEX i'] as $sql) { $this->addSql($sql); }"""
         self.assertEqual(0, self.check().returncode)
 
     def test_the_label_or_main_allows_a_deletion(self) -> None:

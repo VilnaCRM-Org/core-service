@@ -183,7 +183,7 @@ It runs every target, also after a failure, and lists the failed ones. A check t
 | `bats-tests.yml`                       | `make bats`, one job per suite                                                                                                                        | `make bats` and `make integration-negative-tests` in `make ci-release`               |
 | `code-lint-and-prettify.yml`           | Super-Linter                                                                                                                                          | None, it has no target                                                               |
 
-`make ci-lanes-check` compares the workflows, the `Makefile`, this table and two lists in `tests/CLI/bats/fixtures`: `ci-release-targets.txt`, which only grows, and `ci-release-exempt-targets.txt`, which only shrinks and gives a reason for each target.
+`make ci-lanes-check` compares the workflows, the `Makefile`, this table and two lists in `tests/CLI/bats/fixtures`: `ci-release-targets.txt`, which only grows, and `ci-release-exempt-targets.txt`, which gives a reason for each target. A reviewer refuses a new exemption for a target that can run in the gate.
 
 ## Mutation Testing
 

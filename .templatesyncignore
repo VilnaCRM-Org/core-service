@@ -8,3 +8,4 @@ deploy/
 .github/workflows/service-ci.yml
 .github/workflows/service-diff.yml
 .github/workflows/service-rules.yml
+.github/workflows/nightly.yml

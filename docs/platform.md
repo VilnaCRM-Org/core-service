@@ -17,6 +17,8 @@ What the k3s platform of `VilnaCRM-Org/bootstrap-infrastructure` accepts, how `d
 | S15.7 Import of live data         | Not needed: the owner decided on 2026-12-12 that there is no production data and every database starts empty (ADR-47 of bootstrap-infrastructure)                                                                                                                                                                                                                                                                        |
 | S15.8 Exposure in steps           | Waiting. The [runbook](operational.md#exposure-in-steps) is prepared. It needs a deployed service, the flag platform, closed issues of the blockers, and the token of a test user                                                                                                                                                                                                                                        |
 | S15.9 Gate and runbooks           | Gate, alerts, [runbooks](operational.md#runbooks) and a dashboard are done and tested without a cluster. The dashboard is off (`observability.dashboards.enabled`), because the platform cannot load one yet. It has the format of Grafana; the plan names Perses, so it must be converted. Missing: `deployed-verify.yml` with the status `deploy/verify` (S37.3), which does not exist in bootstrap-infrastructure yet |
+| S15.10 Release gate               | Done: [`make ci-release`](testing.md#ci-lanes-and-their-release-equivalents), the comparison with the workflows, the pins and `.templatesyncignore`. **Open:** the publish does not run the gate first. The publish workflow of the organisation has no input for it yet (story S36.1 of bootstrap-infrastructure); add `quality_target: make ci-release` to `publish.yml` then                                          |
+| S15.11 Guards of the chart        | Done except for the install in a k3d cluster (T15.11.2), which waits for the k3d harness of bootstrap-infrastructure. So no pull request proves yet that the migration Job runs in a cluster                                                                                                                                                                                                                             |
 
 ## Stories of epics E32 and E34
 
@@ -44,7 +46,7 @@ What the k3s platform of `VilnaCRM-Org/bootstrap-infrastructure` accepts, how `d
 
 `make chart-test` repeats the comparison: it renders both environments as Argo CD does, checks the schemas, runs the checker of the pinned commit and adds up the quota.
 
-It also refuses what the chart must never have: an object or volume that keeps data, rights in the whole cluster, a wildcard or access to Secrets in a Role, and a workload without the labels `vilna.io/owner`, `vilna.io/cost-center` and `app.kubernetes.io/part-of`. The owner `platform` is a name of the register of owners in bootstrap-infrastructure. The platform proposes to drop the cost center; until the owner decides, it names this service.
+It also refuses what the chart must never have: a kind of object that it does not need (one that keeps data or reaches beyond its namespace, for example), a volume that keeps data, a wildcard or access to Secrets in a Role, and a workload without the labels `vilna.io/owner`, `vilna.io/cost-center` and `app.kubernetes.io/part-of`. The owner `platform` is a name of the register of owners in bootstrap-infrastructure. The platform proposes to drop the cost center; until the owner decides, it names this service.
 
 `make chart-render ENV=test` writes the manifests of an environment to `build/chart-render`. Two renders of one commit are identical.
 
@@ -170,7 +172,7 @@ To turn it on:
 
 The publish stops before the signature when the image has a critical vulnerability. A reviewed exception goes into `.trivyignore.yaml` ([rules](https://github.com/VilnaCRM-Org/bootstrap-infrastructure/blob/main/docs/service-publish.md)).
 
-`.templatesyncignore` keeps a sync of the template out of `deploy/` and of these four files.
+`.templatesyncignore` keeps a sync of the template out of `deploy/` and of these four files and `nightly.yml`.
 
 ## Differences from the texts of the epic
 
@@ -187,6 +189,9 @@ The publish stops before the signature when the image has a critical vulnerabili
 - **The envelope is not the shared one.** It has the class, id, time and data of the event, and the tenant as a header of Messenger. It names no actor, and no contract test checks it. This must change before another service reads the events.
 - **No claim for cache refreshes.** A refresh that arrives twice fills the same entry twice, which does no harm.
 - **No `make worker-smoke`.** The tests with Kafka run in CI. The worker in the production image was tested by hand.
+- **The guards of the chart are in `make chart-test`, not in suites of helm-unittest.** They read the whole render of both environments, with and without Kafka; a suite sees one template at a time.
+- **No tests of network policies and topics in the chart.** The platform owns both. The chart only chooses its egress classes, and tests check these labels.
+- **No `sealed/{test,prod}/README`.** The sealed values are in the values files, and [Credentials](#credentials) says how to make them.
 
 ## Order of the first deploy
 

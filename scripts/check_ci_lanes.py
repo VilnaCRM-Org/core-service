@@ -23,13 +23,20 @@ REQUIRED = FIXTURES / "ci-release-targets.txt"
 TABLE = "## CI Lanes and Their Release Equivalents"
 TARGET = re.compile(r"[a-z0-9][a-z0-9_-]*")
 ASSIGNMENT = re.compile(r"\w+[:+?]?=.*", re.S)
-# After one of these a new command starts.
-STARTERS = {"then", "do", "else", "if", "while", "until", "!", "{", "time", "exec", "env", "sudo"}
+REDIRECTION = re.compile(r"""\d*(?:>>|>&|<<<|&>|>|<)\s*(?:"[^"]*"|'[^']*'|[^\s;|&)"']+)""")
+# A line of YAML that is no step, such as a name.
+OTHER_KEY = re.compile(r"\s*(?:-\s+)?(?!run\s*:)[\w-]+\s*:\s")
+FLOW_STEP = re.compile(r"^\s*-\s*\{.*?\brun\s*:\s*")
+QUOTED = re.compile(r"""\s*(["'])(.*)\1\s*(?:#.*)?""")
+SUBSHELL = re.compile(r"\$\(([^()]*)\)")
+KEYWORDS = {"if", "then", "elif", "else", "while", "until", "do", "!"}
+WRAPPERS = {"command", "env", "exec", "nice", "sudo", "time", "timeout"}
+OPTIONS_WITH_VALUE = {"-C", "-f", "-I", "-o", "-W", "--directory", "--file"}
 
 
 def commands(line: str) -> list[list[str]]:
     """Split a line of shell into its commands."""
-    lexer = shlex.shlex(line, posix=True, punctuation_chars=True)
+    lexer = shlex.shlex(REDIRECTION.sub(" ", line), posix=True, punctuation_chars=True)
     lexer.whitespace_split = True
     try:
         words = list(lexer)
@@ -37,21 +44,46 @@ def commands(line: str) -> list[list[str]]:
         words = line.replace("'", " ").replace('"', " ").split()
     found: list[list[str]] = [[]]
     for word in words:
-        if word in STARTERS or set(word) <= set("();&|$"):
+        if word in KEYWORDS or set(word) <= set("();&|{}"):
             found.append([])
-        elif found[-1] or not ASSIGNMENT.fullmatch(word):
+        else:
             found[-1].append(word)
     return [command for command in found if command]
 
 
+def targets_of(command: list[str]) -> list[str]:
+    """Return what one command asks `make` for, also behind a wrapper or in `bash -c`."""
+    if command[0].rsplit("/", 1)[-1] in {"bash", "sh"} and "-c" in command[:-1]:
+        return shell_targets(command[command.index("-c") + 1])
+    words = iter(command)
+    for word in words:
+        if word.rsplit("/", 1)[-1] == "make":
+            break
+        if word not in WRAPPERS and word[0] not in "-0123456789" and not ASSIGNMENT.fullmatch(word):
+            return []
+    found = []
+    for word in words:
+        if word in OPTIONS_WITH_VALUE:
+            next(words, None)
+        elif not word.startswith("-") and not word.isdigit() and not ASSIGNMENT.fullmatch(word):
+            found.append(word)
+    return found
+
+
+def shell_targets(text: str) -> list[str]:
+    parts = [*SUBSHELL.findall(text), SUBSHELL.sub("output", text)]
+    return [target for part in parts for command in commands(part) for target in targets_of(command)]
+
+
 def make_targets(line: str) -> list[str]:
     """Return what `make` is asked for in one line of a workflow."""
-    line = re.sub(r"\$\{\{.*?\}\}", "${{expression}}", line)
-    line = re.sub(r"^\s*(?:-\s+)?run:\s*", "", line)
-    if line.lstrip().startswith("#"):
+    line = re.sub(r"\$\{\{.*?\}\}", "expression.of.the.workflow", line)
+    line = FLOW_STEP.sub("", line)
+    if line.lstrip().startswith("#") or OTHER_KEY.match(line):
         return []
-    return [word for command in commands(line) if command[0] == "make"
-            for word in command[1:] if not word.startswith("-") and not ASSIGNMENT.fullmatch(word)]
+    text = re.sub(r"^\s*(?:-\s+)?run\s*:\s*", "", line)
+    quoted = QUOTED.fullmatch(text)
+    return shell_targets(quoted[2] if quoted else text)
 
 
 def workflow_targets(root: Path) -> dict[str, str]:

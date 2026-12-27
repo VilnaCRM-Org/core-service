@@ -102,7 +102,7 @@ jobs:
           set -euo pipefail
           [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::publish returned no digest"; exit 1; }
           # The keyless certificate names the org workflow at the commit that this file pins above.
-          signer_ref="$(grep -oE 'service-publish\.yml@[0-9a-f]{40}' .github/workflows/publish.yml | cut -d @ -f 2)"
+          signer_ref="$(grep -oE 'service-publish\.yml@[0-9a-f]{40}' .github/workflows/publish.yml | cut -d @ -f 2 || true)"
           [[ "$signer_ref" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::publish.yml pins no commit of service-publish.yml"; exit 1; }
           "$RUNNER_TEMP/cosign" verify \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \

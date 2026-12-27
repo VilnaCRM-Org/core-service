@@ -126,8 +126,6 @@ def test_two_small_roles_are_accepted():
     (role(verbs=["get", "escalate"]), "the verb escalate"),
     (role(verbs=["bind"]), "the verb bind"),
     (role(verbs=["impersonate"]), "the verb impersonate"),
-    (thing("ClusterRole"), "the whole cluster"),
-    (thing("ClusterRoleBinding"), "the whole cluster"),
     (binding("ClusterRole"), "must refer to a Role"),
 ])
 def test_wide_rights_are_refused(item, problem):
@@ -138,20 +136,33 @@ def test_a_third_role_is_refused():
     assert planted(role(), role(), role()) == ["3 Roles, at most 2 are allowed"]
 
 
-@pytest.mark.parametrize("item", [
-    thing("PersistentVolumeClaim"), thing("PersistentVolume"), thing("StatefulSet", "apps/v1"),
-    thing("CustomResourceDefinition"), thing("Cluster", "postgresql.cnpg.io/v1"),
+@pytest.mark.parametrize("kind", [
+    "ClusterRole", "ClusterRoleBinding", "Cluster", "CronJob", "CustomResourceDefinition", "DaemonSet", "List",
+    "Namespace", "PersistentVolume", "PersistentVolumeClaim", "Pod", "StatefulSet",
 ])
-def test_an_object_that_keeps_data_is_refused(item):
-    assert planted(item) == [f"{item['kind']}/planted: the chart must hold no data"]
+def test_a_kind_that_the_chart_must_not_have_is_refused(kind):
+    assert planted(thing(kind)) == [f"{kind}/planted: the chart must not have this kind"]
 
 
-@pytest.mark.parametrize("source", ["ephemeral", "persistentVolumeClaim"])
+def test_an_object_of_another_namespace_is_refused():
+    item = thing("SealedSecret")
+    item["metadata"]["namespace"] = "databases"
+    assert planted(item) == ["SealedSecret/planted: it belongs to another namespace"]
+
+
+@pytest.mark.parametrize("scope", ["cluster-wide", "namespace-wide"])
+def test_a_secret_with_a_wide_seal_is_refused(scope):
+    item = thing("SealedSecret")
+    item["metadata"]["annotations"] = {f"sealedsecrets.bitnami.com/{scope}": "true"}
+    assert planted(item) == ["SealedSecret/planted: seal it for one name and namespace"]
+
+
+@pytest.mark.parametrize("source", ["ephemeral", "hostPath", "persistentVolumeClaim"])
 def test_a_volume_that_keeps_data_is_refused(source):
     item = rollout()
     item["spec"]["template"]["spec"]["volumes"] = [{"name": "tmp", "emptyDir": {}}, {"name": "data", source: {}}]
     assert platform_check.check([item], "test", []) == [
-        "Rollout/core-service: the volume data keeps data, and the chart must hold none"]
+        "Rollout/core-service: the volume data is not temporary or read-only"]
 
 
 @pytest.mark.parametrize("label", sorted(OWNED))

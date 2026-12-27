@@ -40,6 +40,12 @@ make -s planted-check ARG=1
 FOO=1 make docs-check planted-check
 cd docs && make planted-check
 if ! make planted-check; then exit 1; fi
+"make planted-check"
+'make planted-check' # A comment.
+timeout 60 make -C docs planted-check 2>&1 | tee log
+out="$(make planted-check)"
+bash -c "make planted-check"
+echo "result=$(make planted-check)" >> "$GITHUB_OUTPUT"
 STEPS
 }
 
@@ -48,10 +54,13 @@ STEPS
   assert_refused 'name the make target literally'
 }
 
-@test "a text about make is no step" {
-  plant_step 'echo "Run make planted-check, or (make planted-check)"'
-  run python3 scripts/check_ci_lanes.py --root "$TREE"
-  assert_success
+@test "a text about make and a redirection are no target" {
+  for step in 'echo "Run make planted-check, or (make planted-check)"' 'make -j 4 docs-check > log 2>&1' \
+    'make docs-check >> "$GITHUB_OUTPUT"' 'if false; then echo "Run make planted-check first"; fi' 'sudo apt-get install -y make jq'; do
+    plant_step "$step"
+    run python3 scripts/check_ci_lanes.py --root "$TREE"
+    assert_success
+  done
 }
 
 @test "an exemption needs a reason and a workflow" {
