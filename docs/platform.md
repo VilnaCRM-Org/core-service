@@ -176,7 +176,7 @@ An event is one JSON object in the envelope of the platform, `contracts/event-en
 
 - `actorId` is the user of the access token. It is missing when nobody is logged in, or when the token does not name a UUID.
 - `userId` of the contract, the user whom an event is about, is not set. Nobody has decided yet who is told about a customer (issue 397).
-- `data` holds ids and the values of types and statuses, never an email address.
+- `data` holds ids and the values of types and statuses, never the email address of a customer. An administrator writes those values, and nothing filters them.
 
 `EventEnvelopeContractTest` checks every event against a copy of the contract.
 

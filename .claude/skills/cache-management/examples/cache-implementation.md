@@ -227,14 +227,22 @@ final class CachedCustomerRepository implements CustomerRepositoryInterface
     {
         $item->expiresAfter(300);  // 5 minutes TTL
         $emailHash = $this->cacheKeyBuilder->hashEmail($email);
-        $item->tag(['customer', 'customer.email', "customer.email.{$emailHash}"]);
+        $customer = $this->inner->findByEmail($email);
+        $tags = ['customer', 'customer.email', "customer.email.{$emailHash}"];
+
+        if ($customer !== null) {
+            // Events hold no email address, so they clear this entry by the id.
+            $tags[] = "customer.{$customer->getUlid()}";
+        }
+
+        $item->tag($tags);
 
         $this->logger->info('Cache miss - loading customer by email', [
             'cache_key' => $cacheKey,
             'operation' => 'cache.miss',
         ]);
 
-        return $this->inner->findByEmail($email);
+        return $customer;
     }
 
     private function logCacheError(string $cacheKey, \Throwable $e): void

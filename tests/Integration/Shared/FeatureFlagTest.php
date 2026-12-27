@@ -29,6 +29,8 @@ final class FeatureFlagTest extends KernelTestCase
 
     public function testAFlagIsOffWithoutARelay(): void
     {
+        $_ENV['FEATURE_FLAGS_URL'] = '';
+
         self::assertFalse(self::getContainer()->get('app.test.feature_flags')->isEnabled('core-service.a', '1'));
     }
 
