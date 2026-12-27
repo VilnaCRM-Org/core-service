@@ -48,7 +48,7 @@ jobs:
       contents: read
       packages: write
       id-token: write
-    uses: VilnaCRM-Org/bootstrap-infrastructure/.github/workflows/service-publish.yml@39155cc08fe2907624a978597ceff3ed65ebf4a8 # v0.53.0
+    uses: VilnaCRM-Org/bootstrap-infrastructure/.github/workflows/service-publish.yml@036cfaf8e260906fcd76efee54c4fb06645e1bb3 # v0.83.0
     with:
       context: .
       dockerfile: Dockerfile
@@ -75,8 +75,6 @@ jobs:
       # The pins of the org workflow (platform/versions.yaml, tools.cosign).
       COSIGN_VERSION: 3.1.6
       COSIGN_SHA256: 318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6
-      # The keyless certificate names the org workflow at the commit that is pinned above.
-      SIGNER_REF: 39155cc08fe2907624a978597ceff3ed65ebf4a8
     steps:
       - name: Check out the commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -103,9 +101,12 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::publish returned no digest"; exit 1; }
+          # The keyless certificate names the org workflow at the commit that this file pins above.
+          signer_ref="$(grep -oE 'service-publish\.yml@[0-9a-f]{40}' .github/workflows/publish.yml | cut -d @ -f 2)"
+          [[ "$signer_ref" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::publish.yml pins no commit of service-publish.yml"; exit 1; }
           "$RUNNER_TEMP/cosign" verify \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-            --certificate-identity "https://github.com/VilnaCRM-Org/bootstrap-infrastructure/.github/workflows/service-publish.yml@${SIGNER_REF}" \
+            --certificate-identity "https://github.com/VilnaCRM-Org/bootstrap-infrastructure/.github/workflows/service-publish.yml@${signer_ref}" \
             --certificate-github-workflow-repository "$GITHUB_REPOSITORY" \
             --certificate-github-workflow-ref refs/heads/main \
             --certificate-github-workflow-trigger push \

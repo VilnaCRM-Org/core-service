@@ -1,0 +1,15 @@
+suite: labels of the owner
+release: { name: core-service, namespace: core-service-test }
+values: [../values-test.yaml]
+templates: [service.yaml]
+tests:
+  - it: refuses a service without an owner
+    set:
+      vilna-service.commonLabels: { vilna.io/owner: '' }
+    asserts:
+      - failedTemplate: { errorPattern: vilna.io~1owner }
+  - it: refuses a service without a cost center
+    set:
+      vilna-service.commonLabels: { vilna.io/cost-center: '' }
+    asserts:
+      - failedTemplate: { errorPattern: vilna.io~1cost-center }

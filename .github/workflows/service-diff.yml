@@ -1,0 +1,23 @@
+# What a pull request changes in the manifests of test and prod, as one comment. The workflow renders
+# deploy/chart on both sides, so it never needs a cluster. Not a required check.
+name: service-diff
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/service-diff.yml'
+      - 'deploy/chart/**'
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  manifests:
+    permissions:
+      contents: read
+      pull-requests: write
+    uses: VilnaCRM-Org/bootstrap-infrastructure/.github/workflows/service-diff.yml@036cfaf8e260906fcd76efee54c4fb06645e1bb3 # v0.83.0

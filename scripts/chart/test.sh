@@ -9,7 +9,6 @@
 # Exit status: 0 the chart is valid; 1 a check failed.
 set -euo pipefail
 
-UNITTEST_IMAGE=helmunittest/helm-unittest:4.3.2-1.3.0@sha256:417b0cd795f7448a0489d4434997b032074a8c89268abc35f37a334621dd224e
 KUBECONFORM_IMAGE=ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e
 KUBERNETES_VERSION=1.32.0
 CRD_SCHEMAS='https://raw.githubusercontent.com/datreeio/CRDs-catalog/949aa8790a8382b195262b7b0655f7c91989fb62/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
@@ -18,6 +17,8 @@ CHECKER_COMMIT=caf8b9e9f6796e8dcf684f681eb6f73360b67bdc
 CHECKER_SHA256=59fcbc0a9343501ab35fa8edddcdf98c26cfd0b305230a62021fa41a4fb1b107
 
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+# shellcheck source=scripts/chart/tools.sh
+source scripts/chart/tools.sh
 work="$(mktemp -d)"
 trap 'rm -rf "${work}"' EXIT
 # A copy, because helm-unittest writes next to the tests.

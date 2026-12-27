@@ -35,6 +35,7 @@ spec:
       labels:
         app.kubernetes.io/name: {{ $name | quote }}
         app.kubernetes.io/part-of: vilnacrm
+        {{- include "core-service.ownerLabels" . | nindent 8 }}
     spec:
       restartPolicy: Never
       automountServiceAccountToken: false

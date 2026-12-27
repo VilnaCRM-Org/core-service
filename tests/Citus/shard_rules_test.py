@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts/check_shard_rules.py"
 
@@ -58,6 +60,10 @@ class ShardRulesTest(unittest.TestCase):
     def setUp(self) -> None:
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
+        environment = mock.patch.dict(os.environ)
+        environment.start()
+        self.addCleanup(environment.stop)
+        os.environ.pop("PR_LABELS", None)
         self.root = Path(directory.name)
         self.files = {
             "tests/Citus/tables.json": TABLES,
@@ -68,14 +74,23 @@ class ShardRulesTest(unittest.TestCase):
             "src/Repository.php": SOURCE,
         }
 
-    def check(self) -> subprocess.CompletedProcess[str]:
+    def check(self, released: bool = False) -> subprocess.CompletedProcess[str]:
         for name, content in self.files.items():
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(content, encoding="utf-8")
+        if released:
+            self.release()
         return subprocess.run(
             [sys.executable, str(SCRIPT), "--root", str(self.root)], capture_output=True, text=True, check=False
         )
+
+    def release(self) -> None:
+        """Make the files the content of origin/main."""
+        identity = ("-c", "user.name=test", "-c", "user.email=test@example.com")
+        for command in (["init", "-q"], ["add", "."], [*identity, "commit", "-qm", "test"],
+                        ["update-ref", "refs/remotes/origin/main", "HEAD"]):
+            subprocess.run(["git", "-C", str(self.root), *command], check=True)
 
     def assert_rejected(self, *messages: str, count: int | None = None) -> None:
         result = self.check()
@@ -162,6 +177,37 @@ class ShardRulesTest(unittest.TestCase):
     def test_migrations_that_the_check_cannot_read(self) -> None:
         self.files["migrations/Version2.php"] = '<?php $schema->createTable("x"); $this->addSql("CREATE TABLE {$t} (i INT)");'
         self.assert_rejected("write CREATE TABLE as SQL", "write the table name in CREATE TABLE literally")
+
+    def test_a_new_migration_must_not_delete_data(self) -> None:
+        for code in (
+            "$this->addSql('DROP TABLE lines');",
+            "$this->addSql('ALTER TABLE lines DROP COLUMN order_id');",
+            "$this->addSql('ALTER TABLE lines ADD note TEXT, DROP order_id');",
+            "$this->addSql('CREATE INDEX i ON lines (id); alter table lines drop order_id');",
+            "$this->addSql(<<<SQL\n  TRUNCATE lines\n  SQL);",
+            "$schema->dropTable('lines');",
+        ):
+            with self.subTest(code):
+                self.files["migrations/Version2.php"] = "<?php\n" + code
+                self.assert_rejected("Version2.php:2: deletes data; that needs the label approved-config-change")
+
+    def test_what_deletes_no_data(self) -> None:
+        self.files["migrations/Version2.php"] = """<?php // DROP TABLE lines
+$this->addSql('ALTER TABLE lines DROP CONSTRAINT x, ALTER COLUMN order_id DROP NOT NULL');
+$this->addSql('DROP INDEX i');"""
+        self.assertEqual(0, self.check().returncode)
+
+    def test_the_label_or_main_allows_a_deletion(self) -> None:
+        self.files["migrations/Version2.php"] = "<?php $this->addSql('DROP TABLE lines');"
+        for labels, status in (
+            ("bug\napproved-config-change", 0),
+            ("bug, approved-config-change", 0),
+            ("not-approved-config-change", 1),
+        ):
+            with self.subTest(labels), mock.patch.dict(os.environ, {"PR_LABELS": labels}):
+                self.assertEqual(status, self.check().returncode)
+        self.assertEqual(1, self.check().returncode)
+        self.assertEqual(0, self.check(released=True).returncode)
 
     def test_request_path_must_not_join_across_tenants(self) -> None:
         for join in (

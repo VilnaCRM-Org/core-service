@@ -8,24 +8,27 @@ from chart import platform_check, readiness
 SEALED = "AD005 SealedSecret/core-service: bitnami.com/v1alpha1 SealedSecret is not an admitted kind"
 
 
+OWNED = {"app.kubernetes.io/part-of": "vilnacrm", "vilna.io/cost-center": "core-service", "vilna.io/owner": "platform"}
+
+
 def pod(priority="vilna-test", cpu="100m", memory="192Mi", labels=None, limit="384Mi"):
     resources = {"requests": {"cpu": cpu, "memory": memory}, "limits": {"memory": limit}}
-    return {"metadata": {"labels": labels or {}},
+    return {"metadata": {"labels": {**OWNED, **(labels or {})}},
             "spec": {"priorityClassName": priority, "containers": [{"resources": resources}]}}
 
 
 def rollout(**options):
-    return {"kind": "Rollout", "metadata": {"name": "core-service"},
+    return {"apiVersion": "v1", "kind": "Rollout", "metadata": {"name": "core-service", "labels": OWNED},
             "spec": {"replicas": 1, "strategy": {"canary": {"maxSurge": 1}}, "template": pod(**options)}}
 
 
 def test_a_deploy_within_the_limits_is_accepted():
-    job = {"kind": "Job", "metadata": {"name": "gate"}, "spec": {"template": pod()}}
+    job = {"apiVersion": "v1", "kind": "Job", "metadata": {"name": "gate", "labels": OWNED}, "spec": {"template": pod()}}
     assert platform_check.check([rollout(labels={"vilna.io/egress-valkey": "true"}), job], "test", [SEALED]) == []
 
 
 def worker(strategy="Recreate", **options):
-    return {"kind": "Deployment", "metadata": {"name": "worker"},
+    return {"apiVersion": "v1", "kind": "Deployment", "metadata": {"name": "worker", "labels": OWNED},
             "spec": {"replicas": 1, "strategy": {"type": strategy}, "template": pod(limit="256Mi", **options)}}
 
 
@@ -66,7 +69,7 @@ def test_what_the_platform_owns_or_refuses_is_reported():
 
 def ready(sealed=None, keyset='{"keys": [{"kty": "RSA", "n": "AQAB", "e": "AQAB"}]}'):
     return {"sealedSecret": {"encryptedData": sealed or {"APP_SECRET": "Ag" + "A" * 700}},
-            "migration": {"encryptedDatabaseUrl": "Ag" + "A" * 700},
+            "migration": {"encryptedPassword": "Ag" + "A" * 700},
             "vilna-service": {"config": {"JWT_PUBLIC_KEYSET": keyset}}}
 
 
@@ -80,10 +83,10 @@ def test_only_the_output_of_kubeseal_is_ready():
     assert "sealedSecret.encryptedData is empty" in readiness.findings({})
 
 
-@pytest.mark.parametrize("migration", [{}, {"encryptedDatabaseUrl": "AgPlaceholder"}])
-def test_the_url_of_the_migration_job_must_be_sealed_too(migration):
+@pytest.mark.parametrize("migration", [{}, {"encryptedPassword": "AgPlaceholder"}])
+def test_the_password_of_the_migration_job_must_be_sealed_too(migration):
     values = {**ready(), "migration": migration}
-    assert readiness.findings(values) == ["migration.encryptedDatabaseUrl is no output of kubeseal --raw"]
+    assert readiness.findings(values) == ["migration.encryptedPassword is no output of kubeseal --raw"]
 
 
 @pytest.mark.parametrize("keyset", [
@@ -93,3 +96,68 @@ def test_the_url_of_the_migration_job_must_be_sealed_too(migration):
 def test_a_keyset_without_a_public_key_is_not_ready(keyset):
     assert readiness.findings(ready(keyset=keyset)) == [
         "vilna-service.config.JWT_PUBLIC_KEYSET holds no public RSA key"]
+
+
+def thing(kind, api="v1", **more):
+    return {"apiVersion": api, "kind": kind, "metadata": {"name": "planted"}, **more}
+
+
+def role(**rule):
+    return thing("Role", rules=[{"apiGroups": [""], "resources": ["configmaps"], "verbs": ["get"], **rule}])
+
+
+def binding(kind):
+    return thing("RoleBinding", roleRef={"kind": kind, "name": "planted"})
+
+
+def planted(*items):
+    return platform_check.check([rollout(), *items], "test", [])
+
+
+def test_two_small_roles_are_accepted():
+    assert planted(role(), role(resources=["pods/log"]), binding("Role")) == []
+
+
+@pytest.mark.parametrize(("item", "problem"), [
+    (role(verbs=["*"]), "the verb * is not allowed"),
+    (role(resources=["*"]), "a wildcard"),
+    (role(apiGroups=["*"]), "a wildcard"),
+    (role(resources=["secrets"]), "it reaches Secrets"),
+    (role(verbs=["get", "escalate"]), "the verb escalate"),
+    (role(verbs=["bind"]), "the verb bind"),
+    (role(verbs=["impersonate"]), "the verb impersonate"),
+    (thing("ClusterRole"), "the whole cluster"),
+    (thing("ClusterRoleBinding"), "the whole cluster"),
+    (binding("ClusterRole"), "must refer to a Role"),
+])
+def test_wide_rights_are_refused(item, problem):
+    assert len(planted(item)) == 1 and problem in planted(item)[0]
+
+
+def test_a_third_role_is_refused():
+    assert planted(role(), role(), role()) == ["3 Roles, at most 2 are allowed"]
+
+
+@pytest.mark.parametrize("item", [
+    thing("PersistentVolumeClaim"), thing("PersistentVolume"), thing("StatefulSet", "apps/v1"),
+    thing("CustomResourceDefinition"), thing("Cluster", "postgresql.cnpg.io/v1"),
+])
+def test_an_object_that_keeps_data_is_refused(item):
+    assert planted(item) == [f"{item['kind']}/planted: the chart must hold no data"]
+
+
+@pytest.mark.parametrize("source", ["ephemeral", "persistentVolumeClaim"])
+def test_a_volume_that_keeps_data_is_refused(source):
+    item = rollout()
+    item["spec"]["template"]["spec"]["volumes"] = [{"name": "tmp", "emptyDir": {}}, {"name": "data", source: {}}]
+    assert platform_check.check([item], "test", []) == [
+        "Rollout/core-service: the volume data keeps data, and the chart must hold none"]
+
+
+@pytest.mark.parametrize("label", sorted(OWNED))
+def test_a_workload_without_its_owner_is_refused(label):
+    item = copy.deepcopy(rollout())
+    del item["metadata"]["labels"][label]
+    del item["spec"]["template"]["metadata"]["labels"][label]
+    assert platform_check.check([item], "test", []) == [
+        f"Rollout/core-service: no label on the object: {label}", f"Rollout/core-service: no label on the pods: {label}"]

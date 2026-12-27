@@ -8,8 +8,8 @@ sealedSecret:
     REDIS_URL: AgPlaceholderReplaceWithKubesealOutput
 
 migration:
-  # Sealed for the name core-db-migrate: the URL of the primary, not of the pooler.
-  encryptedDatabaseUrl: AgPlaceholderReplaceWithKubesealOutput
+  # Sealed for the name core-db-migrate: the password of that login.
+  encryptedPassword: AgPlaceholderReplaceWithKubesealOutput
 
 gate:
   enabled: true

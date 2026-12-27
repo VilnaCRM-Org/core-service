@@ -35,6 +35,8 @@ On a large table in production, create an index with `CREATE INDEX CONCURRENTLY`
 
 Migrations connect to PostgreSQL directly, not through the connection pooler. In the clusters a Job does this before each release ([platform.md](platform.md#database-migrations)).
 
+`make shard-rules` refuses a new migration with `DROP TABLE`, `DROP COLUMN`, `TRUNCATE` or a similar statement. A maintainer who has checked that no running release uses the data sets the label `approved-config-change` on the pull request; then run the failed job again. Locally, use `PR_LABELS=approved-config-change make shard-rules`. A migration that is already on `main` is not checked again.
+
 ## Identifiers
 
 The service uses ULID-based identifiers in the domain model. They are stored in native `uuid` columns, which sort in the same order. API resources expose identifiers through API Platform IRIs such as `/api/customers/{ulid}`. The primary key of `customers` is `(tenant_id, id)`, but the tenant never appears in the API.

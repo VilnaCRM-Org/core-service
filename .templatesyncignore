@@ -1,0 +1,10 @@
+# What a sync of the template must leave alone. The lines are git pathspecs, not rules of .gitignore
+# (bootstrap-infrastructure, docs/template-sync.md).
+:(glob)**/values-*.yaml
+:(glob)**/release.yaml
+:(glob)**/sealed/**
+deploy/
+.github/workflows/publish.yml
+.github/workflows/service-ci.yml
+.github/workflows/service-diff.yml
+.github/workflows/service-rules.yml

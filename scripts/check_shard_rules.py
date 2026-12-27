@@ -3,13 +3,19 @@
 
 It reads the ORM mapping, the migrations, tests/Citus/tables.json and src/.
 It prints one line per violation and exits with 1 when there is any.
+
+A new migration must not delete data. PR_LABELS, the labels of the pull request one per line or
+separated by commas, allows it with `approved-config-change`. A migration that is already on
+`origin/main` passed this check there; without that branch every migration counts as new.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
+import subprocess
 import sys
 import xml.etree.ElementTree as ElementTree
 from dataclasses import dataclass, field
@@ -73,6 +79,11 @@ KEY = re.compile(r"\b(?P<kind>primary\s+key|unique)\s*(?:nulls\s+(?:not\s+)?dist
 INLINE_KEY = re.compile(r"\b(?P<kind>primary\s+key|unique)\b(?!\s*(?:nulls\s+(?:not\s+)?distinct\s*)?\()", re.I)
 FOREIGN_KEY = re.compile(r"\bforeign\s+key\s*\(", re.I)
 REFERENCES = re.compile(r"\breferences\s+" + IDENTIFIER.format("target"), re.I)
+DELETION = re.compile(r"\b(?:drop\s+(?:table|column|schema|database|owned)|truncate)\b", re.I)
+# PostgreSQL takes `DROP name` for `DROP COLUMN name`.
+DROP_COLUMN = re.compile(r"^drop\s+(?!constraint\b)", re.I)
+DROP_CALL = re.compile(r"->\s*(?:dropTable|dropColumn|dropSchema|dropDatabase)\s*\(", re.I)
+APPROVAL = "approved-config-change"
 JOIN_CALL = re.compile(r"->\s*(?:inner|left)?join\s*\(", re.I)
 DQL_JOIN = re.compile(r"\bjoin\s+(?P<target>[\w\\.]+)", re.I)
 
@@ -235,8 +246,30 @@ class ShardRules:
 
     # Migrations --------------------------------------------------------------
 
+    def is_released(self, path: Path) -> bool:
+        """Tell whether origin/main has this very file."""
+        name = path.relative_to(self.root).as_posix()
+        command = ["git", "-C", str(self.root), "show", f"refs/remotes/origin/main:./{name}"]
+        done = subprocess.run(command, capture_output=True, check=False)
+        return done.returncode == 0 and done.stdout == path.read_bytes()
+
+    def check_deletion(self, path: Path, php: Php) -> None:
+        places = [match.start() for match in DROP_CALL.finditer(php.code)]
+        for position, sql in php.strings:
+            alters = [match for part in sql.split(";") if (match := ALTER_TABLE.search(part))]
+            actions = [action for match in alters for action in split_top_level(match["action"])]
+            if DELETION.search(sql) or any(DROP_COLUMN.match(action) for action in actions):
+                places.append(position)
+        labels = re.split(r"\s*[,\n]\s*", os.environ.get("PR_LABELS", "").strip())
+        if places and APPROVAL not in labels and not self.is_released(path):
+            for position in sorted(places):
+                self.report(
+                    path, f"deletes data; that needs the label {APPROVAL} on the pull request", php.line(position)
+                )
+
     def check_migration(self, path: Path) -> None:
         php = read_php(path)
+        self.check_deletion(path, php)
         for match in re.finditer(r"->\s*createTable\s*\(", php.code):
             self.report(path, "write CREATE TABLE as SQL, so that this check can read it", php.line(match.start()))
         for position, sql in php.strings:

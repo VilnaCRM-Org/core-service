@@ -3,6 +3,11 @@
 {{- include "vilna-service.labels" (dict "root" . "v" (index .Values "vilna-service")) -}}
 {{- end -}}
 
+{{/* The labels of the owner, for pods that must not have the labels of the service. */}}
+{{- define "core-service.ownerLabels" -}}
+{{- toYaml (index .Values "vilna-service" "commonLabels") -}}
+{{- end -}}
+
 {{/*
 The Rollout of the library with what the library has no value for: the credentials, the digest that
 /ping reports, and the hash of the new pods for each analysis step. A sealed value that changes

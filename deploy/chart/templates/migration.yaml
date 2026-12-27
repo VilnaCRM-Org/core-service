@@ -4,7 +4,7 @@
 {{- $name := printf "%s-migrate" $v.name }}
 {{- if eq $m.secretName .Values.credentials.secretName }}
 {{- if .Values.sealedSecret.enabled }}
-{{- fail "migration.secretName must not be credentials.secretName: the pods of the service would share the direct URL" }}
+{{- fail "migration.secretName must not be credentials.secretName: the pods of the service would share the login that may change the schema" }}
 {{- end }}
 {{- end }}
 {{- if .Values.sealedSecret.enabled }}
@@ -20,7 +20,7 @@ metadata:
     argocd.argoproj.io/sync-wave: '-2'
 spec:
   encryptedData:
-    DATABASE_URL: {{ required "migration.encryptedDatabaseUrl is missing" $m.encryptedDatabaseUrl | quote }}
+    DATABASE_PASSWORD: {{ required "migration.encryptedPassword is missing" $m.encryptedPassword | quote }}
   template:
     metadata:
       name: {{ $m.secretName | quote }}
@@ -52,6 +52,7 @@ spec:
       labels:
         app.kubernetes.io/name: {{ $name | quote }}
         app.kubernetes.io/part-of: vilnacrm
+        {{- include "core-service.ownerLabels" . | nindent 8 }}
         vilna.io/egress-databases: 'true'
     spec:
       restartPolicy: Never
@@ -77,12 +78,15 @@ spec:
             - name: {{ $key | quote }}
               value: {{ $value | quote }}
             {{- end }}
-            # The primary itself, never the pooler (docs/database.md, "Migrations").
-            - name: DATABASE_URL
+            - name: DATABASE_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: {{ $m.secretName | quote }}
-                  key: DATABASE_URL
+                  key: DATABASE_PASSWORD
+            # The primary itself, never the pooler (docs/database.md, "Migrations"). Kubernetes puts the
+            # password in, so the host is readable here and the schema of the values can check it.
+            - name: DATABASE_URL
+              value: {{ printf "postgresql://%s:$(DATABASE_PASSWORD)@%s:5432/%s?sslmode=require&serverVersion=19&charset=utf8" $m.username $m.host $m.database | quote }}
           resources:
             {{- toYaml $v.resources | nindent 12 }}
           securityContext:

@@ -11,6 +11,7 @@ metadata:
   labels:
     {{- include "core-service.workerSelector" . | nindent 4 }}
     app.kubernetes.io/part-of: vilnacrm
+    {{- include "core-service.ownerLabels" . | nindent 4 }}
 spec:
   replicas: {{ $w.replicas }}
   revisionHistoryLimit: 3
@@ -25,6 +26,7 @@ spec:
       labels:
         {{- include "core-service.workerSelector" . | nindent 8 }}
         app.kubernetes.io/part-of: vilnacrm
+        {{- include "core-service.ownerLabels" . | nindent 8 }}
         vilna.io/egress-databases: 'true'
         vilna.io/egress-kafka: 'true'
         vilna.io/egress-valkey: 'true'
@@ -149,6 +151,7 @@ metadata:
   labels:
     {{- include "core-service.workerSelector" . | nindent 4 }}
     app.kubernetes.io/part-of: vilnacrm
+    {{- include "core-service.ownerLabels" . | nindent 4 }}
 spec:
   type: ClusterIP
   selector:
@@ -167,6 +170,7 @@ metadata:
   labels:
     {{- include "core-service.workerSelector" . | nindent 4 }}
     app.kubernetes.io/part-of: vilnacrm
+    {{- include "core-service.ownerLabels" . | nindent 4 }}
 spec:
   selector:
     matchLabels:
