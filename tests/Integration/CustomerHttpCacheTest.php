@@ -80,8 +80,14 @@ final class CustomerHttpCacheTest extends ApiTestCase
         $em = $container->get('doctrine.orm.entity_manager');
 
         // Create and persist type and status
-        $type = new CustomerType('individual', $this->generateUlid());
-        $status = new CustomerStatus('active', $this->generateUlid());
+        $type = new CustomerType(
+            'individual-' . $this->generateUlid(),
+            $this->generateUlid()
+        );
+        $status = new CustomerStatus(
+            'active-' . $this->generateUlid(),
+            $this->generateUlid()
+        );
 
         $em->persist($type);
         $em->persist($status);

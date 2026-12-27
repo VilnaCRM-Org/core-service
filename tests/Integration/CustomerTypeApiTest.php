@@ -10,7 +10,7 @@ final class CustomerTypeApiTest extends BaseApiCase
 {
     public function testCreateCustomerTypeWithExtraFields(): void
     {
-        $value = $this->faker->word();
+        $value = $this->faker->unique()->word();
         $payload = array_merge(
             $this->getTypePayload($value),
             ['unexpected' => 'value']
@@ -48,7 +48,7 @@ final class CustomerTypeApiTest extends BaseApiCase
 
     public function testResponseHeadersOnCreate(): void
     {
-        $value = $this->faker->word();
+        $value = $this->faker->unique()->word();
         $payload = $this->getTypePayload($value);
         $iri = $this->createEntity('/api/customer_types', $payload);
         $client = self::createClient();
@@ -61,7 +61,7 @@ final class CustomerTypeApiTest extends BaseApiCase
 
     public function testGetCustomerTypeResponseStructure(): void
     {
-        $value = $this->faker->word();
+        $value = $this->faker->unique()->word();
         $payload = $this->getTypePayload($value);
         $iri = $this->createEntity('/api/customer_types', $payload);
         $client = self::createClient();
@@ -120,7 +120,7 @@ final class CustomerTypeApiTest extends BaseApiCase
 
     public function testCreateCustomerTypeWithInvalidContentType(): void
     {
-        $value = $this->faker->word();
+        $value = $this->faker->unique()->word();
         $payload = $this->getTypePayload($value);
         $client = self::createClient();
         $client->request(
@@ -174,7 +174,7 @@ final class CustomerTypeApiTest extends BaseApiCase
 
     public function testCreateCustomerTypeSuccess(): void
     {
-        $value = $this->faker->word();
+        $value = $this->faker->unique()->word();
         $payload = $this->getTypePayload($value);
         $iri = $this->createEntity('/api/customer_types', $payload);
         $client = self::createClient();

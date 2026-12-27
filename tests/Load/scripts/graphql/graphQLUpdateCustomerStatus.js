@@ -39,7 +39,7 @@ export function setup() {
 export default function updateCustomerStatus(data) {
   // Use counter to select different status for each iteration
   const status = data.statuses[counter.up() % data.totalStatuses];
-  const newValue = `UpdatedStatus_${Date.now()}`;
+  const newValue = utils.generateUniqueValue('UpdatedStatus');
 
   // Use the full IRI for the ID
   const statusIri = status['@id'];

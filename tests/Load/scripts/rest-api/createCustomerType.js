@@ -1,6 +1,5 @@
 import ScenarioUtils from '../../utils/scenarioUtils.js';
 import Utils from '../../utils/utils.js';
-import { randomString } from 'https://jslib.k6.io/k6-utils/1.2.0/index.js';
 
 const scenarioName = 'createCustomerType';
 
@@ -29,6 +28,6 @@ function generateCustomerTypeData() {
   ];
 
   return {
-    value: `${typeNames[Math.floor(Math.random() * typeNames.length)]}_${randomString(6)}`,
+    value: utils.generateUniqueValue(typeNames[Math.floor(Math.random() * typeNames.length)]),
   };
 }

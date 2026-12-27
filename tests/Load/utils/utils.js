@@ -138,6 +138,15 @@ export default class Utils {
     );
   }
 
+  // Values of customer types and statuses are unique in the API.
+  generateUniqueValue(prefix) {
+    const vuId = typeof __VU !== 'undefined' ? __VU : 0;
+    const iteration = typeof __ITER !== 'undefined' ? __ITER : 0;
+    const entropy = Math.random().toString(36).substring(2, 8);
+
+    return `${prefix}_${vuId}_${iteration}_${Date.now()}_${entropy}`;
+  }
+
   checkCustomerIsDefined(customer) {
     check(customer, { 'customer is defined': c => c !== undefined });
   }

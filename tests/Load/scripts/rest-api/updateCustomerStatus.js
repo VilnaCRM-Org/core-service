@@ -1,7 +1,6 @@
 import http from 'k6/http';
 import ScenarioUtils from '../../utils/scenarioUtils.js';
 import Utils from '../../utils/utils.js';
-import { randomString } from 'https://jslib.k6.io/k6-utils/1.2.0/index.js';
 import counter from 'k6/x/counter';
 
 const scenarioName = 'updateCustomerStatus';
@@ -46,7 +45,9 @@ export default function updateCustomerStatus(data) {
 
   const statusNames = ['Active', 'Inactive', 'Lead', 'Prospect', 'Converted', 'Churned', 'Pending'];
   const updateData = {
-    value: `${statusNames[Math.floor(Math.random() * statusNames.length)]}_Updated_${randomString(6)}`,
+    value: utils.generateUniqueValue(
+      `${statusNames[Math.floor(Math.random() * statusNames.length)]}_Updated`
+    ),
   };
 
   const response = http.patch(

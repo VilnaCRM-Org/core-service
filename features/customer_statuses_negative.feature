@@ -187,3 +187,18 @@ Feature: CustomerStatus Collection and Resource Endpoints with Detailed JSON Val
     And the JSON node "detail" should contain "still used by at least one customer"
     When I send a GET request to "/api/customer_statuses/01JKX8XGHVDZ46MWYMZT94YER4"
     Then the response status code should be equal to 200
+
+  Scenario: Fail to create a customer status with a value that is already in use
+    Given create customer status with value "Taken"
+    When I send a POST request to "/api/customer_statuses" with body:
+    """
+    {
+      "value": "Taken"
+    }
+    """
+    Then the response status code should be equal to 422
+    And the response should be in JSON
+    And the header "Content-Type" should be equal to "application/problem+json; charset=utf-8"
+    And the response should be valid according to the operation id "api_customer_statuses_post"
+    And the JSON node "violations[0].propertyPath" should contain "value"
+    And the JSON node "violations[0].message" should contain "This value is already in use"

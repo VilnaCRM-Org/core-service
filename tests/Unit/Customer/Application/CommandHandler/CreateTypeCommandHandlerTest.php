@@ -8,6 +8,7 @@ use App\Core\Customer\Application\Command\CreateTypeCommand;
 use App\Core\Customer\Application\CommandHandler\CreateTypeCommandHandler;
 use App\Core\Customer\Domain\Entity\CustomerType;
 use App\Core\Customer\Domain\Event\CustomerTypeCreatedEvent;
+use App\Core\Customer\Domain\Exception\CustomerReferenceValueAlreadyUsedException;
 use App\Core\Customer\Domain\Repository\TypeRepositoryInterface;
 use App\Shared\Domain\Bus\Event\EventBusInterface;
 use App\Tests\Unit\UnitTestCase;
@@ -64,5 +65,18 @@ final class CreateTypeCommandHandlerTest extends UnitTestCase
             }));
 
         ($this->handler)($command);
+    }
+
+    public function testPublishesNothingWhenTheValueIsTaken(): void
+    {
+        $this->repository
+            ->expects($this->once())
+            ->method('save')
+            ->willThrowException(new CustomerReferenceValueAlreadyUsedException());
+        $this->eventBus->expects($this->never())->method('publish');
+
+        $this->expectException(CustomerReferenceValueAlreadyUsedException::class);
+
+        ($this->handler)(new CreateTypeCommand($this->createMock(CustomerType::class)));
     }
 }
