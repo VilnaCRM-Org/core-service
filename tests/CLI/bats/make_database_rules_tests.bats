@@ -22,6 +22,28 @@ load 'bats-assert/load'
   assert_output --partial 'ext-mongodb'
 }
 
+@test "forbid-legacy-stack rejects a topic that the service creates, SQS and EMF" {
+  mkdir -p "$BATS_TEST_TMPDIR/config"
+  while read -r line; do
+    printf '%s\n' "$line" > "$BATS_TEST_TMPDIR/config/planted.yaml"
+    run ./scripts/forbid-legacy-stack.sh "$BATS_TEST_TMPDIR"
+    assert_failure
+    assert_output --partial "$line"
+  done <<'LINES'
+auto_setup: true
+"auto_setup": "true"
+auto_setup:   yes
+auto_setup: '%env(bool:TOPICS)%'
+kafka://core.events.v1?auto_setup=1
+sqs://localhost/queue
+EmfPayload: 1
+LINES
+
+  printf '%s\n' 'auto_setup: false' > "$BATS_TEST_TMPDIR/config/planted.yaml"
+  run ./scripts/forbid-legacy-stack.sh "$BATS_TEST_TMPDIR"
+  assert_success
+}
+
 @test "the pooler check accepts statements without session state" {
   run bash -c "echo 'LOG:  execute pdo_1: SELECT id FROM customers' | python3 scripts/check_pooler_statements.py"
   assert_success

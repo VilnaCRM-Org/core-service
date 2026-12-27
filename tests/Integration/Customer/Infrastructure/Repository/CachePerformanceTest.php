@@ -14,6 +14,7 @@ use App\Shared\Application\Command\CacheRefreshCommand;
 use App\Shared\Application\CommandHandler\CacheRefreshCommandHandler;
 use App\Shared\Domain\ValueObject\Ulid;
 use App\Tests\Support\TestTenant;
+use Doctrine\ORM\EntityManagerInterface;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Messenger\Envelope;
@@ -69,6 +70,8 @@ final class CachePerformanceTest extends KernelTestCase
         );
 
         $this->cachePool->clear();
+        // Doctrine still holds the new customer, and a miss would not read the database.
+        self::getContainer()->get(EntityManagerInterface::class)->clear();
 
         $cacheMissStart = hrtime(true);
         $this->repository->find($customer->getUlid());

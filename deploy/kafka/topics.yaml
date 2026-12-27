@@ -1,0 +1,34 @@
+# The Kafka topics of core-service. Locally the compose service `kafka-init` creates them, and in the
+# cluster the platform does (docs/platform.md, "Messages"): the service itself never creates a topic.
+# scripts/kafka-init.sh reads this file line by line: one `- name:` for each topic, then one
+# `key: value` on each line below it.
+#
+# The number of replicas is a setting of the cluster and not of this file: the plan wants 3 with 2 in
+# sync in production.
+#
+# Kafka deletes whole segments, a day after their retention at most because of `segment.ms`. Its default
+# of 7 days would keep messages that much longer.
+#
+# The service remembers handled messages for 14 days. A retention must stay below that, except for
+# the dead letters, which nobody consumes without a decision.
+topics:
+  - name: core.events.v1
+    partitions: 3
+    retention.ms: 604800000 # 7 days
+    segment.ms: 86400000
+  - name: core.events.v1.retry
+    partitions: 3
+    retention.ms: 604800000
+    segment.ms: 86400000
+  - name: core.events.v1.dlq
+    partitions: 1
+    retention.ms: 1209600000 # 14 days
+    segment.ms: 86400000
+  - name: core.cache-refresh.v1
+    partitions: 3
+    retention.ms: 86400000 # 1 day: every cache entry has expired by then
+    segment.ms: 86400000
+  - name: core.cache-refresh.v1.retry
+    partitions: 3
+    retention.ms: 86400000
+    segment.ms: 86400000

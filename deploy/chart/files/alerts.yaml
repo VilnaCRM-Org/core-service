@@ -3,7 +3,7 @@ groups:
   - name: core-service
     rules:
       - alert: CoreServiceDown
-        expr: (max(up{namespace="core-service",pod=~"core-service-.*"}) or vector(0)) == 0
+        expr: (max(up{namespace="core-service",pod=~"core-service-.*",pod!~"core-service-worker-.*"}) or vector(0)) == 0
         for: 5m
         labels: { severity: critical, owner: core-service }
         annotations:
@@ -43,7 +43,12 @@ groups:
           summary: The service does not reach the message broker.
           runbook_url: https://github.com/VilnaCRM-Org/core-service/blob/main/docs/operational.md#coreservicebrokerdown
       - alert: CoreServiceDeadLetters
-        expr: sum(increase(dlq_routed_total{namespace="core-service"}[15m])) > 0
+        # A counter first appears with its first event, and `increase` does not count that step. So a
+        # counter that did not exist 15 minutes ago counts as a whole, here and in the next rule.
+        expr: |
+          (sum(increase(dlq_routed_total{namespace="core-service"}[15m])) or vector(0))
+          + (sum(dlq_routed_total{namespace="core-service"} unless last_over_time(dlq_routed_total{namespace="core-service"}[5m] offset 15m)) or vector(0))
+          > 0
         labels: { severity: warning, owner: core-service }
         annotations:
           summary: A message was moved to the dead letters.
@@ -51,7 +56,9 @@ groups:
       - alert: CoreServiceEventFailures
         expr: |
           (sum(increase(event_subscriber_failures_total{namespace="core-service"}[15m])) or vector(0))
+          + (sum(event_subscriber_failures_total{namespace="core-service"} unless last_over_time(event_subscriber_failures_total{namespace="core-service"}[5m] offset 15m)) or vector(0))
           + (sum(increase(messaging_dispatch_failures_total{namespace="core-service"}[15m])) or vector(0))
+          + (sum(messaging_dispatch_failures_total{namespace="core-service"} unless last_over_time(messaging_dispatch_failures_total{namespace="core-service"}[5m] offset 15m)) or vector(0))
           > 0
         labels: { severity: warning, owner: core-service }
         annotations:

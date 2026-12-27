@@ -34,6 +34,7 @@ on:
 jobs:
   repo-sync:
     runs-on: ubuntu-latest
+    environment: org-deploy-app # holds the App secrets, main branch only
 
     steps:
       - name: Generate token to read from source repo

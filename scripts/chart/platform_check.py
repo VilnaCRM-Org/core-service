@@ -47,16 +47,22 @@ def size(template):
 
 
 def peak(items):
-    """The steady pods, and the canary pods or the Job: the Job starts when the canary has ended."""
-    steady, extra = [0, 0, 0, 0], [[0, 0, 0, 0]]
+    """The steady pods, one more pod of each Deployment that rolls, and the canary pods or the Job: the
+    Job starts when the canary has ended."""
+    steady, surge, extra = [0, 0, 0, 0], [0, 0, 0, 0], [[0, 0, 0, 0]]
     for item in items:
         if item["kind"] == "Job":
             extra.append(size(item["spec"]["template"]))
+        if item["kind"] == "Deployment":
+            pod = size(item["spec"]["template"])
+            steady = [have + item["spec"]["replicas"] * more for have, more in zip(steady, pod)]
+            if item["spec"]["strategy"]["type"] != "Recreate":
+                surge = [have + more for have, more in zip(surge, pod)]
         if item["kind"] == "Rollout":
             pod = size(item["spec"]["template"])
             steady = [have + item["spec"]["replicas"] * more for have, more in zip(steady, pod)]
             extra.append([item["spec"]["strategy"]["canary"]["maxSurge"] * value for value in pod])
-    return [have + max(values) for have, values in zip(steady, zip(*extra))]
+    return [have + more + max(values) for have, more, values in zip(steady, surge, zip(*extra))]
 
 
 def check(items, env, findings):
@@ -68,7 +74,7 @@ def check(items, env, findings):
         if item["kind"] == "AnalysisTemplate":
             problems += [f"{name}: the metric {metric['name']} creates a Job, which the platform refuses"
                          for metric in item["spec"]["metrics"] if "job" in metric["provider"]]
-        if item["kind"] not in {"Job", "Rollout"}:
+        if item["kind"] not in {"Deployment", "Job", "Rollout"}:
             continue
         template = item["spec"]["template"]
         priority = template["spec"].get("priorityClassName")

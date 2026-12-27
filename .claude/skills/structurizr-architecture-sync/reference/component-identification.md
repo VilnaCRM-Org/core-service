@@ -106,7 +106,7 @@ A component is architecturally significant if:
 | ------------------- | ------------------------ | ----------------- |
 | **Databases**       | Persistence layer        | PostgreSQL, MySQL |
 | **Caches**          | Caching layer            | Redis             |
-| **Message Brokers** | Asynchronous messaging   | AWS SQS, RabbitMQ |
+| **Message Brokers** | Asynchronous messaging   | Kafka, RabbitMQ   |
 | **External APIs**   | Third-party integrations | Stripe API        |
 | **Search Engines**  | Search capabilities      | Elasticsearch     |
 

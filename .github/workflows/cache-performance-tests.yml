@@ -3,11 +3,14 @@ name: Cache Performance Tests
 on:
   pull_request:
     branches: ['main']
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'src/Core/Customer/Infrastructure/Repository/CachedCustomerRepository.php'
       - 'src/Shared/Infrastructure/Cache/**'
+      - 'src/Shared/Infrastructure/EventListener/CacheConnectionListener.php'
       - 'src/Core/Customer/Application/EventSubscriber/*CacheInvalidation*.php'
       - 'config/packages/cache.yaml'
+      - 'config/services.yaml'
       - 'tests/Integration/Customer/Infrastructure/Repository/CachePerformanceTest.php'
       - 'tests/Load/scripts/rest-api/cachePerformance.js'
       - 'tests/Load/execute-load-test.sh'
@@ -20,6 +23,7 @@ concurrency:
 jobs:
   cache-integration-tests:
     name: Cache Integration Tests
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
 
     steps:

@@ -94,7 +94,7 @@ workspace {
                 cache = component "Cache" "Caches application data" "Redis" {
                     tags "Database"
                 }
-                messageBroker = component "Message Broker" "Handles asynchronous messaging" "AWS SQS" {
+                messageBroker = component "Message Broker" "Handles asynchronous messaging" "Apache Kafka" {
                     tags "Database"
                 }
 
@@ -209,7 +209,7 @@ database = component "Database" "..." "PostgreSQL 19" {
 cache = component "Cache" "..." "Redis" {
     tags "Database"
 }
-messageBroker = component "Message Broker" "..." "AWS SQS" {
+messageBroker = component "Message Broker" "..." "Apache Kafka" {
     tags "Database"
 }
 ```

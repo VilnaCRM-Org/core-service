@@ -1,5 +1,5 @@
 {
   "reference": ["customer_statuses", "customer_types"],
-  "distributed": ["customers"],
+  "distributed": ["customers", "processed_messages"],
   "local": ["doctrine_migration_versions"]
 }

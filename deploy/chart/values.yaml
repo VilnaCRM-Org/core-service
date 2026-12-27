@@ -31,6 +31,42 @@ canaryHealth:
 
 observability:
   enabled: true
+  # A Grafana dashboard as a ConfigMap. The platform has nothing yet that loads it.
+  dashboards:
+    enabled: false
+  # The triggers of the scale-out path (docs/performance.md) as alerts for information. They need
+  # the metrics of the database cluster, which the platform does not have yet.
+  scaleOut:
+    enabled: false
+    databaseNamespace: databases
+    databaseCluster: pg
+
+# Kafka instead of `sync://`: the pods send messages, and a worker handles them (docs/platform.md,
+# "Messages"). Off, because the platform refuses a tenant with Kafka today (TN001).
+# It also needs KAFKA_SASL_PASSWORD in `credentials.keys`.
+kafka:
+  enabled: false
+  bootstrapServers: ''
+  username: core-service
+  # The ConfigMap of the platform with the certificate authority of the brokers, key `ca.crt`.
+  caConfigMap: kafka-ca
+  worker:
+    # One worker for both kinds of messages: 128Mi requested together with its sidecar. At most 3,
+    # the partitions of a topic; the quota of test has room for one.
+    replicas: 1
+    memoryLimit: 128M
+    resources:
+      requests:
+        cpu: 50m
+        memory: 96Mi
+      limits:
+        memory: 192Mi
+    metricsResources:
+      requests:
+        cpu: 10m
+        memory: 32Mi
+      limits:
+        memory: 64Mi
 
 # A Job after each sync: GET requests and one GraphQL query against the new release (files/gate.js).
 gate:
@@ -86,7 +122,8 @@ vilna-service:
     limits:
       memory: 384Mi
   config:
-    LOG_LEVEL: warning
+    # `notice` holds the audit lines (docs/security.md).
+    LOG_LEVEL: notice
     # The pod network of k3s: only a proxy in the cluster may name the client address.
     TRUSTED_PROXIES: 10.42.0.0/16
     # The service checks the access token of each request itself. It accepts the tokens of
@@ -99,14 +136,13 @@ vilna-service:
     FRANKENPHP_CONFIG: num_threads 5
     FRANKENPHP_WORKER_CONFIG: num 4
     FRANKENPHP_LOOP_MAX: '500'
-    # Handled in the request until Kafka is there (docs/platform.md, "Messages").
+    # Handled in the request; `kafka.enabled` replaces these.
     MESSAGE_BROKER_ADDRESS: ''
     DOMAIN_EVENTS_TRANSPORT_DSN: sync://
     FAILED_DOMAIN_EVENTS_TRANSPORT_DSN: sync://
     DEAD_DOMAIN_EVENTS_TRANSPORT_DSN: sync://
     CACHE_REFRESH_TRANSPORT_DSN: sync://
     FAILED_CACHE_REFRESH_TRANSPORT_DSN: sync://
-    MESSENGER_RETRY_DELAY_MS: '60000'
     # Every row belongs to the default tenant until the gateway proves a tenant (docs/shard-ready-rules.md).
     CORE_TENANCY_MODE: single
     CORE_DEFAULT_TENANT_ID: 01JKX8XGHV0000000000000000

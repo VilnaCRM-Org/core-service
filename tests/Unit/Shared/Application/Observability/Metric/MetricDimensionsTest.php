@@ -71,7 +71,7 @@ final class MetricDimensionsTest extends UnitTestCase
     public function testThrowsExceptionOnDuplicateKeys(): void
     {
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage('Duplicate metric dimension keys detected');
+        $this->expectExceptionMessage('Duplicate metric dimension keys detected: Endpoint');
 
         new MetricDimensions(
             new MetricDimension('Endpoint', 'Customer'),
