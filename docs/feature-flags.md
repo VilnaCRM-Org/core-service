@@ -17,7 +17,7 @@ if ($this->featureFlags->isEnabled('core-service.new-search', $userId)) {
 
 3. Test both answers with a fake of the interface.
 
-`make helper-tests` checks the files with `scripts/flags_lint.py`: every flag that `src/` names must exist in both environments, and every flag is off. Rollouts and rules for single users are refused until the guard of story S15.8 can check them.
+`make helper-tests` checks the files with `scripts/flags_lint.py`: every flag that `src/` names must exist in both environments, and every flag is off. Write the name in full, because the check cannot find a name that is put together. Rollouts and rules for single users are refused until the guard of story S15.8 can check them.
 
 | Flag                        | What it decides                                                               | Who asks                |
 | --------------------------- | ----------------------------------------------------------------------------- | ----------------------- |
@@ -25,13 +25,13 @@ if ($this->featureFlags->isEnabled('core-service.new-search', $userId)) {
 
 ## When the Relay Does Not Answer
 
-The flag is off, and the log has the warning `The feature flag is off, because the relay gave no answer`. The same happens for an unknown flag, an answer that is not `true`, and every error.
+The flag is off, and the log has the warning `The feature flag is off, because the relay gave no answer`. The same happens for an unknown flag and every error. An answer other than `true` is off too, without a warning.
 
-A question takes 0.09 seconds at most. Without an answer each question costs this time, so ask once per request and never in a loop.
+A question takes about 0.09 seconds at most. Without an answer each question costs this time, so ask once per request and never in a loop.
 
-The relay gets the SHA-256 of the user id, never the id, because it may log the key.
+The relay gets the SHA-256 of the user id, never the id, because it may log the key. Pass the UUID of the user only: the hash of an email address could be guessed.
 
-The client was tested by hand on 2026-12-27 with the relay that the platform pins (GO Feature Flag 1.59.1) and these files: on, off, killed and unknown flags gave the right answer in about 0.5 ms, and a stopped relay took 93 ms at most.
+The client was tested by hand on 2026-12-27 with the relay that the platform pins (GO Feature Flag 1.59.1) and these files: on, off, killed and unknown flags gave the right answer in about 0.5 ms, and a stopped relay took 93 ms at most. This was the command line of PHP with 100 questions, not a FrankenPHP worker, so that measurement of issue 407 is still open.
 
 ## Switch On
 

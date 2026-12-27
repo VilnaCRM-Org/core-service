@@ -48,6 +48,8 @@ final class EventEnvelopeContractTest extends KernelTestCase
 
             self::assertTrue($this->isValid($message['body']), $message['body']);
             self::assertStringNotContainsString('App\\\\', $message['body']);
+            // The schema refuses only a member with exactly the name "email".
+            self::assertDoesNotMatchRegularExpression('/@|email/i', $message['body']);
             $read = $this->serializer()->decode($message)->getMessage();
             self::assertInstanceOf(DomainEventEnvelope::class, $read);
             $copy = (new DomainEventFactory())->fromEnvelope($read);

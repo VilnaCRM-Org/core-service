@@ -12,12 +12,16 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 /**
  * Asks the flag relay of the platform with OFREP, the open protocol of OpenFeature.
  *
- * Without the address of a relay every flag is off, and nothing is asked.
+ * Without the address of a relay every flag is off, and nothing is asked. The same holds for a
+ * name that no flag can have.
  */
 final readonly class OfrepFeatureFlagResolver implements FeatureFlagResolverInterface
 {
     /** A request waits for the answer, so a slow relay counts as no relay. */
     private const MAX_SECONDS = 0.09;
+
+    /** The names that scripts/flags_lint.py allows. No other can leave the path of the flags. */
+    private const NAME = '/\Acore-service\.[a-z0-9]+(-[a-z0-9]+)*\z/';
 
     public function __construct(
         private HttpClientInterface $httpClient,
@@ -28,7 +32,7 @@ final readonly class OfrepFeatureFlagResolver implements FeatureFlagResolverInte
 
     public function isEnabled(string $flag, string $userId): bool
     {
-        if ($this->relayUrl === '') {
+        if ($this->relayUrl === '' || preg_match(self::NAME, $flag) !== 1) {
             return false;
         }
 
@@ -48,7 +52,7 @@ final readonly class OfrepFeatureFlagResolver implements FeatureFlagResolverInte
     {
         $response = $this->httpClient->request(
             'POST',
-            rtrim($this->relayUrl, '/') . '/ofrep/v1/evaluate/flags/' . rawurlencode($flag),
+            rtrim($this->relayUrl, '/') . '/ofrep/v1/evaluate/flags/' . $flag,
             [
                 // The relay may log the key, so it never gets the id itself.
                 'json' => ['context' => ['targetingKey' => hash('sha256', $userId)]],

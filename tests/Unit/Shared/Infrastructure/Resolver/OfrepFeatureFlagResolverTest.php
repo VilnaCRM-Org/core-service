@@ -39,18 +39,24 @@ final class OfrepFeatureFlagResolverTest extends UnitTestCase
         self::assertSame([CURLOPT_QUICK_EXIT => true], $options['extra']['curl']);
     }
 
-    public function testEscapesTheNameOfTheFlag(): void
+    public function testAsksNothingForANameThatNoFlagCanHave(): void
     {
-        $response = new MockResponse('{"value":true}');
-        $this->resolver($response)->isEnabled('../a b', 'user-1');
+        $names = ['', '..', 'website.a', 'xcore-service.a', 'core-service.', 'core-service.A', "core-service.a\n",
+            'core-service.a/..', 'core-service.a_b', 'core-service.a-',
+        ];
+        foreach ($names as $name) {
+            $client = new MockHttpClient(new MockResponse('{"value":true}'));
+            $resolver = new OfrepFeatureFlagResolver($client, new NullLogger(), self::RELAY);
 
-        self::assertSame(self::RELAY . '/ofrep/v1/evaluate/flags/..%2Fa%20b', $response->getRequestUrl());
+            self::assertFalse($resolver->isEnabled($name, 'user-1'));
+            self::assertSame(0, $client->getRequestsCount());
+        }
     }
 
     public function testOnlyTrueTurnsAFlagOn(): void
     {
         foreach (['{"value":false}', '{"value":"true"}', '{"value":1}', '{"value":null}', '{}'] as $body) {
-            self::assertFalse($this->resolver(new MockResponse($body))->isEnabled('flag', 'user-1'));
+            self::assertFalse($this->resolver(new MockResponse($body))->isEnabled('core-service.flag', 'user-1'));
         }
     }
 
@@ -68,7 +74,7 @@ final class OfrepFeatureFlagResolverTest extends UnitTestCase
             $logger = $this->createMock(LoggerInterface::class);
             $logger->expects($this->once())->method('warning')->with(
                 'The feature flag is off, because the relay gave no answer',
-                $this->callback(static fn (array $context): bool => $context['flag'] === 'flag'
+                $this->callback(static fn (array $context): bool => $context['flag'] === 'core-service.flag'
                     && is_string($context['exception_class']))
             );
 
@@ -76,7 +82,7 @@ final class OfrepFeatureFlagResolverTest extends UnitTestCase
                 new MockHttpClient($response),
                 $logger,
                 self::RELAY
-            ))->isEnabled('flag', 'user-1'));
+            ))->isEnabled('core-service.flag', 'user-1'));
         }
     }
 
@@ -84,7 +90,7 @@ final class OfrepFeatureFlagResolverTest extends UnitTestCase
     {
         $client = new MockHttpClient(new MockResponse('{"value":true}'));
 
-        self::assertFalse((new OfrepFeatureFlagResolver($client, new NullLogger(), ''))->isEnabled('flag', 'user-1'));
+        self::assertFalse((new OfrepFeatureFlagResolver($client, new NullLogger(), ''))->isEnabled('core-service.flag', 'user-1'));
         self::assertSame(0, $client->getRequestsCount());
     }
 

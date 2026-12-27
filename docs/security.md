@@ -93,6 +93,10 @@ An event about a customer holds the id of the customer and, as `actorId`, the id
 - **On the way:** SASL with TLS. The client checks the certificate and the name of the broker.
 - **Logs:** a message that cannot be read is logged with its place in the topic, never with its content.
 
+## User Ids at the Flag Relay
+
+With `FEATURE_FLAGS_URL` set, the relay gets the SHA-256 of the user id with every question. This is still personal data, because it always names the same user. Today the address is empty, and nothing is sent.
+
 ## Reporting Security Vulnerabilities
 
 - Please disclose any security issues or vulnerabilities found to the maintainers privately through the [GitHub security system](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing/privately-reporting-a-security-vulnerability) and do not disclose them publicly until they have been addressed.

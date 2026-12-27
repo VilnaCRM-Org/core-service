@@ -18,7 +18,7 @@ import yaml
 
 ENVIRONMENTS = ("test", "prod")
 NAME = re.compile(r"core-service\.[a-z0-9]+(-[a-z0-9]+)*")
-REFERENCE = re.compile(rf"['\"]({NAME.pattern})['\"]")
+REFERENCE = re.compile(r"['\"](core-service\.[^'\"\s/]+)['\"]")
 OFF = {
     "codeDefault": False,
     "variations": {"on": True, "off": False},
@@ -66,7 +66,7 @@ def references(root):
     return {
         name: path.relative_to(root)
         for path in sorted((root / "src").rglob("*.php"))
-        for name, *_ in REFERENCE.findall(path.read_text(encoding="utf-8"))
+        for name in REFERENCE.findall(path.read_text(encoding="utf-8"))
     }
 
 
@@ -76,7 +76,7 @@ def problems(root):
         file = f"deploy/flags/{environment}.yaml"
         try:
             flags = yaml.load((root / file).read_text(encoding="utf-8"), UniqueKeyLoader)
-        except (OSError, yaml.YAMLError) as error:
+        except (OSError, ValueError, yaml.YAMLError) as error:
             yield f"{file}: {error}"
             continue
         if not isinstance(flags, dict):

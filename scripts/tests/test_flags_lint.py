@@ -39,6 +39,18 @@ def test_a_flag_that_is_removed_while_the_code_uses_it_is_refused(tmp_path, envi
     ]
 
 
+@pytest.mark.parametrize("name", ["core-service.New", "core-service.a_b"])
+def test_a_name_in_the_code_that_no_flag_can_have_is_refused(tmp_path, name):
+    found = list(flags_lint.problems(repository(tmp_path, code=f"'{name}'")))
+    assert [name in line for line in found] == [True, True]
+
+
+def test_a_file_that_is_no_text_is_refused(tmp_path):
+    root = repository(tmp_path)
+    (root / "deploy/flags/test.yaml").write_bytes(b"\xff")
+    assert [line.split(":")[0] for line in flags_lint.problems(root)] == ["deploy/flags/test.yaml"]
+
+
 @pytest.mark.parametrize(("old", "new", "problem"), [
     ("core-service.new-search", "website.new-search", "the name is not"),
     ("core-service.new-search", "core-service.New_Search", "the name is not"),
@@ -57,6 +69,7 @@ def test_a_flag_that_is_removed_while_the_code_uses_it_is_refused(tmp_path, envi
     (VALID, "[]", "is not a mapping of flags"),
     (VALID, "", "is not a mapping of flags"),
     (VALID, "a: [", "expected"),
+    ("codeDefault: false", "codeDefault: 2020-99-99", "month must be"),
 ])
 def test_anything_else_is_refused(tmp_path, old, new, problem):
     found = list(flags_lint.problems(repository(tmp_path, prod=VALID.replace(old, new))))
