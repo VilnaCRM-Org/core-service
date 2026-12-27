@@ -1,0 +1,7 @@
+# Feature flags of core-service in test (docs/feature-flags.md). make helper-tests checks this file.
+
+# Who reaches core-service at all. The callers (crm, website) ask for it, not core-service itself.
+core-service.k8s-exposure:
+  codeDefault: false
+  variations: { 'on': true, 'off': false }
+  defaultRule: { variation: 'off' }

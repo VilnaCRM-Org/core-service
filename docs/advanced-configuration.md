@@ -42,6 +42,7 @@ The Core Service utilizes environment variables for configuration to ensure that
 - `JWT_AUDIENCE`: The `aud` of these tokens.
 - `JWT_PUBLIC_KEYSET`: The public RSA keys of user-service as a JSON Web Key Set, in the production environment. With `{"keys":[]}` every request gets 401.
 - `JWT_PUBLIC_KEYSET_FILE`: A file with this set, in the dev and test environments: `.jwt/keyset.json` by default. `make start` writes it.
+- `FEATURE_FLAGS_URL`: The address of the flag relay. Empty: every flag is off. See [feature-flags.md](feature-flags.md).
 - `BUILD_DIGEST`: The release that `/ping` names in `X-Build-Digest`.
 - `SERVER_NAME`: The listen address of the API, `:8080` by default. The container never serves TLS.
 - `METRICS_ADDRESS`: The listen address of the metrics, `:9090` by default. Do not publish it.

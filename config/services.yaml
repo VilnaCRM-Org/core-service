@@ -18,6 +18,8 @@ parameters:
   env(KAFKA_SASL_USERNAME): ''
   env(KAFKA_SASL_PASSWORD): ''
   env(KAFKA_SSL_CA_FILE): ''
+  # The flag relay of the platform. Empty: every flag is off (docs/feature-flags.md).
+  env(FEATURE_FLAGS_URL): ''
   # Only the message worker has a file for its metrics.
   env(WORKER_METRICS_FILE): ''
   # One GraphQL request runs at most this many mutations, aliases and fragments included (#344).
@@ -246,6 +248,10 @@ services:
 
   App\Shared\Application\Resolver\TenantIdResolverInterface:
     alias: App\Shared\Infrastructure\Resolver\ScopedTenantIdResolver
+
+  App\Shared\Infrastructure\Resolver\OfrepFeatureFlagResolver:
+    arguments:
+      $relayUrl: '%env(FEATURE_FLAGS_URL)%'
 
   App\Shared\Infrastructure\Resolver\TenantCacheScopeResolver:
     arguments:

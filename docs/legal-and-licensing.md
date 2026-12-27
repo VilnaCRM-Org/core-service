@@ -34,6 +34,7 @@ Here is the list of primary dependencies used in Core Service and their licenses
 | symfony/dotenv           | [MIT](https://license.md/licenses/mit-license/) |
 | symfony/flex             | [MIT](https://license.md/licenses/mit-license/) |
 | symfony/framework-bundle | [MIT](https://license.md/licenses/mit-license/) |
+| symfony/http-client      | [MIT](https://license.md/licenses/mit-license/) |
 | symfony/messenger        | [MIT](https://license.md/licenses/mit-license/) |
 | symfony/monolog-bundle   | [MIT](https://license.md/licenses/mit-license/) |
 | symfony/runtime          | [MIT](https://license.md/licenses/mit-license/) |

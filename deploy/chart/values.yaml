@@ -146,6 +146,9 @@ vilna-service:
     # Every row belongs to the default tenant until the gateway proves a tenant (docs/shard-ready-rules.md).
     CORE_TENANCY_MODE: single
     CORE_DEFAULT_TENANT_ID: 01JKX8XGHV0000000000000000
+    # The flag relay of the platform, which is off today. No address: every flag is off, and nothing is
+    # asked (docs/feature-flags.md).
+    FEATURE_FLAGS_URL: ''
     CUSTOMER_CACHE_DETAIL_TTL: '600'
     CUSTOMER_CACHE_LOOKUP_TTL: '300'
     CUSTOMER_CACHE_COLLECTION_TTL: '300'

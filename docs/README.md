@@ -17,6 +17,7 @@ This directory is the maintained documentation hub for VilnaCRM Core Service. St
 | Testing         | [testing.md](testing.md)                                 | Unit, integration, Behat, mutation, load, and API tests         |
 | Deployment      | [deployment.md](deployment.md)                           | Environment setup, release steps, and runtime dependencies      |
 | Platform        | [platform.md](platform.md)                               | Kubernetes clusters: chart, prerequisites, first deploy         |
+| Feature flags   | [feature-flags.md](feature-flags.md)                     | Use of flags, their files, and what happens without the relay   |
 | Blockers        | [security-blockers.md](security-blockers.md)             | Findings that keep production closed                            |
 | Operations      | [operational.md](operational.md)                         | Probes, metrics, alerts and runbooks                            |
 | Troubleshooting | [troubleshooting.md](troubleshooting.md)                 | Common local, CI, database, queue, and API issues               |
