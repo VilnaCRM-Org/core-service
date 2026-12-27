@@ -4,34 +4,39 @@ declare(strict_types=1);
 
 namespace App\Shared\Infrastructure\Bus\Event\Async;
 
-use App\Shared\Domain\Bus\Event\DomainEvent;
-
 /**
- * Envelope for domain events sent via Symfony Messenger
+ * A domain event on its way through Messenger, with what the platform envelope says about it.
  *
- * Contains serialized event data for the message broker.
- * Uses DomainEvent::toPrimitives() for serialization.
+ * DomainEventEnvelopeNormalizer gives it the form that other services read.
  */
 final readonly class DomainEventEnvelope
 {
     /**
-     * @param class-string<DomainEvent> $eventClass
      * @param array<string, string|object|null> $body
      */
     public function __construct(
-        private string $eventClass,
-        private array $body,
         private string $eventId,
-        private string $occurredOn
+        private string $eventName,
+        private string $occurredOn,
+        private array $body,
+        private ?string $tenantId = null,
+        private ?string $actorId = null
     ) {
     }
 
-    /**
-     * @return class-string<DomainEvent>
-     */
-    public function eventClass(): string
+    public function eventId(): string
     {
-        return $this->eventClass;
+        return $this->eventId;
+    }
+
+    public function eventName(): string
+    {
+        return $this->eventName;
+    }
+
+    public function occurredOn(): string
+    {
+        return $this->occurredOn;
     }
 
     /**
@@ -42,13 +47,16 @@ final readonly class DomainEventEnvelope
         return $this->body;
     }
 
-    public function eventId(): string
+    public function tenantId(): ?string
     {
-        return $this->eventId;
+        return $this->tenantId;
     }
 
-    public function occurredOn(): string
+    /**
+     * The user whose request caused the event. A command of the console has none.
+     */
+    public function actorId(): ?string
     {
-        return $this->occurredOn;
+        return $this->actorId;
     }
 }

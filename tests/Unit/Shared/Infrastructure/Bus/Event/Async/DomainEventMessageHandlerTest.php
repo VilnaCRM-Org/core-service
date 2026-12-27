@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Shared\Infrastructure\Bus\Event\Async;
 
+use App\Core\Customer\Domain\Event\CustomerCreatedEvent;
+use App\Core\Customer\Domain\Event\CustomerDeletedEvent;
 use App\Shared\Application\Bus\Event\IdempotentExecutorInterface;
 use App\Shared\Application\Exception\DomainEventSubscribersFailedException;
 use App\Shared\Application\Exception\MessageInProgressException;
@@ -16,7 +18,6 @@ use App\Shared\Infrastructure\Bus\Event\Async\DomainEventMessageHandler;
 use App\Shared\Infrastructure\Observability\Factory\EventSubscriberFailureMetricFactory;
 use App\Shared\Infrastructure\Observability\Factory\MetricDimensionsFactory;
 use App\Shared\Infrastructure\Resolver\PermanentFailureResolver;
-use App\Tests\Unit\Shared\Infrastructure\Bus\Event\Async\Stub\TestDomainEvent;
 use App\Tests\Unit\Shared\Infrastructure\Bus\Event\Async\Stub\TestDomainEventSubscriber;
 use App\Tests\Unit\Shared\Infrastructure\Bus\Event\Async\Stub\ThrowingDomainEventSubscriber;
 use App\Tests\Unit\Shared\Infrastructure\Observability\BusinessMetricsEmitterSpy;
@@ -41,7 +42,7 @@ final class DomainEventMessageHandlerTest extends UnitTestCase
         $subscriber = new TestDomainEventSubscriber();
         $handler = $this->handler([$subscriber], new NullLogger());
 
-        $event = new TestDomainEvent('aggregate-123', 'event-456');
+        $event = new CustomerCreatedEvent('aggregate-123', 'event-456');
         $envelope = $this->envelopeFrom($event);
 
         $handler($envelope);
@@ -55,13 +56,13 @@ final class DomainEventMessageHandlerTest extends UnitTestCase
         $subscriber = new TestDomainEventSubscriber();
         $handler = $this->handler([$subscriber], new NullLogger());
 
-        // Create envelope with OtherDomainEvent which TestDomainEventSubscriber doesn't subscribe to
-        $otherEvent = new Stub\OtherDomainEvent('some-data', 'event-456');
+        // Create envelope with CustomerDeletedEvent which TestDomainEventSubscriber doesn't subscribe to
+        $otherEvent = new CustomerDeletedEvent('aggregate-123', 'event-456');
         $envelope = $this->envelopeFrom($otherEvent);
 
         $handler($envelope);
 
-        // TestDomainEventSubscriber only subscribes to TestDomainEvent, not OtherDomainEvent
+        // TestDomainEventSubscriber only subscribes to CustomerCreatedEvent, not CustomerDeletedEvent
         self::assertCount(0, $subscriber->handled());
     }
 
@@ -74,7 +75,7 @@ final class DomainEventMessageHandlerTest extends UnitTestCase
 
         $handler = $this->handler([$failingSubscriber, $successSubscriber], new NullLogger());
 
-        $event = new TestDomainEvent('aggregate-123', 'event-456');
+        $event = new CustomerCreatedEvent('aggregate-123', 'event-456');
         $envelope = $this->envelopeFrom($event);
 
         $failure = $this->failureOf($handler, $envelope);
@@ -92,7 +93,7 @@ final class DomainEventMessageHandlerTest extends UnitTestCase
 
         $handler = $this->handler([$subscriber], new NullLogger());
 
-        $event = new TestDomainEvent('aggregate-123', 'event-456');
+        $event = new CustomerCreatedEvent('aggregate-123', 'event-456');
         $envelope = $this->envelopeFrom($event);
 
         $failure = $this->failureOf($handler, $envelope);
@@ -111,7 +112,7 @@ final class DomainEventMessageHandlerTest extends UnitTestCase
 
         $handler = $this->handler([$subscriber], new NullLogger());
 
-        $event = new TestDomainEvent('aggregate-123', 'event-456');
+        $event = new CustomerCreatedEvent('aggregate-123', 'event-456');
         $envelope = $this->envelopeFrom($event);
 
         $failure = $this->failureOf($handler, $envelope);
@@ -130,7 +131,7 @@ final class DomainEventMessageHandlerTest extends UnitTestCase
 
         $handler = $this->handler([$subscriber1, $subscriber2], new NullLogger());
 
-        $event = new TestDomainEvent('aggregate-123', 'event-456');
+        $event = new CustomerCreatedEvent('aggregate-123', 'event-456');
         $envelope = $this->envelopeFrom($event);
 
         $handler($envelope);
@@ -148,7 +149,7 @@ final class DomainEventMessageHandlerTest extends UnitTestCase
 
         $handler = $this->handler([$subscriber1, $subscriber2], new NullLogger());
 
-        $event = new TestDomainEvent('aggregate-123', 'event-456');
+        $event = new CustomerCreatedEvent('aggregate-123', 'event-456');
         $envelope = $this->envelopeFrom($event);
 
         $failure = $this->failureOf($handler, $envelope);
@@ -166,7 +167,7 @@ final class DomainEventMessageHandlerTest extends UnitTestCase
 
         $handler = $this->handler([$subscriber], new NullLogger());
 
-        $event = new TestDomainEvent('aggregate-123', 'event-456');
+        $event = new CustomerCreatedEvent('aggregate-123', 'event-456');
         $envelope = $this->envelopeFrom($event);
 
         $failure = $this->failureOf($handler, $envelope);
@@ -186,7 +187,7 @@ final class DomainEventMessageHandlerTest extends UnitTestCase
                 }
             });
 
-        $event = new TestDomainEvent('aggregate-123', 'event-456');
+        $event = new CustomerCreatedEvent('aggregate-123', 'event-456');
         $envelope = $this->envelopeFrom($event);
 
         $handler = $this->handler([$subscriber], $logger);
@@ -194,7 +195,7 @@ final class DomainEventMessageHandlerTest extends UnitTestCase
         $handler($envelope);
 
         self::assertSame($event->eventId(), $capturedContext['event_id']);
-        self::assertSame(TestDomainEvent::class, $capturedContext['event_type']);
+        self::assertSame(CustomerCreatedEvent::class, $capturedContext['event_type']);
         self::assertSame($event->eventName(), $capturedContext['event_name']);
     }
 
@@ -208,7 +209,7 @@ final class DomainEventMessageHandlerTest extends UnitTestCase
         $handler = $this->handler([$nonMatchingSubscriber, $matchingSubscriber], new NullLogger());
 
         // Send TestDomainEvent - first subscriber doesn't match, second does
-        $event = new TestDomainEvent('aggregate-123', 'event-456');
+        $event = new CustomerCreatedEvent('aggregate-123', 'event-456');
         $envelope = $this->envelopeFrom($event);
 
         $handler($envelope);
@@ -232,7 +233,7 @@ final class DomainEventMessageHandlerTest extends UnitTestCase
                 }
             });
 
-        $event = new TestDomainEvent('aggregate-123', 'event-456');
+        $event = new CustomerCreatedEvent('aggregate-123', 'event-456');
         $envelope = $this->envelopeFrom($event);
 
         $handler = $this->handler([$subscriber], $logger);
@@ -256,7 +257,7 @@ final class DomainEventMessageHandlerTest extends UnitTestCase
                     $capturedContext = $context;
                 }
             });
-        $event = new TestDomainEvent('aggregate-123', 'event-456');
+        $event = new CustomerCreatedEvent('aggregate-123', 'event-456');
         $envelope = $this->envelopeFrom($event);
 
         $handler = $this->handler([$subscriber], $logger);
@@ -266,7 +267,7 @@ final class DomainEventMessageHandlerTest extends UnitTestCase
 
         self::assertSame(TestDomainEventSubscriber::class, $capturedContext['subscriber']);
         self::assertSame($event->eventId(), $capturedContext['event_id']);
-        self::assertSame(TestDomainEvent::class, $capturedContext['event_type']);
+        self::assertSame(CustomerCreatedEvent::class, $capturedContext['event_type']);
         self::assertSame($event->eventName(), $capturedContext['event_name']);
         self::assertSame('Subscriber failed', $capturedContext['error']);
         self::assertSame(\RuntimeException::class, $capturedContext['exception_class']);
@@ -286,7 +287,7 @@ final class DomainEventMessageHandlerTest extends UnitTestCase
                     $capturedContext = $context;
                 }
             });
-        $event = new TestDomainEvent('aggregate-123', 'event-456');
+        $event = new CustomerCreatedEvent('aggregate-123', 'event-456');
         $envelope = $this->envelopeFrom($event);
 
         $handler = $this->handler([$subscriber], $logger);
@@ -305,7 +306,7 @@ final class DomainEventMessageHandlerTest extends UnitTestCase
             new NullLogger()
         );
 
-        $failure = $this->failureOf($handler, $this->envelopeFrom(new TestDomainEvent('a', 'e')));
+        $failure = $this->failureOf($handler, $this->envelopeFrom(new CustomerCreatedEvent('a', 'e')));
 
         self::assertTrue($failure->isPermanent());
         self::assertSame('never', $failure->getPrevious()?->getMessage());
@@ -320,7 +321,7 @@ final class DomainEventMessageHandlerTest extends UnitTestCase
             new NullLogger()
         );
 
-        $failure = $this->failureOf($handler, $this->envelopeFrom(new TestDomainEvent('a', 'e')));
+        $failure = $this->failureOf($handler, $this->envelopeFrom(new CustomerCreatedEvent('a', 'e')));
 
         self::assertFalse($failure->isPermanent());
         self::assertSame('Subscriber failed', $failure->getPrevious()?->getMessage());
@@ -332,7 +333,7 @@ final class DomainEventMessageHandlerTest extends UnitTestCase
         $executor->method('execute')->willThrowException(new MessageInProgressException());
         $handler = $this->handler([new TestDomainEventSubscriber()], new NullLogger(), $executor);
 
-        $failure = $this->failureOf($handler, $this->envelopeFrom(new TestDomainEvent('a', 'e')));
+        $failure = $this->failureOf($handler, $this->envelopeFrom(new CustomerCreatedEvent('a', 'e')));
 
         self::assertFalse($failure->isPermanent());
         self::assertSame(0, $this->metricsEmitter->count());
@@ -346,7 +347,7 @@ final class DomainEventMessageHandlerTest extends UnitTestCase
         $subscriber = new TestDomainEventSubscriber();
         $handler = $this->handler([$subscriber], new NullLogger(), $executor);
 
-        $handler($this->envelopeFrom(new TestDomainEvent('aggregate-123', 'event-456')));
+        $handler($this->envelopeFrom(new CustomerCreatedEvent('aggregate-123', 'event-456')));
 
         self::assertCount(0, $subscriber->handled());
     }
@@ -400,10 +401,10 @@ final class DomainEventMessageHandlerTest extends UnitTestCase
     private function envelopeFrom(DomainEvent $event): DomainEventEnvelope
     {
         return new DomainEventEnvelope(
-            $event::class,
-            $event->toPrimitives(),
             $event->eventId(),
-            $event->occurredOn()
+            $event->eventName(),
+            $event->occurredOn(),
+            $event->toPrimitives()
         );
     }
 }

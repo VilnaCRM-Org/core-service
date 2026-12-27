@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Customer\Infrastructure\Resolver;
 
-use App\Core\Customer\Domain\Event\CustomerCreatedEvent;
-use App\Core\Customer\Domain\Event\CustomerDeletedEvent;
-use App\Core\Customer\Domain\Event\CustomerUpdatedEvent;
 use App\Core\Customer\Infrastructure\Collection\CustomerCachePolicyCollection;
 use App\Core\Customer\Infrastructure\Resolver\CustomerCacheRefreshTargetResolver;
 use App\Tests\Unit\UnitTestCase;
@@ -60,43 +57,13 @@ final class CustomerCacheRefreshTargetResolverTest extends UnitTestCase
         self::assertSame('customer@example.com', $target->identifierValue());
     }
 
-    public function testCreatedEventWithEmptyEmailResolvesOnlyDetailTarget(): void
+    public function testDetailNamesTheCustomer(): void
     {
-        $targets = $this->resolver->resolveForCreatedEvent(new CustomerCreatedEvent(
-            customerId: 'customer-1',
-            customerEmail: ''
-        ));
-
-        self::assertCount(1, $targets);
-        self::assertSame(CustomerCachePolicyCollection::FAMILY_DETAIL, $targets[0]['family']);
-        self::assertSame(['customer_id' => 'customer-1'], $targets[0]['identifiers']);
-    }
-
-    public function testUpdatedEventWithEmptyCurrentEmailKeepsPreviousEmailLookupTarget(): void
-    {
-        $targets = $this->resolver->resolveForUpdatedEvent(new CustomerUpdatedEvent(
-            customerId: 'customer-1',
-            currentEmail: '',
-            previousEmail: 'previous@example.com'
-        ));
-
-        self::assertCount(2, $targets);
-        self::assertSame(CustomerCachePolicyCollection::FAMILY_DETAIL, $targets[0]['family']);
-        self::assertSame(['customer_id' => 'customer-1'], $targets[0]['identifiers']);
-        self::assertSame(CustomerCachePolicyCollection::FAMILY_LOOKUP, $targets[1]['family']);
-        self::assertSame(['email' => 'previous@example.com'], $targets[1]['identifiers']);
-    }
-
-    public function testDeletedEventWithEmptyEmailResolvesOnlyDetailTarget(): void
-    {
-        $targets = $this->resolver->resolveForDeletedEvent(new CustomerDeletedEvent(
-            customerId: 'customer-1',
-            customerEmail: ''
-        ));
-
-        self::assertCount(1, $targets);
-        self::assertSame(CustomerCachePolicyCollection::FAMILY_DETAIL, $targets[0]['family']);
-        self::assertSame(['customer_id' => 'customer-1'], $targets[0]['identifiers']);
+        self::assertSame([
+            'context' => CustomerCachePolicyCollection::CONTEXT,
+            'family' => CustomerCachePolicyCollection::FAMILY_DETAIL,
+            'identifiers' => ['customer_id' => 'customer-1'],
+        ], $this->resolver->detail('customer-1'));
     }
 
     public function testResolveRejectsUnsupportedTargets(): void

@@ -29,15 +29,11 @@ final readonly class DeleteCustomerCommandHandler implements CommandHandlerInter
     {
         $customer = $command->customer;
         $customerId = $customer->getUlid();
-        $customerEmail = $customer->getEmail();
 
         $this->repository->delete($customer);
 
         $this->eventBus->publish(
-            new CustomerDeletedEvent(
-                customerId: $customerId,
-                customerEmail: $customerEmail,
-            )
+            new CustomerDeletedEvent(customerId: $customerId)
         );
     }
 }

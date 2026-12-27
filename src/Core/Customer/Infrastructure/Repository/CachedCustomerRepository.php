@@ -114,7 +114,7 @@ final class CachedCustomerRepository implements CustomerRepositoryInterface
      * TTL: 300s (5 minutes)
      * Consistency: Eventual
      * Invalidation: Via CustomerCacheInvalidationSubscriber on email change
-     * Tags: [customer, customer.email, customer.email.{hash}]
+     * Tags: [customer, customer.email, customer.email.{hash}, customer.{id} when found]
      * Notes: Common authentication/lookup operation
      */
     public function findByEmail(string $email): ?Customer
@@ -374,9 +374,11 @@ final class CachedCustomerRepository implements CustomerRepositoryInterface
 
         $item->expiresAfter($this->cachePolicies()->ttl($effectivePolicy));
         $emailHash = $this->cacheKeyBuilder->hashEmail($email);
+        // Events name the customer only, so the second tag lets them clear the entry.
         $item->tag($this->cachePolicies()->tags(
             $effectivePolicy,
-            "customer.email.{$emailHash}"
+            "customer.email.{$emailHash}",
+            ...($customer instanceof Customer ? ["customer.{$customer->getUlid()}"] : [])
         ));
 
         $this->logger->info('Cache miss - loading customer by email', [

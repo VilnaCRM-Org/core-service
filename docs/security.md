@@ -84,7 +84,7 @@ The line never says what was written, so it holds no personal data of a customer
 
 ## Personal Data in Messages
 
-An event about a customer holds the e-mail address, because a handler needs it to clear the cache. A cache refresh by e-mail holds it too.
+An event about a customer holds the id of the customer and, as `actorId`, the id of the user who made the change. It holds no e-mail address. A cache refresh by e-mail does hold the address, because it fills the entry of this address.
 
 - **Where:** the topics of `deploy/kafka/topics.yaml`. Kafka deletes events after 7 to 8 days, dead letters after 14 to 15 days and cache refreshes after 1 to 2 days. A replay that fails writes a new dead letter, and its time starts again. A deleted customer can therefore remain in a topic for about 15 days, and for about a month when the worker was down for long or a replay failed. Every move to another topic starts the time again.
 - **Error details:** Messenger adds the text and the trace of an exception to a failed message, so a dead letter can hold more than the event.

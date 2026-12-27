@@ -97,7 +97,7 @@ final class CustomerCacheRefreshCommandHandlerTest extends UnitTestCase
         $emailHash = $this->cacheKeyBuilder->hashEmail($email);
         $item = $this->createMock(ItemInterface::class);
 
-        $this->expectLookupCacheRefresh($cacheKey, $emailHash, $item);
+        $this->expectLookupCacheRefresh($cacheKey, $emailHash, $customer->getUlid(), $item);
         $this->expectEmailCustomerRead($email, $customer);
         $this->expectRefreshLog(CustomerCachePolicyCollection::FAMILY_LOOKUP, $command);
 
@@ -333,12 +333,13 @@ final class CustomerCacheRefreshCommandHandlerTest extends UnitTestCase
     private function expectLookupCacheRefresh(
         string $cacheKey,
         string $emailHash,
+        string $customerId,
         ItemInterface&MockObject $item
     ): void {
         $this->expectCacheItemPolicy(
             $item,
             300,
-            ['customer', 'customer.email', 'customer.email.' . $emailHash]
+            ['customer', 'customer.email', 'customer.email.' . $emailHash, 'customer.' . $customerId]
         );
 
         $this->cache

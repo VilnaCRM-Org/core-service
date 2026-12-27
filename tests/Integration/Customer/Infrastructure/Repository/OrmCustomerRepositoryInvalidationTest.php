@@ -9,6 +9,7 @@ use App\Core\Customer\Application\CommandHandler\UpdateCustomerCommandHandler;
 use App\Core\Customer\Domain\Entity\Customer;
 use App\Core\Customer\Domain\Entity\CustomerStatus;
 use App\Core\Customer\Domain\Entity\CustomerType;
+use App\Core\Customer\Domain\Event\CustomerDeletedEvent;
 use App\Core\Customer\Domain\Event\CustomerUpdatedEvent;
 use App\Core\Customer\Domain\Repository\CustomerRepositoryInterface;
 use App\Core\Customer\Domain\ValueObject\CustomerUpdate;
@@ -101,15 +102,15 @@ final class OrmCustomerRepositoryInvalidationTest extends KernelTestCase
         ));
 
         $refreshCommands = $this->refreshCommands();
-        self::assertCount(4, $refreshCommands);
+        self::assertCount(3, $refreshCommands);
 
         $dedupeCounts = array_count_values(array_map(
             static fn (CacheRefreshCommand $command): string => $command->dedupeKey(),
             $refreshCommands
         ));
 
-        self::assertCount(2, $dedupeCounts);
-        self::assertSame([2, 2], array_values($dedupeCounts));
+        // Both ask for the customer, and only the change of the row asks for the email.
+        self::assertEqualsCanonicalizing([2, 1], array_values($dedupeCounts));
 
         $this->handleCacheRefreshMessages();
 
@@ -120,39 +121,34 @@ final class OrmCustomerRepositoryInvalidationTest extends KernelTestCase
 
     public function testDomainEventInvalidatesCacheWithoutOdmChange(): void
     {
-        $previousEmail = sprintf('previous+%s@example.com', (string) $this->generateUlid());
         $customer = $this->createUniqueCustomer('Domain Event Only', 'domain-event-only');
-        $customerId = $customer->getUlid();
-        $currentEmail = $customer->getEmail();
+        $customerId = (string) $customer->getUlid();
 
         self::assertNotNull($this->repository->find($customerId));
-        self::assertNotNull($this->repository->findByEmail($currentEmail));
-        $this->warmTaggedCacheItem(
-            $this->customerEmailCacheKey($previousEmail),
-            'customer.email.' . hash('sha256', strtolower($previousEmail))
-        );
-        $this->assertCustomerCacheHit((string) $customerId);
-        $this->assertEmailCacheHit($currentEmail);
-        $this->assertEmailCacheHit($previousEmail);
+        self::assertNotNull($this->repository->findByEmail($customer->getEmail()));
+        $this->assertCustomerCacheHit($customerId);
+        $this->assertEmailCacheHit($customer->getEmail());
         $this->cacheRefreshTransport->reset();
 
-        $this->eventBus->publish(new CustomerUpdatedEvent(
-            (string) $customerId,
-            $currentEmail,
-            $previousEmail,
-            'domain-event-only',
-            '2026-04-27T10:00:00+00:00'
-        ));
+        $this->eventBus->publish(new CustomerUpdatedEvent($customerId));
 
-        $this->assertCustomerCacheMiss((string) $customerId);
-        $this->assertEmailCacheMiss($currentEmail);
-        $this->assertEmailCacheMiss($previousEmail);
+        $this->assertCustomerCacheMiss($customerId);
+        $this->assertEmailCacheMiss($customer->getEmail());
 
         $refreshCommands = $this->refreshCommands();
-        self::assertCount(3, $refreshCommands);
+        self::assertCount(1, $refreshCommands);
         self::assertSame('customer_id', $refreshCommands[0]->identifierName());
-        self::assertSame('email', $refreshCommands[1]->identifierName());
-        self::assertSame('email', $refreshCommands[2]->identifierName());
+    }
+
+    public function testDomainEventClearsALookupThatTheWorkerFilled(): void
+    {
+        $customer = $this->createUniqueCustomer('Refreshed Lookup', 'refreshed-lookup');
+        $this->handleCacheRefreshMessages();
+        $this->assertEmailCacheHit($customer->getEmail());
+
+        $this->eventBus->publish(new CustomerDeletedEvent((string) $customer->getUlid()));
+
+        $this->assertEmailCacheMiss($customer->getEmail());
     }
 
     public function testCacheInvalidatedAfterDelete(): void

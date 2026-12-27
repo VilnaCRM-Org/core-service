@@ -515,6 +515,7 @@ final class CachedCustomerRepositoryTest extends UnitTestCase
         $emailHash = 'hash_abc123';
         $cacheKey = 'customer.email.' . $emailHash;
         $customer = $this->createMock(Customer::class);
+        $customer->method('getUlid')->willReturn('01JKX8XGHV0000000000000000');
 
         $cacheItem = $this->createMock(ItemInterface::class);
 
@@ -523,7 +524,12 @@ final class CachedCustomerRepositoryTest extends UnitTestCase
         $this->expectCacheItemPolicy(
             $cacheItem,
             300,
-            ['customer', 'customer.email', 'customer.email.' . $emailHash]
+            [
+                'customer',
+                'customer.email',
+                'customer.email.' . $emailHash,
+                'customer.01JKX8XGHV0000000000000000',
+            ]
         );
         $this->expectEmailCacheMissLog($cacheKey);
         $this->expectFindByEmail($email, $customer);

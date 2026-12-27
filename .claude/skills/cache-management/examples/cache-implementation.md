@@ -252,7 +252,7 @@ final class CachedCustomerRepository implements CustomerRepositoryInterface
 
 ## 3. Cache Invalidation Event Subscribers
 
-### CustomerUpdatedCacheInvalidationSubscriber (handles email changes)
+### CustomerUpdatedCacheInvalidationSubscriber
 
 **Location**: `src/Core/Customer/Application/EventSubscriber/CustomerUpdatedCacheInvalidationSubscriber.php`
 
@@ -271,13 +271,12 @@ use Symfony\Contracts\Cache\TagAwareCacheInterface;
 
 /**
  * Customer Updated Event Cache Invalidation Subscriber
- * Handles email change edge case (both old and new email caches)
+ * The tag of the customer also clears the lookup entries of the old and the new email
  */
 final readonly class CustomerUpdatedCacheInvalidationSubscriber implements DomainEventSubscriberInterface
 {
     public function __construct(
         private TagAwareCacheInterface $cache,
-        private CacheKeyBuilder $cacheKeyBuilder,
         private LoggerInterface $logger
     ) {}
 
@@ -302,25 +301,17 @@ final readonly class CustomerUpdatedCacheInvalidationSubscriber implements Domai
     /** @return array<string> */
     private function buildTagsToInvalidate(CustomerUpdatedEvent $event): array
     {
-        $tags = [
+        // Events never hold an email. Lookup entries carry the tag of their customer too.
+        return [
             'customer.' . $event->customerId(),
-            'customer.email.' . $this->cacheKeyBuilder->hashEmail($event->currentEmail()),
             'customer.collection',
         ];
-
-        // CRITICAL: If email changed, invalidate previous email cache too!
-        if ($event->emailChanged() && $event->previousEmail() !== null) {
-            $tags[] = 'customer.email.' . $this->cacheKeyBuilder->hashEmail($event->previousEmail());
-        }
-
-        return $tags;
     }
 
     private function logSuccess(CustomerUpdatedEvent $event): void
     {
         $this->logger->info('Cache invalidated after customer update', [
             'customer_id' => $event->customerId(),
-            'email_changed' => $event->emailChanged(),
             'event_id' => $event->eventId(),
             'operation' => 'cache.invalidation',
             'reason' => 'customer_updated',
@@ -358,7 +349,6 @@ final readonly class CustomerCreatedCacheInvalidationSubscriber implements Domai
 {
     public function __construct(
         private TagAwareCacheInterface $cache,
-        private CacheKeyBuilder $cacheKeyBuilder,
         private LoggerInterface $logger
     ) {}
 
@@ -367,7 +357,6 @@ final readonly class CustomerCreatedCacheInvalidationSubscriber implements Domai
         try {
             $this->cache->invalidateTags([
                 'customer.' . $event->customerId(),
-                'customer.email.' . $this->cacheKeyBuilder->hashEmail($event->customerEmail()),
                 'customer.collection',
             ]);
             $this->logger->info('Cache invalidated after customer creation', [
@@ -483,7 +472,7 @@ This complete example demonstrates:
 ✅ **Best-effort invalidation** - try/catch prevents cache failures from breaking business operations
 ✅ **CacheKeyBuilder service** - Centralized key generation, no drift
 ✅ **Cache policies declared** for each query (TTL, tags, SWR)
-✅ **Email change handling** - Invalidates both old and new email caches
+✅ **Email change handling** - The tag of the customer clears the old and the new lookup entry
 ✅ **Observability** (structured logs for hit/miss/error)
 ✅ **Graceful fallback** to database on cache errors
 ✅ **API Platform compatibility** via `__call()` magic method

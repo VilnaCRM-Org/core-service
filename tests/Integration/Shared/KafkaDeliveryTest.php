@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Shared;
 
-use App\Core\Customer\Domain\Event\CustomerCreatedEvent;
 use App\Shared\Application\Observability\Factory\RetryStrategyMetricFactory;
 use App\Shared\Application\Observability\Metric\BusinessMetric;
 use App\Shared\Infrastructure\Bus\Event\Async\DomainEventEnvelope;
@@ -124,10 +123,10 @@ final class KafkaDeliveryTest extends KernelTestCase
     private function event(): Envelope
     {
         return new Envelope(new DomainEventEnvelope(
-            CustomerCreatedEvent::class,
-            ['customer_id' => (string) new Ulid(), 'customer_email' => 'kafka@example.com'],
             $this->eventId,
-            '2026-01-01T00:00:00+00:00'
+            'customer.created',
+            '2026-01-01T00:00:00+00:00',
+            ['customer_id' => (string) new Ulid()]
         ));
     }
 

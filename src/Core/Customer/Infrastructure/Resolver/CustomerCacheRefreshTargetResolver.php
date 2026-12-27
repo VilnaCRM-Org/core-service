@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace App\Core\Customer\Infrastructure\Resolver;
 
-use App\Core\Customer\Domain\Event\CustomerCreatedEvent;
-use App\Core\Customer\Domain\Event\CustomerDeletedEvent;
-use App\Core\Customer\Domain\Event\CustomerUpdatedEvent;
 use App\Core\Customer\Infrastructure\Collection\CustomerCachePolicyCollection;
 use App\Shared\Application\DTO\CacheRefreshTarget;
 use App\Shared\Application\Resolver\CacheRefreshTargetResolverInterface;
@@ -47,56 +44,6 @@ final readonly class CustomerCacheRefreshTargetResolver implements
     }
 
     /**
-     * @return list<array{context: string, family: string, identifiers: array<string, string>}>
-     */
-    public function resolveForCreatedEvent(CustomerCreatedEvent $event): array
-    {
-        $targets = [$this->detail($event->customerId())];
-
-        if ($event->customerEmail() !== '') {
-            $targets[] = $this->lookup($event->customerEmail());
-        }
-
-        return $targets;
-    }
-
-    /**
-     * @return list<array{context: string, family: string, identifiers: array<string, string>}>
-     */
-    public function resolveForUpdatedEvent(CustomerUpdatedEvent $event): array
-    {
-        $targets = [$this->detail($event->customerId())];
-
-        if ($event->currentEmail() !== '') {
-            $targets[] = $this->lookup($event->currentEmail());
-        }
-
-        if (
-            $event->emailChanged()
-            && $event->previousEmail() !== null
-            && $event->previousEmail() !== ''
-        ) {
-            $targets[] = $this->lookup($event->previousEmail());
-        }
-
-        return $targets;
-    }
-
-    /**
-     * @return list<array{context: string, family: string, identifiers: array<string, string>}>
-     */
-    public function resolveForDeletedEvent(CustomerDeletedEvent $event): array
-    {
-        $targets = [$this->detail($event->customerId())];
-
-        if ($event->customerEmail() !== '') {
-            $targets[] = $this->lookup($event->customerEmail());
-        }
-
-        return $targets;
-    }
-
-    /**
      * @return array{context: string, family: string, identifiers: array<string, string>}
      */
     public function detail(string $customerId): array
@@ -105,18 +52,6 @@ final readonly class CustomerCacheRefreshTargetResolver implements
             'context' => CustomerCachePolicyCollection::CONTEXT,
             'family' => CustomerCachePolicyCollection::FAMILY_DETAIL,
             'identifiers' => ['customer_id' => $customerId],
-        ];
-    }
-
-    /**
-     * @return array{context: string, family: string, identifiers: array<string, string>}
-     */
-    public function lookup(string $email): array
-    {
-        return [
-            'context' => CustomerCachePolicyCollection::CONTEXT,
-            'family' => CustomerCachePolicyCollection::FAMILY_LOOKUP,
-            'identifiers' => ['email' => $email],
         ];
     }
 

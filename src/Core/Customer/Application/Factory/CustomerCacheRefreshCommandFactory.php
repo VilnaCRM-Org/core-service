@@ -33,7 +33,7 @@ final readonly class CustomerCacheRefreshCommandFactory extends AbstractCacheRef
         CustomerCreatedEvent $event
     ): CacheRefreshCommandCollection {
         return $this->createForTargets(
-            $this->targetResolver->resolveForCreatedEvent($event),
+            [$this->targetResolver->detail($event->customerId())],
             CustomerCachePolicyCollection::REFRESH_SOURCE_REPOSITORY,
             $event
         );
@@ -43,7 +43,7 @@ final readonly class CustomerCacheRefreshCommandFactory extends AbstractCacheRef
         CustomerUpdatedEvent $event
     ): CacheRefreshCommandCollection {
         return $this->createForTargets(
-            $this->targetResolver->resolveForUpdatedEvent($event),
+            [$this->targetResolver->detail($event->customerId())],
             CustomerCachePolicyCollection::REFRESH_SOURCE_REPOSITORY,
             $event
         );
@@ -53,7 +53,7 @@ final readonly class CustomerCacheRefreshCommandFactory extends AbstractCacheRef
         CustomerDeletedEvent $event
     ): CacheRefreshCommandCollection {
         return $this->createForTargets(
-            $this->targetResolver->resolveForDeletedEvent($event),
+            [$this->targetResolver->detail($event->customerId())],
             CustomerCachePolicyCollection::REFRESH_SOURCE_INVALIDATE_ONLY,
             $event
         );

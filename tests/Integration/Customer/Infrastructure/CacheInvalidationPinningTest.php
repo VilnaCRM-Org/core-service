@@ -88,9 +88,8 @@ final class CacheInvalidationPinningTest extends PinningTestCase
         $this->assertRefreshed(
             ['customer_id', self::FIRST],
             ['email', self::NEW_EMAIL],
-            ['customer_id', self::FIRST],
-            ['email', self::NEW_EMAIL],
-            ['email', self::EMAIL]
+            // The event names the customer only.
+            ['customer_id', self::FIRST]
         );
     }
 

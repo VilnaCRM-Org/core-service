@@ -16,7 +16,6 @@ final class CustomerDeletedEvent extends DomainEvent
 {
     public function __construct(
         private readonly string $customerId,
-        private readonly string $customerEmail,
         ?string $eventId = null,
         ?string $occurredOn = null
     ) {
@@ -38,17 +37,11 @@ final class CustomerDeletedEvent extends DomainEvent
     {
         return [
             'customer_id' => $this->customerId,
-            'customer_email' => $this->customerEmail,
         ];
     }
 
     public function customerId(): string
     {
         return $this->customerId;
-    }
-
-    public function customerEmail(): string
-    {
-        return $this->customerEmail;
     }
 }

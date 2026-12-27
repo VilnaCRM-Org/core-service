@@ -337,13 +337,12 @@ final class CachedCustomerRepository implements CustomerRepositoryInterface
 ```php
 /**
  * Customer Updated Event Cache Invalidation Subscriber
- * Handles email change edge case (both old and new email caches)
+ * The tag of the customer also clears the lookup entries of the old and the new email
  */
 final readonly class CustomerUpdatedCacheInvalidationSubscriber implements DomainEventSubscriberInterface
 {
     public function __construct(
         private TagAwareCacheInterface $cache,
-        private CacheKeyBuilder $cacheKeyBuilder,
         private LoggerInterface $logger
     ) {}
 
@@ -368,25 +367,17 @@ final readonly class CustomerUpdatedCacheInvalidationSubscriber implements Domai
     /** @return array<string> */
     private function buildTagsToInvalidate(CustomerUpdatedEvent $event): array
     {
-        $tags = [
+        // Events never hold an email. Lookup entries carry the tag of their customer too.
+        return [
             'customer.' . $event->customerId(),
-            'customer.email.' . $this->cacheKeyBuilder->hashEmail($event->currentEmail()),
             'customer.collection',
         ];
-
-        // CRITICAL: If email changed, invalidate previous email cache too!
-        if ($event->emailChanged() && $event->previousEmail() !== null) {
-            $tags[] = 'customer.email.' . $this->cacheKeyBuilder->hashEmail($event->previousEmail());
-        }
-
-        return $tags;
     }
 
     private function logSuccess(CustomerUpdatedEvent $event): void
     {
         $this->logger->info('Cache invalidated after customer update', [
             'customer_id' => $event->customerId(),
-            'email_changed' => $event->emailChanged(),
             'event_id' => $event->eventId(),
             'operation' => 'cache.invalidation',
             'reason' => 'customer_updated',
@@ -412,7 +403,6 @@ final readonly class CustomerCreatedCacheInvalidationSubscriber implements Domai
 {
     public function __construct(
         private TagAwareCacheInterface $cache,
-        private CacheKeyBuilder $cacheKeyBuilder,
         private LoggerInterface $logger
     ) {}
 
@@ -421,7 +411,6 @@ final readonly class CustomerCreatedCacheInvalidationSubscriber implements Domai
         try {
             $this->cache->invalidateTags([
                 'customer.' . $event->customerId(),
-                'customer.email.' . $this->cacheKeyBuilder->hashEmail($event->customerEmail()),
                 'customer.collection',
             ]);
             $this->logger->info('Cache invalidated after customer creation', [
@@ -722,7 +711,7 @@ $this->logger->info('Cache miss - loading from database', [
 - Don't forget to log cache operations
 - Don't put cache invalidation in Domain repository interfaces
 - Don't add repository fallback hooks unless the write bypasses ORM change-set observation
-- Don't forget to handle email changes (invalidate both old and new email caches)
+- Don't forget email changes: tag each lookup entry with its customer, so that the old one is cleared too
 
 ### ✅ DO
 
@@ -873,35 +862,16 @@ public function testSubscribedToReturnsCorrectEvents(): void
 // 2. Cache invalidated with correct tags
 public function testInvokeInvalidatesCacheWithCorrectTags(): void
 {
-    $event = new CustomerUpdatedEvent(customerId: $customerId, currentEmail: 'test@example.com');
+    $event = new CustomerUpdatedEvent(customerId: $customerId);
 
     $this->cache->expects($this->once())
         ->method('invalidateTags')
-        ->with(['customer.' . $customerId, 'customer.email.hash123', 'customer.collection']);
+        ->with(['customer.' . $customerId, 'customer.collection']);
 
     ($this->subscriber)($event);
 }
 
-// 3. Email change invalidates BOTH old and new email caches
-public function testInvokeInvalidatesCacheWithEmailChange(): void
-{
-    $event = new CustomerUpdatedEvent(
-        customerId: $customerId,
-        currentEmail: 'new@example.com',
-        previousEmail: 'old@example.com'
-    );
-
-    $this->cache->expects($this->once())
-        ->method('invalidateTags')
-        ->with($this->callback(function ($tags) {
-            return in_array('customer.email.new_hash', $tags)
-                && in_array('customer.email.old_hash', $tags);
-        }));
-
-    ($this->subscriber)($event);
-}
-
-// 4. Cache failure doesn't throw (best-effort)
+// 3. Cache failure doesn't throw (best-effort)
 public function testInvokeLogsErrorWhenCacheInvalidationFails(): void
 {
     $this->cache->method('invalidateTags')

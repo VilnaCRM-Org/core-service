@@ -14,14 +14,8 @@ use App\Shared\Domain\Bus\Event\EventBusInterface;
  * Update Customer Command Handler
  *
  * Responsibilities:
- * - Capture previous state before update (for email change detection)
  * - Update customer in database
  * - Publish CustomerUpdatedEvent for cache invalidation
- *
- * Email change handling:
- * - Captures previousEmail before update
- * - Passes to event for invalidation of both old and new email caches
- * - Event subscriber handles the complexity
  */
 final readonly class UpdateCustomerCommandHandler implements
     CommandHandlerInterface
@@ -36,22 +30,12 @@ final readonly class UpdateCustomerCommandHandler implements
     {
         $customer = $command->customer;
 
-        // Capture previous email BEFORE update for email change detection
-        $previousEmail = $customer->getEmail();
-
         $customer->update($command->updateData);
         $this->repository->save($customer);
 
-        $currentEmail = $customer->getEmail();
-        $emailChanged = $previousEmail !== $currentEmail;
-
         // Publish domain event for cache invalidation
         $this->eventBus->publish(
-            new CustomerUpdatedEvent(
-                customerId: $customer->getUlid(),
-                currentEmail: $currentEmail,
-                previousEmail: $emailChanged ? $previousEmail : null
-            )
+            new CustomerUpdatedEvent(customerId: $customer->getUlid())
         );
     }
 }

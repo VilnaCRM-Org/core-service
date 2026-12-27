@@ -37,10 +37,7 @@ final readonly class CreateCustomerCommandHandler implements CommandHandlerInter
 
         // Publish domain event for cache invalidation
         $this->eventBus->publish(
-            new CustomerCreatedEvent(
-                customerId: $customer->getUlid(),
-                customerEmail: $customer->getEmail()
-            )
+            new CustomerCreatedEvent(customerId: $customer->getUlid())
         );
     }
 }

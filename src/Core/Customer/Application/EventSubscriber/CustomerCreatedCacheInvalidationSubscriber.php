@@ -11,7 +11,6 @@ use App\Core\Customer\Infrastructure\Resolver\CustomerCacheInvalidationTagResolv
 use App\Shared\Application\Command\CacheInvalidationCommand;
 use App\Shared\Application\CommandHandler\CacheInvalidationCommandHandler;
 use App\Shared\Application\DTO\CacheInvalidationTagSet;
-use App\Shared\Infrastructure\Cache\CacheKeyBuilder;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\Cache\TagAwareCacheInterface;
 
@@ -30,7 +29,6 @@ final readonly class CustomerCreatedCacheInvalidationSubscriber implements
 {
     public function __construct(
         private TagAwareCacheInterface $cache,
-        private CacheKeyBuilder $cacheKeyBuilder,
         private LoggerInterface $logger,
         private ?CustomerCacheInvalidationTagResolver $tagResolver = null,
         private ?CustomerCacheRefreshCommandFactory $refreshCommandFactory = null,
@@ -62,7 +60,6 @@ final readonly class CustomerCreatedCacheInvalidationSubscriber implements
     {
         return [
             'customer.' . $event->customerId(),
-            'customer.email.' . $this->cacheKeyBuilder->hashEmail($event->customerEmail()),
             'customer.collection',
         ];
     }
@@ -131,7 +128,7 @@ final readonly class CustomerCreatedCacheInvalidationSubscriber implements
     ): CacheInvalidationTagSet {
         $tags = $tagResolver->resolveForCustomerIdentifiers(
             $event->customerId(),
-            $event->customerEmail()
+            null
         );
 
         return new CacheInvalidationTagSet(...iterator_to_array($tags));

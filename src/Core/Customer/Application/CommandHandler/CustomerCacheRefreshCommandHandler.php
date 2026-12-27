@@ -158,7 +158,8 @@ final class CustomerCacheRefreshCommandHandler extends CacheRefreshCommandHandle
             $item->expiresAfter($this->policies()->ttl($effectivePolicy));
             $item->tag($this->policies()->tags(
                 $effectivePolicy,
-                'customer.email.' . $emailHash
+                'customer.email.' . $emailHash,
+                ...($customer instanceof Customer ? ['customer.' . $customer->getUlid()] : [])
             ));
 
             return $customer;
