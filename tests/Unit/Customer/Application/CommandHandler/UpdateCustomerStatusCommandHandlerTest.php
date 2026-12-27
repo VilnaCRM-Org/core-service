@@ -8,6 +8,7 @@ use App\Core\Customer\Application\Command\UpdateCustomerStatusCommand;
 use App\Core\Customer\Application\CommandHandler\UpdateStatusCommandHandler;
 use App\Core\Customer\Domain\Entity\CustomerStatus;
 use App\Core\Customer\Domain\Event\CustomerStatusUpdatedEvent;
+use App\Core\Customer\Domain\Exception\CustomerReferenceValueAlreadyUsedException;
 use App\Core\Customer\Domain\Repository\StatusRepositoryInterface;
 use App\Core\Customer\Domain\ValueObject\CustomerStatusUpdate;
 use App\Shared\Domain\Bus\Command\CommandHandlerInterface;
@@ -122,5 +123,21 @@ final class UpdateCustomerStatusCommandHandlerTest extends UnitTestCase
     public function testImplementsCommandHandlerInterface(): void
     {
         $this->assertInstanceOf(CommandHandlerInterface::class, $this->handler);
+    }
+
+    public function testPublishesNothingWhenTheValueIsTaken(): void
+    {
+        $this->repository
+            ->expects($this->once())
+            ->method('save')
+            ->willThrowException(new CustomerReferenceValueAlreadyUsedException());
+        $this->eventBus->expects($this->never())->method('publish');
+
+        $this->expectException(CustomerReferenceValueAlreadyUsedException::class);
+
+        ($this->handler)(new UpdateCustomerStatusCommand(
+            $this->createMock(CustomerStatus::class),
+            new CustomerStatusUpdate($this->faker->word())
+        ));
     }
 }

@@ -21,7 +21,8 @@ final class PageSizeLimitTest extends BaseGraphQLCase
 
         $types = $this->container->get(TypeRepositoryInterface::class);
         for ($number = 0; $number <= self::LIMIT; $number++) {
-            $types->save(new CustomerType('type', new Ulid((string) $this->faker->ulid())));
+            $ulid = new Ulid((string) $this->faker->ulid());
+            $types->save(new CustomerType('type ' . $number, $ulid));
         }
     }
 

@@ -66,9 +66,10 @@ final class SchemathesisFixtures
 
     // Customer Status - Default status
     public const CUSTOMER_STATUS_ID = '01JGVZ9YGXE8P3Q2R5T7W9Y0B1';
-    public const CUSTOMER_STATUS_NAME = 'Active';
+    // Not 'Active': the requests use this example value, and values are unique.
+    public const CUSTOMER_STATUS_NAME = 'Current';
     public const CUSTOMER_STATUS_DESCRIPTION =
-        'Active customer status for schemathesis testing';
+        'Current customer status for schemathesis testing';
 
     // Customer Status for Updates
     public const UPDATE_CUSTOMER_STATUS_ID = '01JGVZ9YGXE8P3Q2R5T7W9Y0B2';

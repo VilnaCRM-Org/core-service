@@ -1,7 +1,6 @@
 import http from 'k6/http';
 import ScenarioUtils from '../../utils/scenarioUtils.js';
 import Utils from '../../utils/utils.js';
-import { randomString } from 'https://jslib.k6.io/k6-utils/1.2.0/index.js';
 import counter from 'k6/x/counter';
 
 const scenarioName = 'updateCustomerType';
@@ -54,7 +53,9 @@ export default function updateCustomerType(data) {
     'Basic',
   ];
   const updateData = {
-    value: `${typeNames[Math.floor(Math.random() * typeNames.length)]}_Updated_${randomString(6)}`,
+    value: utils.generateUniqueValue(
+      `${typeNames[Math.floor(Math.random() * typeNames.length)]}_Updated`
+    ),
   };
 
   const response = http.patch(
