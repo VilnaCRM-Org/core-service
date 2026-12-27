@@ -1,3 +1,12 @@
+# [0.25.0](https://github.com/VilnaCRM-Org/core-service/compare/v0.24.0...v0.25.0) (2026-12-27)
+
+
+### Features
+
+* **#410:** platform event envelope and feature flags ([#446](https://github.com/VilnaCRM-Org/core-service/issues/446)) ([28d9c25](https://github.com/VilnaCRM-Org/core-service/commit/28d9c25189cbecd7fd1925c4202e7e22e3ed052f)), closes [#410](https://github.com/VilnaCRM-Org/core-service/issues/410)
+
+
+
 # [0.24.0](https://github.com/VilnaCRM-Org/core-service/compare/v0.23.0...v0.24.0) (2026-12-27)
 
 
@@ -76,15 +85,6 @@
 ### Features
 
 * **#85:** add cache-management Skill: Production-Grade Caching with Policies, Invalidation & Testing ([#85](https://github.com/VilnaCRM-Org/core-service/issues/85)) ([bb8bb38](https://github.com/VilnaCRM-Org/core-service/commit/bb8bb380cd3e4106260a7349fe05a19838ffaa74)), closes [/github.com/VilnaCRM-Org/core-service/pull/81#discussion_r2606023661](https://github.com//github.com/VilnaCRM-Org/core-service/pull/81/issues/discussion_r2606023661) [/github.com/VilnaCRM-Org/core-service/pull/81#discussion_r2606023711](https://github.com//github.com/VilnaCRM-Org/core-service/pull/81/issues/discussion_r2606023711) [/github.com/VilnaCRM-Org/core-service/pull/81#discussion_r2606043970](https://github.com//github.com/VilnaCRM-Org/core-service/pull/81/issues/discussion_r2606043970) [/github.com/VilnaCRM-Org/core-service/pull/81#discussion_r2606043981](https://github.com//github.com/VilnaCRM-Org/core-service/pull/81/issues/discussion_r2606043981) [/github.com/VilnaCRM-Org/core-service/pull/81#discussion_r2606043977](https://github.com//github.com/VilnaCRM-Org/core-service/pull/81/issues/discussion_r2606043977) [/github.com/VilnaCRM-Org/core-service/pull/81#discussion_r2606043962](https://github.com//github.com/VilnaCRM-Org/core-service/pull/81/issues/discussion_r2606043962) [/github.com/VilnaCRM-Org/core-service/pull/81#discussion_r2606043988](https://github.com//github.com/VilnaCRM-Org/core-service/pull/81/issues/discussion_r2606043988) [/github.com/VilnaCRM-Org/core-service/pull/81#discussion_r2606043989](https://github.com//github.com/VilnaCRM-Org/core-service/pull/81/issues/discussion_r2606043989) [/github.com/VilnaCRM-Org/core-service/pull/81#discussion_r2606198370](https://github.com//github.com/VilnaCRM-Org/core-service/pull/81/issues/discussion_r2606198370) [#14](https://github.com/VilnaCRM-Org/core-service/issues/14) [PR#82](https://github.com/PR/issues/82)
-
-
-
-# [0.7.0](https://github.com/VilnaCRM-Org/core-service/compare/v0.6.0...v0.7.0) (2025-12-11)
-
-
-### Features
-
-* **#81:** add skill database query performance analysis index management enhancements ([#82](https://github.com/VilnaCRM-Org/core-service/issues/82)) ([6eae7ff](https://github.com/VilnaCRM-Org/core-service/commit/6eae7ff410c66961be72dfa6aa12ec89f362a522)), closes [#81](https://github.com/VilnaCRM-Org/core-service/issues/81) [/github.com/VilnaCRM-Org/core-service/pull/81#discussion_r2606023661](https://github.com//github.com/VilnaCRM-Org/core-service/pull/81/issues/discussion_r2606023661) [/github.com/VilnaCRM-Org/core-service/pull/81#discussion_r2606023711](https://github.com//github.com/VilnaCRM-Org/core-service/pull/81/issues/discussion_r2606023711) [/github.com/VilnaCRM-Org/core-service/pull/81#discussion_r2606043970](https://github.com//github.com/VilnaCRM-Org/core-service/pull/81/issues/discussion_r2606043970) [/github.com/VilnaCRM-Org/core-service/pull/81#discussion_r2606043981](https://github.com//github.com/VilnaCRM-Org/core-service/pull/81/issues/discussion_r2606043981) [/github.com/VilnaCRM-Org/core-service/pull/81#discussion_r2606043977](https://github.com//github.com/VilnaCRM-Org/core-service/pull/81/issues/discussion_r2606043977) [/github.com/VilnaCRM-Org/core-service/pull/81#discussion_r2606043962](https://github.com//github.com/VilnaCRM-Org/core-service/pull/81/issues/discussion_r2606043962) [/github.com/VilnaCRM-Org/core-service/pull/81#discussion_r2606043988](https://github.com//github.com/VilnaCRM-Org/core-service/pull/81/issues/discussion_r2606043988) [/github.com/VilnaCRM-Org/core-service/pull/81#discussion_r2606043989](https://github.com//github.com/VilnaCRM-Org/core-service/pull/81/issues/discussion_r2606043989) [/github.com/VilnaCRM-Org/core-service/pull/81#discussion_r2606198370](https://github.com//github.com/VilnaCRM-Org/core-service/pull/81/issues/discussion_r2606198370) [#14](https://github.com/VilnaCRM-Org/core-service/issues/14)
 
 
 
