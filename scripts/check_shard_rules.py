@@ -84,7 +84,7 @@ DELETION = re.compile(
     r"|->\s*drop(?:Table|Column|Schema|Database)\s*\(",
     re.I,
 )
-ALTER_STATEMENT = re.compile(r"""\balter\s+table\b(?:(?!["']\s*,)[^;])*""", re.I)
+ALTER_STATEMENT = re.compile(r"""\balter\s+table\b(?:(?!["']\s*,\s*["'\[\]$)])[^;])*""", re.I)
 # PostgreSQL takes `DROP name` for `DROP COLUMN name`.
 DROP_COLUMN = re.compile(r"\bdrop\s+(?!\s|(?:constraint|default|not|expression|identity)\b)", re.I)
 # What stands between two parts of one statement: the end and start of joined strings, and a comment of SQL.

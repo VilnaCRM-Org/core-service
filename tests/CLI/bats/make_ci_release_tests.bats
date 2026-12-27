@@ -116,3 +116,12 @@ SH
   run make pin-check
   assert_success
 }
+
+@test "the release counts from the highest tag and leaves composer.json alone" {
+  run grep -c "git tag --list 'v\[0-9\]\*' --sort=-v:refname\|version-file: 'var/release-version.json'" .github/workflows/autorelease.yml
+  assert_output 2
+  run git check-ignore var/release-version.json
+  assert_success
+  run jq -e 'has("version") | not' composer.json
+  assert_success
+}

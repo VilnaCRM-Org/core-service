@@ -191,6 +191,7 @@ class ShardRulesTest(unittest.TestCase):
             "$this->addSql('DROP ' . 'TABLE lines');",
             '$this->addSql("ALTER TABLE \\"lines\\" DROP order_id");',
             "$this->addSql('ALTER TABLE app.lines DROP order_id');",
+            """$this->addSql("ALTER TABLE lines ALTER note SET DEFAULT 'x', DROP order_id");""",
             "$this->addSql(sprintf('ALTER TABLE %s DROP %s', $table, $column));",
         ):
             with self.subTest(code):
