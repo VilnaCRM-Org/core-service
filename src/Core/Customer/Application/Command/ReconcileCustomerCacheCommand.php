@@ -26,8 +26,8 @@ use Symfony\Component\Scheduler\Attribute\AsPeriodicTask;
  * types and statuses.
  *
  * Each write does this already. The sweep repairs what a write could not do, because its process
- * ended after the commit or the cache did not answer. It cannot see a deleted customer, nor the old
- * e-mail address of a changed one: those entries end with their lifetime.
+ * ended after the commit or the cache did not answer. It cannot see a deleted customer: those
+ * entries end with their lifetime.
  */
 #[AsCommand(
     name: 'app:cache:reconcile',

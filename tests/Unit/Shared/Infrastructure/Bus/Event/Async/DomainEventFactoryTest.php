@@ -15,10 +15,8 @@ use App\Shared\Domain\Bus\Event\DomainEvent;
 use App\Shared\Infrastructure\Bus\Event\Async\DomainEventEnvelope;
 use App\Shared\Infrastructure\Bus\Event\Async\DomainEventFactory;
 use App\Tests\Unit\Shared\Infrastructure\Bus\Event\Async\Stub\StringablePayloadValue;
-use App\Tests\Unit\Shared\Infrastructure\Bus\Event\Async\Stub\TwoValueDomainEvent;
 use App\Tests\Unit\UnitTestCase;
 use InvalidArgumentException;
-use stdClass;
 
 final class DomainEventFactoryTest extends UnitTestCase
 {
@@ -38,60 +36,37 @@ final class DomainEventFactoryTest extends UnitTestCase
     {
         foreach ($this->knownCustomerEventCases() as $case) {
             $event = $this->factory->fromEnvelope(new DomainEventEnvelope(
-                eventClass: $case['class'],
-                body: $case['body'],
                 eventId: self::EVENT_ID,
-                occurredOn: self::OCCURRED_ON
+                eventName: $case['name'],
+                occurredOn: self::OCCURRED_ON,
+                body: $case['body']
             ));
 
             self::assertInstanceOf($case['class'], $event);
+            self::assertSame($case['name'], $event->eventName());
             self::assertSame(self::EVENT_ID, $event->eventId());
             self::assertSame(self::OCCURRED_ON, $event->occurredOn());
             self::assertSame($case['expected'], $event->toPrimitives());
         }
     }
 
-    public function testRejectsUnsupportedEventClass(): void
+    public function testRejectsAnUnknownEvent(): void
     {
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('Unsupported domain event class "stdClass".');
+        $this->expectExceptionMessage('Unsupported domain event "customer.renamed".');
 
         $this->factory->fromEnvelope(new DomainEventEnvelope(
-            eventClass: stdClass::class,
-            body: [],
             eventId: self::EVENT_ID,
-            occurredOn: self::OCCURRED_ON
+            eventName: 'customer.renamed',
+            occurredOn: self::OCCURRED_ON,
+            body: []
         ));
-    }
-
-    public function testRestoresGenericDomainEventFromConstructor(): void
-    {
-        $expectedEvent = new TwoValueDomainEvent(
-            first: 'first-value',
-            second: 'second-value',
-            eventId: self::EVENT_ID,
-            occurredOn: self::OCCURRED_ON
-        );
-
-        $event = $this->factory->fromEnvelope(new DomainEventEnvelope(
-            eventClass: TwoValueDomainEvent::class,
-            body: [
-                'first' => 'first-value',
-                'second' => 'second-value',
-            ],
-            eventId: self::EVENT_ID,
-            occurredOn: self::OCCURRED_ON
-        ));
-
-        self::assertInstanceOf(TwoValueDomainEvent::class, $event);
-        self::assertSame(self::EVENT_ID, $event->eventId());
-        self::assertSame(self::OCCURRED_ON, $event->occurredOn());
-        self::assertSame($expectedEvent->toPrimitives(), $event->toPrimitives());
     }
 
     /**
      * @return list<array{
      *     class: class-string<DomainEvent>,
+     *     name: string,
      *     body: array<string, string|object|null>,
      *     expected: array<string, string|null>
      * }>
@@ -101,41 +76,37 @@ final class DomainEventFactoryTest extends UnitTestCase
         return [
             [
                 'class' => CustomerCreatedEvent::class,
+                'name' => 'customer.created',
                 'body' => [
-                    'customer_email' => 'created@example.com',
                     'customer_id' => 'customer-123',
                 ],
                 'expected' => [
                     'customer_id' => 'customer-123',
-                    'customer_email' => 'created@example.com',
                 ],
             ],
             [
                 'class' => CustomerUpdatedEvent::class,
+                'name' => 'customer.updated',
                 'body' => [
-                    'previous_email' => new StringablePayloadValue('previous@example.com'),
-                    'current_email' => 'current@example.com',
                     'customer_id' => 'customer-123',
                 ],
                 'expected' => [
                     'customer_id' => 'customer-123',
-                    'current_email' => 'current@example.com',
-                    'previous_email' => 'previous@example.com',
                 ],
             ],
             [
                 'class' => CustomerDeletedEvent::class,
+                'name' => 'customer.deleted',
                 'body' => [
-                    'customer_email' => 'deleted@example.com',
                     'customer_id' => 'customer-123',
                 ],
                 'expected' => [
                     'customer_id' => 'customer-123',
-                    'customer_email' => 'deleted@example.com',
                 ],
             ],
             [
                 'class' => CustomerStatusCreatedEvent::class,
+                'name' => 'customer_status.created',
                 'body' => [
                     'customer_status_value' => 'Active',
                     'customer_status_id' => 'status-123',
@@ -147,6 +118,7 @@ final class DomainEventFactoryTest extends UnitTestCase
             ],
             [
                 'class' => CustomerStatusUpdatedEvent::class,
+                'name' => 'customer_status.updated',
                 'body' => [
                     'previous_value' => new StringablePayloadValue('Inactive'),
                     'current_value' => 'Active',
@@ -160,6 +132,7 @@ final class DomainEventFactoryTest extends UnitTestCase
             ],
             [
                 'class' => CustomerTypeCreatedEvent::class,
+                'name' => 'customer_type.created',
                 'body' => [
                     'customer_type_value' => 'Lead',
                     'customer_type_id' => 'type-123',
@@ -171,6 +144,7 @@ final class DomainEventFactoryTest extends UnitTestCase
             ],
             [
                 'class' => CustomerTypeUpdatedEvent::class,
+                'name' => 'customer_type.updated',
                 'body' => [
                     'previous_value' => new StringablePayloadValue('Prospect'),
                     'current_value' => 'Lead',

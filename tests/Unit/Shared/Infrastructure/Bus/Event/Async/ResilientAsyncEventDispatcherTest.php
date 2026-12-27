@@ -5,15 +5,20 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Shared\Infrastructure\Bus\Event\Async;
 
 use App\Shared\Application\Observability\Metric\MessagingDispatchFailureMetric;
+use App\Shared\Application\Resolver\TenantIdResolverInterface;
+use App\Shared\Domain\ValueObject\TenantId;
+use App\Shared\Infrastructure\Bus\Event\Async\DomainEventEnvelopeFactory;
 use App\Shared\Infrastructure\Bus\Event\Async\ResilientAsyncEventDispatcher;
 use App\Shared\Infrastructure\Observability\Factory\MessagingDispatchFailureMetricFactory;
 use App\Shared\Infrastructure\Observability\Factory\MetricDimensionsFactory;
+use App\Shared\Infrastructure\Resolver\ActorIdResolver;
 use App\Tests\Unit\Shared\Infrastructure\Bus\Event\Async\Stub\TestDomainEvent;
 use App\Tests\Unit\Shared\Infrastructure\Observability\BusinessMetricsEmitterSpy;
 use App\Tests\Unit\UnitTestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorage;
 
 final class ResilientAsyncEventDispatcherTest extends UnitTestCase
 {
@@ -41,6 +46,7 @@ final class ResilientAsyncEventDispatcherTest extends UnitTestCase
 
         $dispatcher = new ResilientAsyncEventDispatcher(
             $messageBus,
+            $this->envelopeFactory(),
             new NullLogger(),
             $this->metricsEmitter,
             $this->metricFactory
@@ -51,6 +57,7 @@ final class ResilientAsyncEventDispatcherTest extends UnitTestCase
 
         self::assertTrue($result);
         self::assertCount(1, $dispatchedMessages);
+        self::assertSame('event-456', $dispatchedMessages[0]->eventId());
     }
 
     public function testReturnsTrueOnSuccessfulDispatch(): void
@@ -61,6 +68,7 @@ final class ResilientAsyncEventDispatcherTest extends UnitTestCase
 
         $dispatcher = new ResilientAsyncEventDispatcher(
             $messageBus,
+            $this->envelopeFactory(),
             new NullLogger(),
             $this->metricsEmitter,
             $this->metricFactory
@@ -80,6 +88,7 @@ final class ResilientAsyncEventDispatcherTest extends UnitTestCase
 
         $dispatcher = new ResilientAsyncEventDispatcher(
             $messageBus,
+            $this->envelopeFactory(),
             new NullLogger(),
             $this->metricsEmitter,
             $this->metricFactory
@@ -99,6 +108,7 @@ final class ResilientAsyncEventDispatcherTest extends UnitTestCase
 
         $dispatcher = new ResilientAsyncEventDispatcher(
             $messageBus,
+            $this->envelopeFactory(),
             new NullLogger(),
             $this->metricsEmitter,
             $this->metricFactory
@@ -119,6 +129,7 @@ final class ResilientAsyncEventDispatcherTest extends UnitTestCase
 
         $dispatcher = new ResilientAsyncEventDispatcher(
             $messageBus,
+            $this->envelopeFactory(),
             new NullLogger(),
             $this->metricsEmitter,
             $this->metricFactory
@@ -146,6 +157,7 @@ final class ResilientAsyncEventDispatcherTest extends UnitTestCase
 
         $dispatcher = new ResilientAsyncEventDispatcher(
             $messageBus,
+            $this->envelopeFactory(),
             new NullLogger(),
             $this->metricsEmitter,
             $this->metricFactory
@@ -175,6 +187,7 @@ final class ResilientAsyncEventDispatcherTest extends UnitTestCase
 
         $dispatcher = new ResilientAsyncEventDispatcher(
             $messageBus,
+            $this->envelopeFactory(),
             new NullLogger(),
             $this->metricsEmitter,
             $this->metricFactory
@@ -198,6 +211,7 @@ final class ResilientAsyncEventDispatcherTest extends UnitTestCase
 
         $dispatcher = new ResilientAsyncEventDispatcher(
             $messageBus,
+            $this->envelopeFactory(),
             new NullLogger(),
             $this->metricsEmitter,
             $this->metricFactory
@@ -227,6 +241,7 @@ final class ResilientAsyncEventDispatcherTest extends UnitTestCase
 
         $dispatcher = new ResilientAsyncEventDispatcher(
             $messageBus,
+            $this->envelopeFactory(),
             $logger,
             $this->metricsEmitter,
             $this->metricFactory
@@ -257,6 +272,7 @@ final class ResilientAsyncEventDispatcherTest extends UnitTestCase
 
         $dispatcher = new ResilientAsyncEventDispatcher(
             $messageBus,
+            $this->envelopeFactory(),
             $logger,
             $this->metricsEmitter,
             $this->metricFactory
@@ -291,6 +307,7 @@ final class ResilientAsyncEventDispatcherTest extends UnitTestCase
 
         $dispatcher = new ResilientAsyncEventDispatcher(
             $messageBus,
+            $this->envelopeFactory(),
             $logger,
             $this->metricsEmitter,
             $this->metricFactory
@@ -301,5 +318,13 @@ final class ResilientAsyncEventDispatcherTest extends UnitTestCase
 
         self::assertArrayHasKey('error', $capturedContext);
         self::assertSame('Metric emission failed', $capturedContext['error']);
+    }
+
+    private function envelopeFactory(): DomainEventEnvelopeFactory
+    {
+        $tenants = $this->createMock(TenantIdResolverInterface::class);
+        $tenants->method('resolve')->willReturn(new TenantId('01JKX8XGHV0000000000000000'));
+
+        return new DomainEventEnvelopeFactory($tenants, new ActorIdResolver(new TokenStorage()));
     }
 }

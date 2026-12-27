@@ -22,7 +22,6 @@ use Symfony\Contracts\Cache\TagAwareCacheInterface;
 final class CustomerUpdatedCacheInvalidationSubscriberTest extends UnitTestCase
 {
     private TagAwareCacheInterface&MockObject $cache;
-    private CacheKeyBuilder&MockObject $cacheKeyBuilder;
     private LoggerInterface&MockObject $logger;
     private DomainEventSubscriberInterface $subscriber;
 
@@ -31,12 +30,10 @@ final class CustomerUpdatedCacheInvalidationSubscriberTest extends UnitTestCase
         parent::setUp();
 
         $this->cache = $this->createMock(TagAwareCacheInterface::class);
-        $this->cacheKeyBuilder = $this->createMock(CacheKeyBuilder::class);
         $this->logger = $this->createMock(LoggerInterface::class);
 
         $this->subscriber = new CustomerUpdatedCacheInvalidationSubscriber(
             $this->cache,
-            $this->cacheKeyBuilder,
             $this->logger
         );
     }
@@ -49,26 +46,17 @@ final class CustomerUpdatedCacheInvalidationSubscriberTest extends UnitTestCase
         self::assertContains(CustomerUpdatedEvent::class, $subscribedEvents);
     }
 
-    public function testInvokeInvalidatesCacheWithoutEmailChange(): void
+    public function testInvokeInvalidatesCacheWithCorrectTags(): void
     {
         $customerId = (string) $this->faker->ulid();
-        $currentEmail = 'test@example.com';
-        $emailHash = 'email_hash_123';
 
-        $event = $this->event($customerId, $currentEmail, null);
-
-        $this->cacheKeyBuilder
-            ->expects($this->once())
-            ->method('hashEmail')
-            ->with($currentEmail)
-            ->willReturn($emailHash);
+        $event = $this->event($customerId);
 
         $this->cache
             ->expects($this->once())
             ->method('invalidateTags')
             ->with([
                 'customer.' . $customerId,
-                'customer.email.' . $emailHash,
                 'customer.collection',
             ])
             ->willReturn(true);
@@ -79,94 +67,11 @@ final class CustomerUpdatedCacheInvalidationSubscriberTest extends UnitTestCase
             ->with(
                 'Cache invalidated after customer update',
                 $this->callback(function (array $context): bool {
-                    $this->assertInfoContext(false, $context);
+                    $this->assertInfoContext($context);
 
                     return true;
                 })
             );
-
-        ($this->subscriber)($event);
-    }
-
-    public function testInvokeInvalidatesCacheWithEmailChange(): void
-    {
-        $customerId = (string) $this->faker->ulid();
-        $previousEmail = 'old@example.com';
-        $currentEmail = 'new@example.com';
-        $previousEmailHash = 'old_hash_123';
-        $currentEmailHash = 'new_hash_456';
-
-        $event = $this->event($customerId, $currentEmail, $previousEmail);
-
-        $this->cacheKeyBuilder
-            ->expects($this->exactly(2))
-            ->method('hashEmail')
-            ->willReturnCallback(static function (string $email) use (
-                $previousEmail,
-                $currentEmail,
-                $previousEmailHash,
-                $currentEmailHash
-            ): string {
-                return match ($email) {
-                    $currentEmail => $currentEmailHash,
-                    $previousEmail => $previousEmailHash,
-                };
-            });
-
-        $this->cache
-            ->expects($this->once())
-            ->method('invalidateTags')
-            ->with([
-                'customer.' . $customerId,
-                'customer.email.' . $currentEmailHash,
-                'customer.collection',
-                'customer.email.' . $previousEmailHash,
-            ])
-            ->willReturn(true);
-
-        $this->logger
-            ->expects($this->once())
-            ->method('info')
-            ->with(
-                'Cache invalidated after customer update',
-                $this->callback(function (array $context): bool {
-                    $this->assertInfoContext(true, $context);
-
-                    return true;
-                })
-            );
-
-        ($this->subscriber)($event);
-    }
-
-    public function testInvokeDoesNotDuplicateEmailTagForCaseOnlyEmailChange(): void
-    {
-        $customerId = (string) $this->faker->ulid();
-        $currentEmail = 'same@example.com';
-        $previousEmail = 'Same@Example.COM';
-        $emailHash = 'same_hash_123';
-
-        $event = $this->event($customerId, $currentEmail, $previousEmail);
-
-        $this->cacheKeyBuilder
-            ->expects($this->once())
-            ->method('hashEmail')
-            ->with($currentEmail)
-            ->willReturn($emailHash);
-
-        $this->cache
-            ->expects($this->once())
-            ->method('invalidateTags')
-            ->with([
-                'customer.' . $customerId,
-                'customer.email.' . $emailHash,
-                'customer.collection',
-            ])
-            ->willReturn(true);
-
-        $this->logger
-            ->expects($this->once())
-            ->method('info');
 
         ($this->subscriber)($event);
     }
@@ -174,11 +79,9 @@ final class CustomerUpdatedCacheInvalidationSubscriberTest extends UnitTestCase
     public function testInvokeUsesSharedInvalidationHandlerWhenAvailable(): void
     {
         $customerId = (string) $this->faker->ulid();
-        $previousEmail = 'old@example.com';
-        $currentEmail = 'new@example.com';
         $handler = $this->createMock(CacheInvalidationCommandHandler::class);
         $subscriber = $this->subscriberWithHandler($handler);
-        $event = $this->event($customerId, $currentEmail, $previousEmail);
+        $event = $this->event($customerId);
 
         $this->cache
             ->expects($this->never())
@@ -202,11 +105,9 @@ final class CustomerUpdatedCacheInvalidationSubscriberTest extends UnitTestCase
     public function testInvokeFallsBackToDirectInvalidationWhenSharedHandlerThrows(): void
     {
         $customerId = (string) $this->faker->ulid();
-        $currentEmail = 'test@example.com';
         $handler = $this->createMock(CacheInvalidationCommandHandler::class);
         $subscriber = $this->subscriberWithHandler($handler);
-        $event = $this->event($customerId, $currentEmail, null);
-        $emailHash = (new CacheKeyBuilder())->hashEmail($currentEmail);
+        $event = $this->event($customerId);
 
         $handler
             ->expects($this->once())
@@ -217,7 +118,6 @@ final class CustomerUpdatedCacheInvalidationSubscriberTest extends UnitTestCase
             ->method('invalidateTags')
             ->with([
                 'customer.' . $customerId,
-                'customer.email.' . $emailHash,
                 'customer.collection',
             ])
             ->willReturn(true);
@@ -242,11 +142,9 @@ final class CustomerUpdatedCacheInvalidationSubscriberTest extends UnitTestCase
     public function testInvokeFallsBackToDirectInvalidationWhenSharedHandlerReportsFailure(): void
     {
         $customerId = (string) $this->faker->ulid();
-        $currentEmail = 'test@example.com';
         $handler = $this->createMock(CacheInvalidationCommandHandler::class);
         $subscriber = $this->subscriberWithHandler($handler);
-        $event = $this->event($customerId, $currentEmail, null);
-        $emailHash = (new CacheKeyBuilder())->hashEmail($currentEmail);
+        $event = $this->event($customerId);
 
         $handler
             ->expects($this->once())
@@ -257,7 +155,6 @@ final class CustomerUpdatedCacheInvalidationSubscriberTest extends UnitTestCase
             ->method('invalidateTags')
             ->with([
                 'customer.' . $customerId,
-                'customer.email.' . $emailHash,
                 'customer.collection',
             ])
             ->willReturn(true);
@@ -285,16 +182,8 @@ final class CustomerUpdatedCacheInvalidationSubscriberTest extends UnitTestCase
     public function testInvokeLogsErrorWhenCacheInvalidationFails(): void
     {
         $customerId = (string) $this->faker->ulid();
-        $currentEmail = 'test@example.com';
-        $emailHash = 'email_hash_123';
 
-        $event = $this->event($customerId, $currentEmail, null);
-
-        $this->cacheKeyBuilder
-            ->expects($this->once())
-            ->method('hashEmail')
-            ->with($currentEmail)
-            ->willReturn($emailHash);
+        $event = $this->event($customerId);
 
         // Simulate cache failure
         $this->cache
@@ -324,15 +213,8 @@ final class CustomerUpdatedCacheInvalidationSubscriberTest extends UnitTestCase
     public function testInvokeLogsWarningWhenCacheInvalidationReturnsFalse(): void
     {
         $customerId = (string) $this->faker->ulid();
-        $currentEmail = 'test@example.com';
 
-        $event = $this->event($customerId, $currentEmail, null);
-
-        $this->cacheKeyBuilder
-            ->expects($this->once())
-            ->method('hashEmail')
-            ->with($currentEmail)
-            ->willReturn('email_hash_123');
+        $event = $this->event($customerId);
 
         $this->cache
             ->expects($this->once())
@@ -354,16 +236,9 @@ final class CustomerUpdatedCacheInvalidationSubscriberTest extends UnitTestCase
         ($this->subscriber)($event);
     }
 
-    private function event(
-        string $customerId,
-        string $currentEmail,
-        ?string $previousEmail
-    ): CustomerUpdatedEvent {
-        return new CustomerUpdatedEvent(
-            customerId: $customerId,
-            currentEmail: $currentEmail,
-            previousEmail: $previousEmail
-        );
+    private function event(string $customerId): CustomerUpdatedEvent
+    {
+        return new CustomerUpdatedEvent(customerId: $customerId);
     }
 
     private function subscriberWithHandler(
@@ -371,7 +246,6 @@ final class CustomerUpdatedCacheInvalidationSubscriberTest extends UnitTestCase
     ): CustomerUpdatedCacheInvalidationSubscriber {
         return new CustomerUpdatedCacheInvalidationSubscriber(
             $this->cache,
-            new CacheKeyBuilder(),
             $this->logger,
             new CustomerCacheInvalidationTagResolver(new CacheKeyBuilder()),
             new CustomerCacheRefreshCommandFactory(new CustomerCacheRefreshTargetResolver()),
@@ -379,9 +253,8 @@ final class CustomerUpdatedCacheInvalidationSubscriberTest extends UnitTestCase
         );
     }
 
-    private function assertInfoContext(bool $emailChanged, array $context): void
+    private function assertInfoContext(array $context): void
     {
-        self::assertSame($emailChanged, $context['email_changed']);
         self::assertSame('cache.invalidation', $context['operation']);
         self::assertSame('customer_updated', $context['reason']);
         self::assertArrayHasKey('event_id', $context);
@@ -395,7 +268,7 @@ final class CustomerUpdatedCacheInvalidationSubscriberTest extends UnitTestCase
         self::assertSame('domain_event', $command->source());
         self::assertSame('updated', $command->operation());
         self::assertContains('customer.' . $customerId, iterator_to_array($command->tags()));
-        self::assertCount(3, $command->refreshCommands());
+        self::assertCount(1, $command->refreshCommands());
     }
 
     /**

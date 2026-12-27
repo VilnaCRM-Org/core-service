@@ -46,3 +46,12 @@ services:
   app.test.cache.connection:
     alias: app.cache.connection
     public: true
+
+  # The tests above replace the bus, so nothing else uses it there.
+  app.test.event_dispatcher:
+    alias: App\Shared\Infrastructure\Bus\Event\Async\ResilientAsyncEventDispatcher
+    public: true
+
+  app.test.feature_flags:
+    alias: App\Shared\Application\Resolver\FeatureFlagResolverInterface
+    public: true

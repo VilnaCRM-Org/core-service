@@ -39,12 +39,8 @@ final class CustomerUpdatedMetricsSubscriberTest extends UnitTestCase
     public function testInvokeEmitsCustomersUpdatedMetric(): void
     {
         $customerId = (string) $this->faker->ulid();
-        $currentEmail = 'new@example.com';
 
-        $event = new CustomerUpdatedEvent(
-            customerId: $customerId,
-            currentEmail: $currentEmail
-        );
+        $event = new CustomerUpdatedEvent(customerId: $customerId);
 
         ($this->subscriber)($event);
 
@@ -61,12 +57,8 @@ final class CustomerUpdatedMetricsSubscriberTest extends UnitTestCase
     public function testThrowsWhenEmitterFailsWithoutEventBusMiddleware(): void
     {
         $customerId = (string) $this->faker->ulid();
-        $currentEmail = 'test@example.com';
 
-        $event = new CustomerUpdatedEvent(
-            customerId: $customerId,
-            currentEmail: $currentEmail
-        );
+        $event = new CustomerUpdatedEvent(customerId: $customerId);
 
         $failingEmitter = $this->createMock(BusinessMetricsEmitterInterface::class);
         $failingEmitter

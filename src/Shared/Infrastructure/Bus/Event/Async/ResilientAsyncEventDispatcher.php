@@ -21,6 +21,7 @@ final readonly class ResilientAsyncEventDispatcher implements AsyncEventDispatch
 {
     public function __construct(
         private MessageBusInterface $messageBus,
+        private DomainEventEnvelopeFactory $envelopeFactory,
         private LoggerInterface $logger,
         private BusinessMetricsEmitterInterface $metricsEmitter,
         private MessagingDispatchFailureMetricFactoryInterface $metricFactory
@@ -44,13 +45,7 @@ final readonly class ResilientAsyncEventDispatcher implements AsyncEventDispatch
     private function dispatchSingle(DomainEvent $event): bool
     {
         try {
-            $envelope = new DomainEventEnvelope(
-                eventClass: $event::class,
-                body: $event->toPrimitives(),
-                eventId: $event->eventId(),
-                occurredOn: $event->occurredOn()
-            );
-            $this->messageBus->dispatch($envelope);
+            $this->messageBus->dispatch($this->envelopeFactory->create($event));
 
             $this->logger->debug('Domain event dispatched to async queue', [
                 'event_id' => $event->eventId(),

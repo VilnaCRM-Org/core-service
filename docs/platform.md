@@ -10,9 +10,9 @@ What the k3s platform of `VilnaCRM-Org/bootstrap-infrastructure` accepts, how `d
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | S15.1 Security blockers           | List and guard are done, and all five fixes ([security-blockers.md](security-blockers.md))                                                                                                                                                                                                                                                                                                                               |
 | S15.2 Mercure, plain HTTP, image  | Done                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| S15.3 Kafka, UUID v7, worker      | Done except for the [shared package, the topic names and the tenant and actor in the envelope](#differences-from-the-texts-of-the-epic), so issue 396 stays open. Tests with Kafka prove one effect for two deliveries. Off in the cluster, see [Messages](#messages)                                                                                                                                                    |
+| S15.3 Kafka, UUID v7, worker      | Done except for the [shared package and the topic names](#differences-from-the-texts-of-the-epic), so issue 396 stays open. Events use the [envelope of the platform](#events). Tests with Kafka prove one effect for two deliveries. Off in the cluster, see [Messages](#messages)                                                                                                                                      |
 | S15.4 Metrics and probes          | Done, with the [audit log](security.md#audit-log), the metrics of the worker and the ban of SQS outside the load-test harness                                                                                                                                                                                                                                                                                            |
-| S15.5 Valkey and flags            | Valkey is done ([advanced-configuration.md](advanced-configuration.md#valkey)). The flag platform is not part of this work                                                                                                                                                                                                                                                                                               |
+| S15.5 Valkey and flags            | Valkey is done ([advanced-configuration.md](advanced-configuration.md#valkey)). Flags are ready and off ([feature-flags.md](feature-flags.md)), because the platform has no running relay                                                                                                                                                                                                                                |
 | S15.6 Chart, values, Tilt, routes | Done and checked by rendering, not in a cluster. `deploy/Tiltfile` was never run. It has the [migration Job](#database-migrations) and the message worker; the platform creates the topics                                                                                                                                                                                                                               |
 | S15.7 Import of live data         | Not needed: the owner decided on 2026-12-12 that there is no production data and every database starts empty (ADR-47 of bootstrap-infrastructure)                                                                                                                                                                                                                                                                        |
 | S15.8 Exposure in steps           | Waiting. The [runbook](operational.md#exposure-in-steps) is prepared. It needs a deployed service, the flag platform, closed issues of the blockers, and the token of a test user                                                                                                                                                                                                                                        |
@@ -159,6 +159,27 @@ To turn it on:
 2. The login needs: write to all five topics, read from all five (the dead letters only for [a replay](operational.md#coreservicedeadletters)), and the consumer groups `core-service.*`.
 3. Seal `KAFKA_SASL_PASSWORD`, add its name to `credentials.keys`, and set `kafka.enabled` and `kafka.bootstrapServers` in the values file of the environment.
 
+### Events
+
+An event is one JSON object in the envelope of the platform, `contracts/event-envelope/v1.schema.json` of bootstrap-infrastructure:
+
+```json
+{
+  "id": "019b5f0e-7c1a-7d3e-9f4a-5b6c7d8e9f00",
+  "type": "customer.created",
+  "occurredAt": "2026-12-27T10:15:30Z",
+  "data": { "customer_id": "01JKX8XGHV0000000000000000" },
+  "tenantId": "01JKX8XGHV0000000000000000",
+  "actorId": "018f3f0c-1b2d-7c3e-8f4a-5b6c7d8e9f00"
+}
+```
+
+- `actorId` is the user of the access token. It is missing when nobody is logged in, or when the token does not name a UUID.
+- `userId` of the contract, the user whom an event is about, is not set. Nobody has decided yet who is told about a customer (issue 397).
+- `data` holds ids and the values of types and statuses, never the email address of a customer. An administrator writes those values, and nothing filters them.
+
+`EventEnvelopeContractTest` checks every event against a copy of the contract.
+
 ## Workflow callers
 
 | File                                  | What it calls                                                                                                    | When it runs                                                                              |
@@ -186,7 +207,8 @@ The publish stops before the signature when the image has a critical vulnerabili
 - **The worker replaces its pod instead of rolling.** A second pod does not fit into the quota of test. Messages wait in Kafka for that time.
 - **An own transport instead of a shared package.** The epic wants one package for all PHP services. No such package exists.
 - **One topic for events.** The epic names `core.customers.v1` and `core.customer-reference.v1`. With one topic, `core.events.v1`, one retry topic and one topic of dead letters are enough. No other service reads it.
-- **The envelope is not the shared one.** It has the class, id, time and data of the event, and the tenant as a header of Messenger. It names no actor, and no contract test checks it. This must change before another service reads the events.
+- **Tenant and actor are extra members of the envelope.** The contract of the platform does not name them. It allows members that it does not know.
+- **Cache refreshes have no envelope.** They are commands of this service to itself on a topic of their own, not events.
 - **No claim for cache refreshes.** A refresh that arrives twice fills the same entry twice, which does no harm.
 - **No `make worker-smoke`.** The tests with Kafka run in CI. The worker in the production image was tested by hand.
 - **The guards of the chart are in `make chart-test`, not in suites of helm-unittest.** They read the whole render of both environments, with and without Kafka; a suite sees one template at a time.

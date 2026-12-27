@@ -11,14 +11,11 @@ use App\Shared\Domain\Bus\Event\DomainEvent;
  *
  * Published when a customer is updated.
  * Triggers cache invalidation for the customer.
- * Handles email change invalidation (both old and new email hashes).
  */
 final class CustomerUpdatedEvent extends DomainEvent
 {
     public function __construct(
         private readonly string $customerId,
-        private readonly string $currentEmail,
-        private readonly ?string $previousEmail = null,
         ?string $eventId = null,
         ?string $occurredOn = null
     ) {
@@ -34,41 +31,17 @@ final class CustomerUpdatedEvent extends DomainEvent
     }
 
     /**
-     * @return array<string, string|null>
+     * @return array<string, string>
      */
     public function toPrimitives(): array
     {
         return [
             'customer_id' => $this->customerId,
-            'current_email' => $this->currentEmail,
-            'previous_email' => $this->previousEmail,
         ];
     }
 
     public function customerId(): string
     {
         return $this->customerId;
-    }
-
-    public function currentEmail(): string
-    {
-        return $this->currentEmail;
-    }
-
-    public function previousEmail(): ?string
-    {
-        return $this->previousEmail;
-    }
-
-    /**
-     * Check if email changed during update
-     *
-     * Used by cache invalidation subscriber to determine if both
-     * old and new email caches need invalidation.
-     */
-    public function emailChanged(): bool
-    {
-        return $this->previousEmail !== null
-            && $this->previousEmail !== $this->currentEmail;
     }
 }

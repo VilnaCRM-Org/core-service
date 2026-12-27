@@ -4,88 +4,28 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Shared\Infrastructure\Bus\Event\Async;
 
-use App\Shared\Domain\Bus\Event\DomainEvent;
 use App\Shared\Infrastructure\Bus\Event\Async\DomainEventEnvelope;
-use App\Shared\Infrastructure\Bus\Event\Async\DomainEventFactory;
-use App\Tests\Unit\Shared\Infrastructure\Bus\Event\Async\Stub\TestDomainEvent;
 use App\Tests\Unit\UnitTestCase;
 
 final class DomainEventEnvelopeTest extends UnitTestCase
 {
-    public function testCreatesEnvelopeFromEvent(): void
+    public function testHoldsWhatTheEventSays(): void
     {
-        $event = new TestDomainEvent(
-            aggregateId: 'aggregate-123',
-            eventId: 'event-456'
-        );
+        $envelope = new DomainEventEnvelope('id', 'customer.created', 'now', ['customer_id' => '1'], 'tenant', 'actor');
 
-        $envelope = $this->envelopeFromEvent($event);
-
-        self::assertSame(TestDomainEvent::class, $envelope->eventClass());
-        self::assertSame('event-456', $envelope->eventId());
-        self::assertSame(['aggregateId' => 'aggregate-123'], $envelope->body());
+        self::assertSame('id', $envelope->eventId());
+        self::assertSame('customer.created', $envelope->eventName());
+        self::assertSame('now', $envelope->occurredOn());
+        self::assertSame(['customer_id' => '1'], $envelope->body());
+        self::assertSame('tenant', $envelope->tenantId());
+        self::assertSame('actor', $envelope->actorId());
     }
 
-    public function testConvertsEnvelopeBackToEvent(): void
+    public function testNeedsNeitherTenantNorActor(): void
     {
-        $originalEvent = new TestDomainEvent(
-            aggregateId: 'aggregate-123',
-            eventId: 'event-456',
-            occurredOn: '2024-01-15T10:30:00+00:00'
-        );
+        $envelope = new DomainEventEnvelope('id', 'customer.created', 'now', []);
 
-        $envelope = $this->envelopeFromEvent($originalEvent);
-        $restoredEvent = $this->eventFromEnvelope($envelope);
-
-        self::assertInstanceOf(TestDomainEvent::class, $restoredEvent);
-        self::assertSame('event-456', $restoredEvent->eventId());
-        self::assertSame('2024-01-15T10:30:00+00:00', $restoredEvent->occurredOn());
-        self::assertSame('aggregate-123', $restoredEvent->aggregateId());
-    }
-
-    public function testPreservesEventIdAndOccurredOn(): void
-    {
-        $occurredOn = '2024-01-15T10:30:00+00:00';
-        $event = new TestDomainEvent(
-            aggregateId: 'aggregate-123',
-            eventId: 'event-456',
-            occurredOn: $occurredOn
-        );
-
-        $envelope = $this->envelopeFromEvent($event);
-
-        self::assertSame('event-456', $envelope->eventId());
-        self::assertSame($occurredOn, $envelope->occurredOn());
-    }
-
-    public function testRoundTripPreservesAllData(): void
-    {
-        $event = new TestDomainEvent(
-            aggregateId: 'aggregate-123',
-            eventId: 'event-456',
-            occurredOn: '2024-01-15T10:30:00+00:00'
-        );
-
-        $envelope = $this->envelopeFromEvent($event);
-        $restored = $this->eventFromEnvelope($envelope);
-
-        self::assertSame($event->eventId(), $restored->eventId());
-        self::assertSame($event->occurredOn(), $restored->occurredOn());
-        self::assertSame($event->toPrimitives(), $restored->toPrimitives());
-    }
-
-    private function envelopeFromEvent(TestDomainEvent $event): DomainEventEnvelope
-    {
-        return new DomainEventEnvelope(
-            eventClass: $event::class,
-            body: $event->toPrimitives(),
-            eventId: $event->eventId(),
-            occurredOn: $event->occurredOn()
-        );
-    }
-
-    private function eventFromEnvelope(DomainEventEnvelope $envelope): DomainEvent
-    {
-        return (new DomainEventFactory())->fromEnvelope($envelope);
+        self::assertNull($envelope->tenantId());
+        self::assertNull($envelope->actorId());
     }
 }

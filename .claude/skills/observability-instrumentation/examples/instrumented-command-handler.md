@@ -109,10 +109,7 @@ final class CustomerCreatedMetricsSubscriberTest extends UnitTestCase
 
     public function testEmitsCustomerCreatedMetric(): void
     {
-        $event = new CustomerCreatedEvent(
-            customerId: '01JCXYZ1234567890ABCDEFGH',
-            customerEmail: 'john.doe@example.com'
-        );
+        $event = new CustomerCreatedEvent(customerId: '01JCXYZ1234567890ABCDEFGH');
 
         ($this->subscriber)($event);
 
@@ -128,10 +125,7 @@ final class CustomerCreatedMetricsSubscriberTest extends UnitTestCase
 
     public function testMetricHasCorrectDimensions(): void
     {
-        $event = new CustomerCreatedEvent(
-            customerId: '01JCXYZ1234567890ABCDEFGH',
-            customerEmail: 'john.doe@example.com'
-        );
+        $event = new CustomerCreatedEvent(customerId: '01JCXYZ1234567890ABCDEFGH');
 
         ($this->subscriber)($event);
 

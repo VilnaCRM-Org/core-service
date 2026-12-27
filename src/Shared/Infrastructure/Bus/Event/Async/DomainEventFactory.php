@@ -13,36 +13,36 @@ use App\Core\Customer\Domain\Event\CustomerTypeUpdatedEvent;
 use App\Core\Customer\Domain\Event\CustomerUpdatedEvent;
 use App\Shared\Domain\Bus\Event\DomainEvent;
 use InvalidArgumentException;
-use ReflectionClass;
 
 final readonly class DomainEventFactory
 {
     public function fromEnvelope(DomainEventEnvelope $envelope): DomainEvent
     {
-        $body = $envelope->body();
-        $eventFactory = $this->knownEventFactories()[$envelope->eventClass()] ?? null;
+        $eventFactory = $this->eventFactories()[$envelope->eventName()]
+            ?? throw new InvalidArgumentException(sprintf(
+                'Unsupported domain event "%s".',
+                $envelope->eventName()
+            ));
 
-        return $eventFactory === null
-            ? $this->fromConstructor($envelope, $body)
-            : $eventFactory($envelope, $body);
+        return $eventFactory($envelope, $envelope->body());
     }
 
     /**
      * @return array<
-     *     class-string<DomainEvent>,
+     *     string,
      *     callable(DomainEventEnvelope, array<string, string|object|null>): DomainEvent
      * >
      */
-    private function knownEventFactories(): array
+    private function eventFactories(): array
     {
         return [
-            CustomerCreatedEvent::class => $this->customerCreatedEvent(...),
-            CustomerUpdatedEvent::class => $this->customerUpdatedEvent(...),
-            CustomerDeletedEvent::class => $this->customerDeletedEvent(...),
-            CustomerStatusCreatedEvent::class => $this->customerStatusCreatedEvent(...),
-            CustomerStatusUpdatedEvent::class => $this->customerStatusUpdatedEvent(...),
-            CustomerTypeCreatedEvent::class => $this->customerTypeCreatedEvent(...),
-            CustomerTypeUpdatedEvent::class => $this->customerTypeUpdatedEvent(...),
+            'customer.created' => $this->customerCreatedEvent(...),
+            'customer.updated' => $this->customerUpdatedEvent(...),
+            'customer.deleted' => $this->customerDeletedEvent(...),
+            'customer_status.created' => $this->customerStatusCreatedEvent(...),
+            'customer_status.updated' => $this->customerStatusUpdatedEvent(...),
+            'customer_type.created' => $this->customerTypeCreatedEvent(...),
+            'customer_type.updated' => $this->customerTypeUpdatedEvent(...),
         ];
     }
 
@@ -55,7 +55,6 @@ final readonly class DomainEventFactory
     ): CustomerCreatedEvent {
         return new CustomerCreatedEvent(
             customerId: (string) $body['customer_id'],
-            customerEmail: (string) $body['customer_email'],
             eventId: $envelope->eventId(),
             occurredOn: $envelope->occurredOn()
         );
@@ -70,8 +69,6 @@ final readonly class DomainEventFactory
     ): CustomerUpdatedEvent {
         return new CustomerUpdatedEvent(
             customerId: (string) $body['customer_id'],
-            currentEmail: (string) $body['current_email'],
-            previousEmail: $this->nullableBodyString($body, 'previous_email'),
             eventId: $envelope->eventId(),
             occurredOn: $envelope->occurredOn()
         );
@@ -86,7 +83,6 @@ final readonly class DomainEventFactory
     ): CustomerDeletedEvent {
         return new CustomerDeletedEvent(
             customerId: (string) $body['customer_id'],
-            customerEmail: (string) $body['customer_email'],
             eventId: $envelope->eventId(),
             occurredOn: $envelope->occurredOn()
         );
@@ -160,26 +156,5 @@ final readonly class DomainEventFactory
     private function nullableBodyString(array $body, string $key): ?string
     {
         return isset($body[$key]) ? (string) $body[$key] : null;
-    }
-
-    /**
-     * @param array<string, string|object|null> $body
-     */
-    private function fromConstructor(DomainEventEnvelope $envelope, array $body): DomainEvent
-    {
-        $eventClass = $envelope->eventClass();
-
-        if (! is_a($eventClass, DomainEvent::class, true)) {
-            throw new InvalidArgumentException(sprintf(
-                'Unsupported domain event class "%s".',
-                $eventClass
-            ));
-        }
-
-        return (new ReflectionClass($eventClass))->newInstanceArgs([
-            ...array_values($body),
-            $envelope->eventId(),
-            $envelope->occurredOn(),
-        ]);
     }
 }

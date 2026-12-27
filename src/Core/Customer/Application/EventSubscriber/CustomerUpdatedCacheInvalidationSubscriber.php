@@ -11,7 +11,6 @@ use App\Core\Customer\Infrastructure\Resolver\CustomerCacheInvalidationTagResolv
 use App\Shared\Application\Command\CacheInvalidationCommand;
 use App\Shared\Application\CommandHandler\CacheInvalidationCommandHandler;
 use App\Shared\Application\DTO\CacheInvalidationTagSet;
-use App\Shared\Infrastructure\Cache\CacheKeyBuilder;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\Cache\TagAwareCacheInterface;
 
@@ -19,7 +18,6 @@ use Symfony\Contracts\Cache\TagAwareCacheInterface;
  * Customer Updated Event Cache Invalidation Subscriber
  *
  * Invalidates cache when a customer is updated.
- * Handles email change edge case (both old and new email caches).
  *
  * ARCHITECTURAL DECISION: Processed via async queue (ResilientAsyncEventBus)
  * This subscriber runs in Symfony Messenger workers. Cache failures are logged
@@ -31,7 +29,6 @@ final readonly class CustomerUpdatedCacheInvalidationSubscriber implements
 {
     public function __construct(
         private TagAwareCacheInterface $cache,
-        private CacheKeyBuilder $cacheKeyBuilder,
         private LoggerInterface $logger,
         private ?CustomerCacheInvalidationTagResolver $tagResolver = null,
         private ?CustomerCacheRefreshCommandFactory $refreshCommandFactory = null,
@@ -61,28 +58,16 @@ final readonly class CustomerUpdatedCacheInvalidationSubscriber implements
      */
     private function buildTagsToInvalidate(CustomerUpdatedEvent $event): array
     {
-        $tags = [
+        return [
             'customer.' . $event->customerId(),
-            'customer.email.' . $this->cacheKeyBuilder->hashEmail($event->currentEmail()),
             'customer.collection',
         ];
-
-        $previousEmail = $event->previousEmail();
-        if (
-            $previousEmail !== null
-            && strtolower($previousEmail) !== strtolower($event->currentEmail())
-        ) {
-            $tags[] = 'customer.email.' . $this->cacheKeyBuilder->hashEmail($previousEmail);
-        }
-
-        return $tags;
     }
 
     private function logSuccess(CustomerUpdatedEvent $event): void
     {
         $this->logger->info('Cache invalidated after customer update', [
             'event_id' => $event->eventId(),
-            'email_changed' => $event->emailChanged(),
             'operation' => 'cache.invalidation',
             'reason' => 'customer_updated',
         ]);
@@ -92,7 +77,6 @@ final readonly class CustomerUpdatedCacheInvalidationSubscriber implements
     {
         $this->logger->warning('Cache invalidation failed after customer update', [
             'event_id' => $event->eventId(),
-            'email_changed' => $event->emailChanged(),
             'operation' => 'cache.invalidation.error',
             'reason' => 'customer_updated',
             'error' => $error,
@@ -153,8 +137,7 @@ final readonly class CustomerUpdatedCacheInvalidationSubscriber implements
     ): CacheInvalidationTagSet {
         $tags = $tagResolver->resolveForCustomerIdentifiers(
             $event->customerId(),
-            $event->currentEmail(),
-            $event->previousEmail()
+            null
         );
 
         return new CacheInvalidationTagSet(...iterator_to_array($tags));

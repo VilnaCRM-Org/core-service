@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Shared\Infrastructure\Bus\Event\Async\Stub;
 
+use App\Core\Customer\Domain\Event\CustomerDeletedEvent;
 use App\Shared\Domain\Bus\Event\DomainEvent;
 use App\Shared\Domain\Bus\Event\DomainEventSubscriberInterface;
 
 /**
- * Subscriber that only handles OtherDomainEvent (not TestDomainEvent)
+ * Subscriber that only handles CustomerDeletedEvent (not CustomerCreatedEvent)
  */
 final class OtherDomainEventSubscriber implements DomainEventSubscriberInterface
 {
@@ -25,7 +26,7 @@ final class OtherDomainEventSubscriber implements DomainEventSubscriberInterface
      */
     public function subscribedTo(): array
     {
-        return [OtherDomainEvent::class];
+        return [CustomerDeletedEvent::class];
     }
 
     /**

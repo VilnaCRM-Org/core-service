@@ -28,9 +28,4 @@ final class TestDomainEvent extends DomainEvent
     {
         return ['aggregateId' => $this->aggregateId];
     }
-
-    public function aggregateId(): string
-    {
-        return $this->aggregateId;
-    }
 }

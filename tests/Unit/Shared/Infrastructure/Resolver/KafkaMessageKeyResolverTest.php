@@ -7,7 +7,6 @@ namespace App\Tests\Unit\Shared\Infrastructure\Resolver;
 use App\Shared\Application\Command\CacheRefreshCommand;
 use App\Shared\Infrastructure\Bus\Event\Async\DomainEventEnvelope;
 use App\Shared\Infrastructure\Resolver\KafkaMessageKeyResolver;
-use App\Tests\Unit\Shared\Infrastructure\Bus\Event\Async\Stub\TestDomainEvent;
 use App\Tests\Unit\UnitTestCase;
 use Symfony\Component\Uid\Ulid;
 
@@ -57,7 +56,7 @@ final class KafkaMessageKeyResolverTest extends UnitTestCase
     private function keyOf(array $body): ?string
     {
         return (new KafkaMessageKeyResolver())->resolve(
-            new DomainEventEnvelope(TestDomainEvent::class, $body, 'event-1', '2026-12-25T12:00:00+00:00')
+            new DomainEventEnvelope('event-1', 'test.event', '2026-12-25T12:00:00+00:00', $body)
         );
     }
 }
