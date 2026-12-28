@@ -1,18 +1,4 @@
 framework:
   cache:
-    # The Valkey server is shared: the access rule of this service covers only the keys `cs:*`.
-    # The adapter puts that prefix before every key of every pool. A cache outage is not fatal,
-    # see docs/advanced-configuration.md for the forms of REDIS_URL.
-    app: app.cache.adapter.valkey
-    default_redis_provider: app.cache.connection
-
-    pools:
-      app:
-        adapter: app.cache.adapter.valkey
-        default_lifetime: 86400 # 24 hours
-        provider: app.cache.connection
-      cache.customer:
-        adapter: app.cache.adapter.valkey
-        default_lifetime: 600
-        provider: app.cache.connection
-        tags: true
+    # Valkey when CACHE_DSN is set, for example rediss://user:password@valkey:6379, else files.
+    app: app.cache.adapter

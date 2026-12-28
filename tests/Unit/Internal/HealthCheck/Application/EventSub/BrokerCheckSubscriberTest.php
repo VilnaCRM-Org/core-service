@@ -6,84 +6,50 @@ namespace App\Tests\Unit\Internal\HealthCheck\Application\EventSub;
 
 use App\Internal\HealthCheck\Application\EventSub\BrokerCheckSubscriber;
 use App\Internal\HealthCheck\Domain\Event\HealthCheckEvent;
-use App\Shared\Application\Observability\Metric\MessagingBrokerUpMetric;
-use App\Tests\Unit\Shared\Infrastructure\Observability\BusinessMetricsEmitterSpy;
 use App\Tests\Unit\UnitTestCase;
-use Psr\Log\LoggerInterface;
-use ReflectionClass;
-use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
+use PHPUnit\Framework\MockObject\MockObject;
+use VilnaCRM\MessengerKafka\Exception\BrokerUnavailable;
+use VilnaCRM\MessengerKafka\Kafka\BrokerProbeInterface;
 
 final class BrokerCheckSubscriberTest extends UnitTestCase
 {
-    private BusinessMetricsEmitterSpy $metrics;
+    private MockObject $broker;
+
+    private BrokerCheckSubscriber $subscriber;
 
     protected function setUp(): void
     {
         parent::setUp();
 
-        $this->metrics = new BusinessMetricsEmitterSpy();
+        $this->broker = $this->createMock(BrokerProbeInterface::class);
+        $this->subscriber = new BrokerCheckSubscriber($this->broker);
     }
 
-    public function testReachableBrokerIsReportedAsUp(): void
+    public function testOnHealthCheckAsksTheBroker(): void
     {
-        $server = stream_socket_server('tcp://127.0.0.1:0');
-        self::assertIsResource($server);
-        $logger = $this->createMock(LoggerInterface::class);
-        $logger->expects($this->never())->method('warning');
+        $this->broker->expects($this->once())->method('check');
 
-        $this->check((string) stream_socket_get_name($server, false), $logger);
-        fclose($server);
-
-        self::assertEquals([new MessagingBrokerUpMetric(true)], $this->metrics->emittedRaw());
+        $this->subscriber->onHealthCheck(new HealthCheckEvent());
     }
 
-    public function testUnreachableBrokerIsReportedAsDownAndNotFatal(): void
+    public function testOnHealthCheckFailsWhenTheBrokerIsAway(): void
     {
-        $logger = $this->createMock(LoggerInterface::class);
-        $logger->expects($this->once())
-            ->method('warning')
-            ->with(
-                'Health check degraded: the message broker is unreachable',
-                ['error' => 'Connection refused']
+        $this->broker->method('check')
+            ->willThrowException(
+                new BrokerUnavailable('Kafka is not available')
             );
 
-        $handler = static fn (): bool => false;
-        set_error_handler($handler);
-        error_clear_last();
-        $this->check('127.0.0.1:1', $logger);
-        $handlerAfterwards = set_error_handler(null);
-        restore_error_handler();
-        restore_error_handler();
+        $this->expectException(BrokerUnavailable::class);
+        $this->expectExceptionMessage('Kafka is not available');
 
-        self::assertNull(error_get_last());
-        self::assertSame($handler, $handlerAfterwards);
-
-        self::assertEquals([new MessagingBrokerUpMetric(false)], $this->metrics->emittedRaw());
+        $this->subscriber->onHealthCheck(new HealthCheckEvent());
     }
 
-    public function testNothingIsCheckedWithoutABroker(): void
+    public function testGetSubscribedEvents(): void
     {
-        $logger = $this->createMock(LoggerInterface::class);
-        $logger->expects($this->never())->method('warning');
-
-        $this->check('', $logger);
-
-        self::assertSame([], $this->metrics->emittedRaw());
-    }
-
-    public function testRegistersHealthCheckListenerAttribute(): void
-    {
-        $listener = (new ReflectionClass(BrokerCheckSubscriber::class))
-            ->getAttributes(AsEventListener::class)[0]
-            ->newInstance();
-
-        self::assertSame(HealthCheckEvent::class, $listener->event);
-        self::assertSame('onHealthCheck', $listener->method);
-    }
-
-    private function check(string $address, LoggerInterface $logger): void
-    {
-        (new BrokerCheckSubscriber($address, $this->metrics, $logger))
-            ->onHealthCheck(new HealthCheckEvent());
+        $this->assertSame(
+            [HealthCheckEvent::class => 'onHealthCheck'],
+            BrokerCheckSubscriber::getSubscribedEvents()
+        );
     }
 }

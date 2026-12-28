@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-namespace App\User\Application\Command;
+namespace App\CompanySubdomain\SomeModule\Domain\Entity;
 
 use App\CompanySubdomain\SomeModule\Application\Command\SomeCommand;
 
 class SomeEntity
 {
-    public function someDomainLogic()
+    public function someDomainLogic(): void
     {
-        $command = new SomeCommand(); // This is a violation
-        $command->execute();
+        $someCommand = new SomeCommand(); // This is a violation
+        $someCommand->execute();
     }
 }

@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace App\Shared\Infrastructure\Bus;
 
 use App\Shared\Domain\Bus\Event\DomainEventSubscriberInterface;
+use LogicException;
+use ReflectionClass;
+use ReflectionMethod;
+use ReflectionNamedType;
 
 final class CallableFirstParameterExtractor
 {
@@ -13,18 +17,17 @@ final class CallableFirstParameterExtractor
      *
      * @return array<int, string|null>
      */
-    public function forCallables(iterable $callables): array
+    public static function forCallables(iterable $callables): array
     {
         $callableArray = iterator_to_array($callables);
-        $extractor = new InvokeParameterExtractor();
 
         $keys = array_map(
-            static fn (object $handler): ?string => $extractor->extract($handler),
+            self::classExtractor(new self()),
             $callableArray
         );
 
         $values = array_map(
-            static fn ($value) => [$value],
+            self::unflatten(),
             $callableArray
         );
 
@@ -36,26 +39,59 @@ final class CallableFirstParameterExtractor
      *
      * @return array<int, array<DomainEventSubscriberInterface>>
      */
-    public function forPipedCallables(iterable $callables): array
+    public static function forPipedCallables(iterable $callables): array
     {
         return array_reduce(
             iterator_to_array($callables),
-            $this->pipedCallablesReducer(),
+            self::pipedCallablesReducer(),
             []
         );
     }
 
-    private function pipedCallablesReducer(): callable
+    public function extract(object|string $class): ?string
     {
-        return fn (
+        $reflectionClass = new ReflectionClass($class);
+        $reflectionMethod = $reflectionClass->getMethod('__invoke');
+
+        if ($this->hasOnlyOneParameter($reflectionMethod)) {
+            return $this->firstParameterClassFrom($reflectionMethod);
+        }
+
+        return null;
+    }
+
+    private static function classExtractor(self $parameterExtractor): callable
+    {
+        return static fn (
+            callable $handler
+        ): ?string => self::extractHandler(
+            $parameterExtractor,
+            $handler
+        );
+    }
+
+    private static function extractHandler(
+        self $parameterExtractor,
+        callable $handler
+    ): ?string {
+        return $parameterExtractor->extract($handler);
+    }
+
+    private static function pipedCallablesReducer(): callable
+    {
+        return static fn (
             array $subscribers,
-            DomainEventSubscriberInterface $subscriber
+            DomainEventSubscriberInterface $domainEventSubscriber
         ): array => array_reduce(
-            $subscriber->subscribedTo(),
-            fn (
+            $domainEventSubscriber->subscribedTo(),
+            static fn (
                 array $carry,
                 string $event
-            ) => $this->addSubscriberToEvent($carry, $event, $subscriber),
+            ): array => self::addSubscriberToEvent(
+                $carry,
+                $event,
+                $domainEventSubscriber
+            ),
             $subscribers
         );
     }
@@ -65,13 +101,38 @@ final class CallableFirstParameterExtractor
      *
      * @return array<int, array<DomainEventSubscriberInterface>>
      */
-    private function addSubscriberToEvent(
+    private static function addSubscriberToEvent(
         array $subscribers,
         string $event,
-        DomainEventSubscriberInterface $subscriber
+        DomainEventSubscriberInterface $domainEventSubscriber
     ): array {
-        $subscribers[$event][] = $subscriber;
-
+        $subscribers[$event][] = $domainEventSubscriber;
         return $subscribers;
+    }
+
+    private static function unflatten(): callable
+    {
+        return static fn ($value): array => [$value];
+    }
+
+    private function firstParameterClassFrom(
+        ReflectionMethod $reflectionMethod
+    ): string {
+        /** @var ReflectionNamedType $firstParameterType */
+        $firstParameterType = $reflectionMethod->getParameters()[0]->getType();
+
+        if ($firstParameterType === null) {
+            throw new LogicException(
+                'Missing type hint for the first parameter of __invoke'
+            );
+        }
+
+        return $firstParameterType->getName();
+    }
+
+    private function hasOnlyOneParameter(
+        ReflectionMethod $reflectionMethod
+    ): bool {
+        return $reflectionMethod->getNumberOfParameters() === 1;
     }
 }

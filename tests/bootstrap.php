@@ -13,10 +13,4 @@ if (file_exists(dirname(__DIR__).'/config/bootstrap.php')) {
     (new Dotenv())->bootEnv(dirname(__DIR__).'/.env');
 }
 
-$entrypoint = basename($_SERVER['argv'][0] ?? '');
-
-if ($entrypoint !== 'behat') {
-    BypassFinals::enable();
-}
-
-require __DIR__.'/access_token.php';
+BypassFinals::enable();

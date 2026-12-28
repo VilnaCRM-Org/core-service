@@ -3,13 +3,15 @@ framework:
   secret: '%env(APP_SECRET)%'
   #csrf_protection: true
   http_method_override: false
-  # The gateway is the only peer that may speak for a client. X-Forwarded-Host is left
-  # out on purpose: nothing here needs it, and it would let a caller choose the host.
-  trusted_proxies: '%env(TRUSTED_PROXIES)%'
-  trusted_headers: ['x-forwarded-for', 'x-forwarded-proto', 'x-forwarded-port']
-  serializer:
-    mapping:
-      paths: ['%kernel.project_dir%/config/serialization']
+
+  # Enables session support. Note that the session will ONLY be started if you read or write from it.
+  # Remove or comment this section to explicitly disable session support.
+  session:
+    handler_id: null
+    cookie_secure: auto
+    cookie_samesite: lax
+    storage_factory_id: session.storage.factory.native
+
   #esi: true
   #fragments: true
   php_errors:
@@ -18,3 +20,12 @@ framework:
 when@test:
   framework:
     test: true
+    session:
+      storage_factory_id: session.storage.factory.mock_file
+
+when@prod:
+  framework:
+    php_errors:
+      # Everything but deprecations, which no operator can act on: E_ALL without E_DEPRECATED and
+      # E_USER_DEPRECATED.
+      log: 8191

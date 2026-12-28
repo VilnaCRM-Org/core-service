@@ -4,31 +4,15 @@
 # Put parameters here that don't need to change on each machine where the app is deployed
 # https://symfony.com/doc/current/best_practices.html#use-parameters-for-application-configuration
 parameters:
-  app.customer_cache.detail_ttl: '%env(int:CUSTOMER_CACHE_DETAIL_TTL)%'
-  app.customer_cache.lookup_ttl: '%env(int:CUSTOMER_CACHE_LOOKUP_TTL)%'
-  app.customer_cache.collection_ttl: '%env(int:CUSTOMER_CACHE_COLLECTION_TTL)%'
-  app.customer_cache.reference_ttl: '%env(int:CUSTOMER_CACHE_REFERENCE_TTL)%'
-  app.customer_cache.negative_lookup_ttl: '%env(int:CUSTOMER_CACHE_NEGATIVE_LOOKUP_TTL)%'
-  # The lowest level that production writes to stderr; `notice` holds the audit lines
-  env(LOG_LEVEL): 'notice'
-  # Only an environment with Kafka sets these (docs/advanced-configuration.md).
-  env(KAFKA_BOOTSTRAP_SERVERS): ''
-  env(KAFKA_SECURITY_PROTOCOL): ''
-  env(KAFKA_SASL_MECHANISM): ''
-  env(KAFKA_SASL_USERNAME): ''
-  env(KAFKA_SASL_PASSWORD): ''
-  env(KAFKA_SSL_CA_FILE): ''
-  # The flag relay of the platform. Empty: every flag is off (docs/feature-flags.md).
-  env(FEATURE_FLAGS_URL): ''
-  # Only the message worker has a file for its metrics.
-  env(WORKER_METRICS_FILE): ''
-  # One GraphQL request runs at most this many mutations, aliases and fragments included (#344).
-  app.graphql.max_mutation_fields: 5
-  # The same for queries: each collection counts all its rows (#343).
-  app.graphql.max_query_fields: 10
-  # The largest page a client can ask for, in REST and in GraphQL (#335).
-  app.max_page_items: 30
-  app.tenancy.mode: '%env(CORE_TENANCY_MODE)%'
+  # Event names and the topics that other services read them from, for example
+  # `order.created: 'core.events.v1'`. These events go through the outbox.
+  app.event_topics: {}
+  # Defaults for an environment that sets nothing; the production image has no .env file.
+  env(CACHE_DSN): ''
+  env(CACHE_PREFIX): template
+  env(CACHE_CA_FILE): ''
+  env(SERVICE_NAME): php-service-template
+  env(SERVICE_ENV): prod
 
 services:
   # default configuration for services in *this* file
@@ -36,580 +20,60 @@ services:
     autowire: true # Automatically injects dependencies in your services.
     autoconfigure: true # Automatically registers your services as commands, event subscribers, etc.
 
-  app.customer.orm.order_filter:
-    parent: 'api_platform.doctrine.orm.order_filter'
-    arguments:
-      [
-        {
-          'ulid': 'desc',
-          'createdAt': 'desc',
-          'updatedAt': 'desc',
-          'email': 'asc',
-          'initials': 'asc',
-          'phone': 'asc',
-          'leadSource': 'asc',
-          'type.value': 'asc',
-          'status.value': 'asc',
-        },
-      ]
-    tags:
-      - { name: 'api_platform.filter', id: 'customer.orm.order' }
-
-  app.customer.orm.range_filter:
-    parent: 'api_platform.doctrine.orm.range_filter'
-    class: App\Shared\Infrastructure\Filter\UlidRangeFilter
-    arguments: [{ 'ulid': ~ }]
-    tags:
-      - { name: 'api_platform.filter', id: 'customer.orm.range' }
-
-  app.customer.orm.date_filter.inner:
-    parent: 'api_platform.doctrine.orm.date_filter'
-    arguments: [{ 'createdAt': ~, 'updatedAt': ~ }]
-
-  app.customer.orm.date_filter:
-    class: App\Shared\Infrastructure\Filter\StorableDateFilter
-    arguments:
-      $inner: '@app.customer.orm.date_filter.inner'
-    tags:
-      - { name: 'api_platform.filter', id: 'customer.orm.date' }
-
-  app.customer.orm.boolean_filter:
-    parent: 'api_platform.doctrine.orm.boolean_filter'
-    arguments: [{ 'confirmed': ~ }]
-    tags:
-      - { name: 'api_platform.filter', id: 'customer.orm.boolean' }
-
-  app.customer.orm.search_filter.inner:
-    parent: 'api_platform.doctrine.orm.search_filter'
-    arguments:
-      [
-        {
-          initials: 'exact',
-          email: 'exact',
-          phone: 'exact',
-          leadSource: 'exact',
-          'type.value': 'exact',
-          'status.value': 'exact',
-        },
-      ]
-
-  app.customer.orm.search_filter:
-    class: App\Shared\Infrastructure\Filter\TextSearchFilter
-    arguments:
-      $inner: '@app.customer.orm.search_filter.inner'
-      $escapeWildcards: false
-    tags:
-      - { name: 'api_platform.filter', id: 'customer.orm.search' }
-
-  app.customer_type.order_filter:
-    parent: 'api_platform.doctrine.orm.order_filter'
-    arguments: [{ 'ulid': 'desc', 'value': 'asc' }]
-    tags:
-      - { name: 'api_platform.filter', id: 'customer.orm.type.order' }
-
-  app.customer_type.partial_search_filter.inner:
-    parent: 'api_platform.doctrine.orm.search_filter'
-    arguments: [{ 'value': 'partial' }]
-
-  app.customer_type.partial_search_filter:
-    class: App\Shared\Infrastructure\Filter\TextSearchFilter
-    arguments:
-      $inner: '@app.customer_type.partial_search_filter.inner'
-      $escapeWildcards: true
-    tags:
-      - { name: 'api_platform.filter', id: 'customer.orm.type.partial_search' }
-
-  app.customer_status.order_filter:
-    parent: 'api_platform.doctrine.orm.order_filter'
-    arguments: [{ 'ulid': 'desc', 'value': 'asc' }]
-    tags:
-      - { name: 'api_platform.filter', id: 'customer.orm.status.order' }
-
-  app.customer_status.partial_search_filter.inner:
-    parent: 'api_platform.doctrine.orm.search_filter'
-    arguments: [{ 'value': 'partial' }]
-
-  app.customer_status.partial_search_filter:
-    class: App\Shared\Infrastructure\Filter\TextSearchFilter
-    arguments:
-      $inner: '@app.customer_status.partial_search_filter.inner'
-      $escapeWildcards: true
-    tags:
-      - { name: 'api_platform.filter', id: 'customer.orm.status.partial_search' }
-
   # makes classes in src/ available to be used as services
   # this creates a service per class whose id is the fully-qualified class name
   App\:
     resource: '../src/'
     exclude:
       - '../src/Shared/Kernel.php'
-      - '../src/Shared/Application/Validator/LoggingMutationInputValidator.php'
-      - '../src/Core/Customer/Application/Processor/CustomerEmailConflictProcessor.php'
-      - '../src/Core/Customer/Application/Processor/CustomerReferenceValueConflictProcessor.php'
-      - '../src/Shared/Infrastructure/DoctrineType/'
-      - '../src/Shared/Infrastructure/Filter/{StorableDate,Tenant,TextSearch,UlidRange}Filter.php'
-      - '../src/Shared/Infrastructure/Bus/Event/Kafka/{KafkaMessageStamp,KafkaReceiver,KafkaTransport,UndecodableMessageHandler}.php'
-      - '../src/Shared/Infrastructure/Bus/Event/Tenant/TenantStamp.php'
-
-  # One connection for all pools. Its own service, so that `CacheConnectionListener` can replace it.
-  app.cache.connection:
-    class: Redis
-    factory: ['Symfony\Component\Cache\Adapter\RedisAdapter', 'createConnection']
-    arguments: ['%env(resolve:REDIS_URL)%', { lazy: true }]
-
-  App\Shared\Infrastructure\EventListener\CacheConnectionListener:
-    arguments:
-      $connection: '@app.cache.connection'
-
-  app.cache.adapter.valkey:
-    parent: 'cache.adapter.redis'
-    abstract: true
-    tags:
-      - { name: 'cache.pool', namespace: 'cs' }
-
-  App\Internal\HealthCheck\Application\EventSub\BrokerCheckSubscriber:
-    arguments:
-      $brokerAddress: '%env(MESSAGE_BROKER_ADDRESS)%'
-
-  App\Shared\Application\Validator\Executor\RequestLimitingExecutor:
-    decorates: 'api_platform.graphql.executor'
-    arguments:
-      $inner: '@.inner'
-      $maxMutationFields: '%app.graphql.max_mutation_fields%'
-      $maxQueryFields: '%app.graphql.max_query_fields%'
-      $maxPageItems: '%app.max_page_items%'
-
-  App\Shared\Infrastructure\Validator\StrictAccessTokenValidator:
-    decorates: 'security.access_token_handler.main'
-    arguments:
-      $inner: '@.inner'
-
-  # After 1 s, 5 s, 25 s, 125 s and 300 s.
-  App\Shared\Infrastructure\RetryStrategy\BoundedRetryStrategy:
-    arguments:
-      $maxRetries: 5
-      $delayMs: 1000
-      $multiplier: 5
-      $maxDelayMs: 300000
-
-  App\Shared\Infrastructure\Bus\Event\Kafka\Factory\KafkaConfigurationFactory:
-    arguments:
-      $bootstrapServers: '%env(KAFKA_BOOTSTRAP_SERVERS)%'
-      $clientId: 'core-service'
-      $securityProtocol: '%env(KAFKA_SECURITY_PROTOCOL)%'
-      $saslMechanism: '%env(KAFKA_SASL_MECHANISM)%'
-      $saslUsername: '%env(KAFKA_SASL_USERNAME)%'
-      $saslPassword: '%env(KAFKA_SASL_PASSWORD)%'
-      $caFile: '%env(KAFKA_SSL_CA_FILE)%'
-
-  App\Shared\Infrastructure\Observability\Subscriber\WorkerMetricsSubscriber:
-    arguments:
-      $file: '%env(WORKER_METRICS_FILE)%'
-    tags:
-      - {
-          name: 'kernel.event_listener',
-          event: 'Symfony\Component\Messenger\Event\WorkerRunningEvent',
-          method: 'onWorkerRunning',
-        }
-
-  App\Shared\Infrastructure\Bus\Event\IdempotentExecutor:
-    arguments:
-      $transportDsn: '%env(DOMAIN_EVENTS_TRANSPORT_DSN)%'
-
-  App\Shared\Infrastructure\EventListener\ApiNotFoundProblemListener:
-    tags:
-      - {
-          name: 'kernel.event_listener',
-          event: 'kernel.exception',
-          method: 'onKernelException',
-          priority: 255,
-        }
-
-  App\Shared\Infrastructure\EventListener\ApiQueryParametersListener:
-    tags:
-      - {
-          name: 'kernel.event_listener',
-          event: 'kernel.request',
-          method: '__invoke',
-          priority: 512,
-        }
-
-  # ===========================================
-  # TENANCY (docs/shard-ready-rules.md)
-  # ===========================================
-
-  App\Shared\Infrastructure\Resolver\ConfiguredTenantIdResolver:
-    arguments:
-      $tenancyMode: '%app.tenancy.mode%'
-      $defaultTenantId: '%env(CORE_DEFAULT_TENANT_ID)%'
-
-  App\Shared\Infrastructure\Resolver\ScopedTenantIdResolver:
-    arguments:
-      $fallback: '@App\Shared\Infrastructure\Resolver\ConfiguredTenantIdResolver'
-
-  App\Shared\Application\Resolver\TenantIdResolverInterface:
-    alias: App\Shared\Infrastructure\Resolver\ScopedTenantIdResolver
-
-  App\Shared\Infrastructure\Resolver\OfrepFeatureFlagResolver:
-    arguments:
-      $relayUrl: '%env(FEATURE_FLAGS_URL)%'
-
-  App\Shared\Infrastructure\Resolver\TenantCacheScopeResolver:
-    arguments:
-      $tenancyMode: '%app.tenancy.mode%'
-
-  App\Shared\Infrastructure\Database\TenantManagerConfigurator:
-    decorates: 'doctrine.orm.default_manager_configurator'
-    arguments:
-      $inner: '@.inner'
-
-  # After the router (32), so the resource class of the route is known.
-  App\Shared\Infrastructure\EventListener\TenantRequestListener:
-    tags:
-      - {
-          name: 'kernel.event_listener',
-          event: 'kernel.request',
-          method: 'onKernelRequest',
-          priority: 31,
-        }
-
-  App\Shared\Infrastructure\Filter\TenantQueryExtension:
-    tags:
-      - { name: 'api_platform.doctrine.orm.query_extension.collection', priority: 100 }
-      - { name: 'api_platform.doctrine.orm.query_extension.item', priority: 100 }
-
-  # After the order filters (-16), before the default order (-32).
-  App\Shared\Infrastructure\Filter\StableOrderExtension:
-    tags:
-      - { name: 'api_platform.doctrine.orm.query_extension.collection', priority: -24 }
-
-  App\Shared\Infrastructure\Filter\CanonicalUlidItemExtension:
-    tags:
-      - { name: 'api_platform.doctrine.orm.query_extension.item' }
-
-  # A lost race for an email address gets the 422 of the unique-email validator.
-  app.customer.create_email_conflict_processor:
-    class: App\Core\Customer\Application\Processor\CustomerEmailConflictProcessor
-    decorates: App\Core\Customer\Application\Processor\CreateCustomerProcessor
-    arguments:
-      $inner: '@.inner'
-
-  app.customer.put_email_conflict_processor:
-    class: App\Core\Customer\Application\Processor\CustomerEmailConflictProcessor
-    decorates: App\Core\Customer\Application\Processor\CustomerPutProcessor
-    arguments:
-      $inner: '@.inner'
-
-  app.customer.patch_email_conflict_processor:
-    class: App\Core\Customer\Application\Processor\CustomerEmailConflictProcessor
-    decorates: App\Core\Customer\Application\Processor\CustomerPatchProcessor
-    arguments:
-      $inner: '@.inner'
-
-  # A taken value of a type or status gets a 422 instead of an error.
-  app.customer_type.create_value_conflict_processor:
-    class: App\Core\Customer\Application\Processor\CustomerReferenceValueConflictProcessor
-    decorates: App\Core\Customer\Application\Processor\CreateTypeProcessor
-    arguments:
-      $inner: '@.inner'
-
-  app.customer_type.put_value_conflict_processor:
-    class: App\Core\Customer\Application\Processor\CustomerReferenceValueConflictProcessor
-    decorates: App\Core\Customer\Application\Processor\CustomerTypePutProcessor
-    arguments:
-      $inner: '@.inner'
-
-  app.customer_type.patch_value_conflict_processor:
-    class: App\Core\Customer\Application\Processor\CustomerReferenceValueConflictProcessor
-    decorates: App\Core\Customer\Application\Processor\CustomerTypePatchProcessor
-    arguments:
-      $inner: '@.inner'
-
-  app.customer_status.create_value_conflict_processor:
-    class: App\Core\Customer\Application\Processor\CustomerReferenceValueConflictProcessor
-    decorates: App\Core\Customer\Application\Processor\CreateStatusProcessor
-    arguments:
-      $inner: '@.inner'
-
-  app.customer_status.put_value_conflict_processor:
-    class: App\Core\Customer\Application\Processor\CustomerReferenceValueConflictProcessor
-    decorates: App\Core\Customer\Application\Processor\CustomerStatusPutProcessor
-    arguments:
-      $inner: '@.inner'
-
-  app.customer_status.patch_value_conflict_processor:
-    class: App\Core\Customer\Application\Processor\CustomerReferenceValueConflictProcessor
-    decorates: App\Core\Customer\Application\Processor\CustomerStatusPatchProcessor
-    arguments:
-      $inner: '@.inner'
-
-  App\Core\Customer\Infrastructure\Collection\CustomerCachePolicyCollection:
-    arguments:
-      $detailTtl: '%app.customer_cache.detail_ttl%'
-      $lookupTtl: '%app.customer_cache.lookup_ttl%'
-      $collectionTtl: '%app.customer_cache.collection_ttl%'
-      $referenceTtl: '%app.customer_cache.reference_ttl%'
-      $negativeLookupTtl: '%app.customer_cache.negative_lookup_ttl%'
-
-  App\Shared\Infrastructure\Resolver\CachePoolResolver:
-    arguments:
-      $cachePools: !service_locator
-        customer: '@cache.customer'
-
-  App\Shared\Application\Resolver\CachePoolResolverInterface:
-    alias: App\Shared\Infrastructure\Resolver\CachePoolResolver
-
-  App\Shared\Application\Validator\MutationInputValidatorInterface:
-    alias: App\Shared\Application\Validator\MutationInputValidator
-
-  App\Core\Customer\Application\Resolver\CustomerReferenceResolverInterface:
-    alias: App\Core\Customer\Application\Resolver\CustomerReferenceResolver
-
-  App\Shared\Application\Validator\LoggingMutationInputValidator:
-    decorates: App\Shared\Application\Validator\MutationInputValidator
-    arguments:
-      $inner: '@App\Shared\Application\Validator\LoggingMutationInputValidator.inner'
-      $logger: '@logger'
-
-  # It empties the customer tables of every tenant, so it refuses to run in "prod".
-  App\Shared\Application\Command\SeedSchemathesisDataCommand:
-    arguments:
-      $environment: '%kernel.environment%'
-    tags:
-      - {
-          name: 'console.command',
-          command: 'app:seed-schemathesis-data',
-          description: 'Seed schemathesis reference data.',
-        }
-
-  App\Shared\Infrastructure\Filter\EmptyPageLinkNormalizer:
-    decorates: 'api_platform.hydra.normalizer.collection'
-    decoration_priority: -10
-    arguments:
-      $inner: '@.inner'
-
-  # Schemathesis cleanup listener is gated to non-prod environments only (#223).
-  # The destructive customer cleanup never runs when kernel.environment is "prod".
-  App\Core\Customer\Infrastructure\EventListener\SchemathesisCleanupListener:
-    arguments:
-      $environment: '%kernel.environment%'
-
-  # Base repository - used by API Platform for collections
-  App\Core\Customer\Infrastructure\Repository\OrmCustomerRepository:
-    public: true
-
-  # Cached repository - wraps base repository with caching
-  App\Core\Customer\Infrastructure\Repository\CachedCustomerRepository:
-    arguments:
-      $inner: '@App\Core\Customer\Infrastructure\Repository\OrmCustomerRepository'
-      $cache: '@cache.customer'
-
-  App\Core\Customer\Application\CommandHandler\CustomerCacheRefreshCommandHandler:
-    arguments:
-      $repository: '@App\Core\Customer\Infrastructure\Repository\OrmCustomerRepository'
-      $cache: '@cache.customer'
-
-  App\Shared\Application\CommandHandler\CacheInvalidationCommandHandler:
-    arguments:
-      $cachePoolResolver: '@App\Shared\Application\Resolver\CachePoolResolverInterface'
-      $messageBus: '@messenger.bus.default'
-
-  App\Shared\Application\CommandHandler\CacheRefreshCommandHandler:
-    tags: ['messenger.message_handler']
-
-  App\Shared\Infrastructure\EventListener\CacheInvalidationDoctrineEventListener:
-    tags:
-      - { name: 'doctrine.event_listener', event: 'onFlush' }
-      - { name: 'doctrine.event_listener', event: 'postFlush' }
-
-  App\Core\Customer\Infrastructure\EventListener\CustomerAuditListener:
-    tags:
-      - { name: 'doctrine.event_listener', event: 'onFlush' }
-      - { name: 'doctrine.event_listener', event: 'postFlush' }
-
-  App\Shared\Infrastructure\Resolver\CacheInvalidationTagResolver:
-    arguments:
-      $resolvers: !tagged_iterator 'app.cache_invalidation_resolver'
-
-  App\Shared\Infrastructure\Resolver\CacheRefreshCommandHandlerResolver:
-    arguments:
-      $handlers: !tagged_iterator 'app.cache_refresh_handler'
-
-  App\Shared\Application\Resolver\CacheRefreshCommandHandlerResolverInterface:
-    alias: App\Shared\Infrastructure\Resolver\CacheRefreshCommandHandlerResolver
-
-  App\Shared\Infrastructure\Resolver\CacheRefreshPolicyResolver:
-    arguments:
-      $resolvers: !tagged_iterator 'app.cache_refresh_policy_resolver'
-
-  App\Shared\Application\Resolver\CacheRefreshPolicyResolverInterface:
-    alias: App\Shared\Infrastructure\Resolver\CacheRefreshPolicyResolver
-
-  # Alias interface to cached repository for dependency injection
-  App\Core\Customer\Domain\Repository\CustomerRepositoryInterface:
-    alias: App\Core\Customer\Infrastructure\Repository\CachedCustomerRepository
-    public: true
-
-  # Streaming repository (bulk admin scans) bypasses the cache decorator and
-  # autowires to the ORM implementation directly.
-  App\Core\Customer\Domain\Repository\CustomerStreamRepositoryInterface:
-    alias: App\Core\Customer\Infrastructure\Repository\OrmCustomerRepository
-
-  # Cache invalidation event subscribers - auto-bind cache.customer
-
-  # CacheKeyBuilder - auto-registered via App\ namespace
 
   # add more service definitions when explicit configuration is needed
   # please note that last definitions always *replace* previous ones
 
   _instanceof:
-    App\Core\Customer\Application\EventSubscriber\CustomerCacheInvalidationSubscriberInterface:
-      bind:
-        $cache: '@cache.customer'
-
     App\Shared\Domain\Bus\Event\DomainEventSubscriberInterface:
       tags: ['app.event_subscriber']
     App\Shared\Domain\Bus\Command\CommandHandlerInterface:
       tags: ['app.command_handler']
-    App\Shared\Application\OpenApi\Factory\Endpoint\EndpointFactoryInterface:
-      tags: ['app.openapi_endpoint_factory']
-    App\Shared\Application\Resolver\EntityCacheInvalidationResolverInterface:
-      tags: ['app.cache_invalidation_resolver']
-    App\Shared\Application\CommandHandler\CacheRefreshCommandHandlerBase:
-      tags: ['app.cache_refresh_handler']
-    App\Shared\Application\Resolver\CacheRefreshPolicyResolverInterface:
-      tags: ['app.cache_refresh_policy_resolver']
-
-  # ===========================================
-  # BUS CONFIGURATION (following user-service patterns)
-  # ===========================================
-
-  App\Shared\Infrastructure\Bus\MessageBusFactory: ~
-
   App\Shared\Infrastructure\Bus\Command\InMemorySymfonyCommandBus:
-    arguments:
-      - '@App\Shared\Infrastructure\Bus\MessageBusFactory'
-      - !tagged_iterator 'app.command_handler'
+    arguments: ['@App\Shared\Infrastructure\Bus\MessageBusFactory', !tagged app.command_handler]
     lazy: true
 
   App\Shared\Infrastructure\Bus\Event\InMemorySymfonyEventBus:
-    arguments:
-      - '@App\Shared\Infrastructure\Bus\MessageBusFactory'
-      - !tagged_iterator 'app.event_subscriber'
+    arguments: ['@App\Shared\Infrastructure\Bus\MessageBusFactory', !tagged app.event_subscriber]
     lazy: true
 
-  # ===========================================
-  # RESILIENT ASYNC EVENT BUS (AP from CAP)
-  # ===========================================
-  # For resilient async event processing via the message broker:
-  # - Layer 1: ResilientAsyncEventDispatcher catches broker failures
-  # - Layer 2: DomainEventMessageHandler runs every subscriber, then reports the failed ones
-  # - Layer 3: Messenger delivers the event to them again, and at last to the dead letters
+  App\Shared\Infrastructure\Outbox\EventTopics:
+    arguments: ['%app.event_topics%']
 
-  App\Shared\Infrastructure\Bus\Event\Async\ResilientAsyncEventDispatcher:
+  App\Shared\Infrastructure\Outbox\OutboxEventBus:
     arguments:
-      $messageBus: '@messenger.bus.default'
+      $subscribers: '@App\Shared\Infrastructure\Bus\Event\InMemorySymfonyEventBus'
 
-  App\Shared\Infrastructure\Bus\Event\Async\DomainEventMessageHandler:
-    tags: ['messenger.message_handler']
+  App\Shared\Domain\Bus\Event\EventBusInterface: '@App\Shared\Infrastructure\Outbox\OutboxEventBus'
+
+  App\Shared\Infrastructure\Cache\CacheAdapterFactory:
     arguments:
-      $subscribers: !tagged_iterator 'app.event_subscriber'
+      $dsn: '%env(CACHE_DSN)%'
+      $directory: '%kernel.cache_dir%/pools/app'
+      $prefix: '%env(CACHE_PREFIX)%'
+      $caFile: '%env(CACHE_CA_FILE)%'
 
-  # Default: Use resilient async event bus (AP from CAP theorem)
-  # Switch to InMemorySymfonyEventBus for sync processing if needed
-  App\Shared\Domain\Bus\Event\EventBusInterface:
-    alias: App\Shared\Infrastructure\Bus\Event\Async\ResilientAsyncEventBus
+  App\Shared\Infrastructure\Observability\LogContextProcessor:
+    arguments:
+      $service: '%env(SERVICE_NAME)%'
+      $environment: '%env(SERVICE_ENV)%'
+
+  # The adapter of the pool `cache.app` (config/packages/cache.yaml).
+  app.cache.adapter:
+    class: Symfony\Component\Cache\Adapter\AdapterInterface
+    abstract: true
+    factory: ['@App\Shared\Infrastructure\Cache\CacheAdapterFactory', 'create']
+    arguments: ['', 0]
+    tags:
+      - { name: cache.pool, clearer: cache.default_clearer }
 
   App\Shared\Application\OpenApi\OpenApiFactory:
     decorates: 'api_platform.openapi.factory'
     arguments:
-      [
-        '@App\Shared\Application\OpenApi\OpenApiFactory.inner',
-        !tagged_iterator app.openapi_endpoint_factory,
-        !tagged_iterator app.openapi_processor,
-        '@App\Shared\Application\OpenApi\Applier\OpenApiExtensionsApplier',
-      ]
-    autoconfigure: false
-
-  App\Shared\Application\OpenApi\Processor\ParameterDescriptionProcessor:
-    tags:
-      - { name: 'app.openapi_processor', priority: 700 }
-
-  App\Shared\Application\OpenApi\Processor\TagDescriptionProcessor:
-    tags:
-      - { name: 'app.openapi_processor', priority: 600 }
-
-  App\Shared\Application\OpenApi\Processor\IriReferenceTypeProcessor:
-    tags:
-      - { name: 'app.openapi_processor', priority: 500 }
-
-  App\Shared\Application\OpenApi\Processor\PathParametersProcessor:
-    tags:
-      - { name: 'app.openapi_processor', priority: 400 }
-
-  App\Shared\Application\OpenApi\Processor\ConstraintViolationPayloadItemsProcessor:
-    tags:
-      - { name: 'app.openapi_processor', priority: 300 }
-
-  App\Shared\Application\OpenApi\Processor\OpenApiInputContractProcessor:
-    tags:
-      - { name: 'app.openapi_processor', priority: 250 }
-
-  App\Shared\Application\OpenApi\Processor\OpenApiSchemaFixesProcessor:
-    tags:
-      - { name: 'app.openapi_processor', priority: 200 }
-
-  App\Shared\Application\OpenApi\Processor\UlidInterfaceSchemaFixer:
-    tags:
-      - { name: 'app.openapi_processor', priority: 100 }
-
-  App\Shared\Application\OpenApi\Factory\Request\Customer\CreateCustomerRequestFactory:
-    arguments:
-      $requestBuilder: '@App\Shared\Application\OpenApi\Builder\RequestBuilder'
-
-  App\Shared\Application\OpenApi\Factory\Request\Customer\ReplaceCustomerRequestFactory:
-    arguments:
-      $requestBuilder: '@App\Shared\Application\OpenApi\Builder\RequestBuilder'
-
-  App\Shared\Application\OpenApi\Factory\Request\Customer\UpdateCustomerRequestFactory:
-    arguments:
-      $requestBuilder: '@App\Shared\Application\OpenApi\Builder\RequestPatchBuilder'
-
-  App\Shared\Application\OpenApi\Factory\Request\CustomerType\TypeCreateRequestFactory:
-    arguments:
-      $requestBuilder: '@App\Shared\Application\OpenApi\Builder\RequestBuilder'
-
-  App\Shared\Application\OpenApi\Factory\Request\CustomerType\TypeUpdateRequestFactory:
-    arguments:
-      $requestBuilder: '@App\Shared\Application\OpenApi\Builder\RequestPatchBuilder'
-
-  App\Shared\Application\OpenApi\Factory\Request\CustomerStatus\StatusCreateRequestFactory:
-    arguments:
-      $requestBuilder: '@App\Shared\Application\OpenApi\Builder\RequestBuilder'
-
-  App\Shared\Application\OpenApi\Factory\Request\CustomerStatus\StatusUpdateRequestFactory:
-    arguments:
-      $requestBuilder: '@App\Shared\Application\OpenApi\Builder\RequestPatchBuilder'
-
-  App\Shared\Application\OpenApi\Serializer\ParameterNormalizer:
-    decorates: 'api_platform.openapi.normalizer.api_gateway'
-    decoration_priority: 10
-    arguments:
-      - '@App\Shared\Application\OpenApi\Serializer\ParameterNormalizer.inner'
-    autoconfigure: false
-
-  App\Shared\Application\OpenApi\Serializer\OpenApiNormalizer:
-    decorates: 'api_platform.openapi.normalizer.api_gateway'
-    decoration_priority: 5
-    arguments:
-      $decorated: '@App\Shared\Application\OpenApi\Serializer\OpenApiNormalizer.inner'
-
-when@prod:
-  services:
-    # One JSON object per line on stderr, with the trace id of the request.
-    logger:
-      class: Symfony\Component\HttpKernel\Log\Logger
-      arguments:
-        $minLevel: '%env(LOG_LEVEL)%'
-        $output: 'php://stderr'
-        $formatter: '@App\Shared\Infrastructure\Observability\Formatter\JsonLogFormatter'
+      - '@App\Shared\Application\OpenApi\OpenApiFactory.inner'

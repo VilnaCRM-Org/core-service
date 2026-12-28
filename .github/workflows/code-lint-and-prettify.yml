@@ -1,82 +1,36 @@
-name: Static analysis and fixers
+name: Code Lint and Prettify
 
+# A pull request runs the same check in pull-request.yml.
 on:
-  pull_request:
+  push:
+    branches: [main]
 
-# Pull-request workflow: it cannot use the org-deploy-app environment (main only),
-# so it uses the default token with the least permissions (#370). Nothing here
-# writes: the findings of Super-Linter are in the log of its step.
 permissions:
   contents: read
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  lint:
+  lint-and-prettify:
     runs-on: ubuntu-latest
-    steps:
-      - name: Dependabot skip
-        if: startsWith(github.actor, 'dependabot')
-        run: echo "Skipping lint checks for Dependabot PR"
 
+    steps:
       - name: Checkout code
-        if: ${{ !startsWith(github.actor, 'dependabot') }}
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
-          fetch-depth: 0
           persist-credentials: false
 
-      - name: Run Super-Linter
-        if: ${{ !startsWith(github.actor, 'dependabot') }}
-        continue-on-error: true
-        uses: super-linter/super-linter@47984f49b4e87383eed97890fe2dca6063bbd9c3
-        env:
-          FILTER_REGEX_EXCLUDE: '^\\.github/openapi-spec/'
-          VALIDATE_JAVASCRIPT_ES: true
-          VALIDATE_MARKDOWN: true
-          VALIDATE_MARKDOWN_PRETTIER: true
-          FIX_MARKDOWN_PRETTIER: true
-          VALIDATE_YAML: true
-          FIX_YAML_PRETTIER: true
-          VALIDATE_YAML_PRETTIER: true
-          VALIDATE_ENV: true
-          VALIDATE_JAVASCRIPT_PRETTIER: true
-          FIX_JAVASCRIPT_PRETTIER: true
-          VALIDATE_ALL_CODEBASE: true
-          MULTI_STATUS: false
-          GITHUB_TOKEN: ${{ github.token }}
+      - name: Start application
+        run: make start
 
-      - name: Fail when the linters changed files of this pull request
-        if: >
-          !startsWith(github.actor, 'dependabot') &&
-          github.event_name == 'pull_request' && github.ref_name !=
-          github.event.repository.default_branch
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      - name: Run PHP CS Fixer
+        run: make phpcsfixer
+
+      - name: Run Rector
+        run: make rector-apply
+
+      # `main` takes changes only through a pull request, so nothing can be fixed after the merge.
+      - name: Check that nothing was left to fix
         run: |
-          set -euo pipefail
-
-          # Super-linter formats the whole code base. Files outside this pull
-          # request are not its business, so only its own files are compared.
-          git diff --name-only --diff-filter=ACMR "$BASE_SHA" HEAD | sort -u > "$RUNNER_TEMP/pr-files.txt"
-          git status --porcelain --untracked-files=all | cut -c4- | sort -u > "$RUNNER_TEMP/fixed-files.txt"
-          {
-            comm -12 "$RUNNER_TEMP/pr-files.txt" "$RUNNER_TEMP/fixed-files.txt"
-            # A file the linters created is never part of the drift: it counts.
-            git status --porcelain --untracked-files=all | sed -n 's/^?? //p'
-          } | sort -u > "$RUNNER_TEMP/offending.txt"
-
-          if [ -s "$RUNNER_TEMP/offending.txt" ]; then
-            echo "::error::The linters would change files of this pull request (list below)."
-            echo "Format them locally with the repository Prettier config and push:"
-            echo "  npx prettier --config .prettierrc.yml --write <file>"
-            cat "$RUNNER_TEMP/offending.txt"
-            xargs -d '\n' git diff -- < "$RUNNER_TEMP/offending.txt" | head -n 200
+          git diff --exit-code || {
+            echo "::error::Run 'make phpcsfixer rector-apply && make phpcsfixer' and commit the changes above."
             exit 1
-          fi
-
-          if [ -s "$RUNNER_TEMP/fixed-files.txt" ]; then
-            echo "::warning::The linters would also change files outside this pull request; they are ignored here."
-          fi
+          }

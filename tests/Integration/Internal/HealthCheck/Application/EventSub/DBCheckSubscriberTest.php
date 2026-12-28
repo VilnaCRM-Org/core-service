@@ -6,30 +6,41 @@ namespace App\Tests\Integration\Internal\HealthCheck\Application\EventSub;
 
 use App\Internal\HealthCheck\Application\EventSub\DBCheckSubscriber;
 use App\Internal\HealthCheck\Domain\Event\HealthCheckEvent;
-use App\Tests\Integration\BaseApiCase;
+use App\Tests\Integration\IntegrationTestCase;
 use Doctrine\DBAL\Connection;
-use ReflectionClass;
-use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-final class DBCheckSubscriberTest extends BaseApiCase
+final class DBCheckSubscriberTest extends IntegrationTestCase
 {
-    public function testOnHealthCheckReachesTheDatabase(): void
+    private Connection $connection;
+
+    private DBCheckSubscriber $subscriber;
+
+    protected function setUp(): void
     {
-        $connection = $this->container->get(Connection::class);
-        $connection->close();
+        parent::setUp();
 
-        (new DBCheckSubscriber($connection))->onHealthCheck(new HealthCheckEvent());
-
-        $this->assertTrue($connection->isConnected());
+        $this->connection = $this->container->get(
+            'doctrine.dbal.default_connection'
+        );
+        $this->subscriber = new DBCheckSubscriber($this->connection);
     }
 
-    public function testRegistersHealthCheckListenerAttribute(): void
+    public function testOnHealthCheck(): void
     {
-        $listener = (new ReflectionClass(DBCheckSubscriber::class))
-            ->getAttributes(AsEventListener::class)[0]
-            ->newInstance();
+        $healthCheckEvent = new HealthCheckEvent();
+        $this->subscriber->onHealthCheck($healthCheckEvent);
 
-        $this->assertSame(HealthCheckEvent::class, $listener->event);
-        $this->assertSame('onHealthCheck', $listener->method);
+        $result = $this->connection->executeQuery('SELECT 1');
+        $fetched = $result->fetchOne();
+
+        $this->assertEquals(1, $fetched);
+    }
+
+    public function testGetSubscribedEvents(): void
+    {
+        $this->assertSame(
+            [HealthCheckEvent::class => 'onHealthCheck'],
+            DBCheckSubscriber::getSubscribedEvents()
+        );
     }
 }

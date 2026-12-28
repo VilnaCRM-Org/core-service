@@ -1,15 +1,18 @@
 ###> symfony/framework-bundle ###
 /.idea
+/.env
 /.env.local
 /.env.local.php
 /.env.*.local
 /config/secrets/prod/prod.decrypt.private.php
-/config/reference.php
 /public/bundles/
 /var/
-/.jwt/
 /vendor/
 ###< symfony/framework-bundle ###
+
+# Symfony 7.4 writes the shapes of the PHP configuration here whenever it builds the container in debug mode. The
+# template configures everything in YAML.
+/config/reference.php
 
 ###> symfony/phpunit-bridge ###
 .phpunit.result.cache
@@ -29,34 +32,16 @@
 /.phpcs-cache
 /phpcs.xml
 ###< squizlabs/php_codesniffer ###
+
+###> qossmic/deptrac-shim ###
 /.deptrac.cache
+###< qossmic/deptrac-shim ###
+
+# deploy/Tiltfile downloads the library chart here.
+/deploy/chart/charts/
+
 ###> super-linter/super-linter ###
 super-linter-output
-/node_modules
 super-linter.log
 venv
 ###< super-linter/super-linter ###
-# Load tests dependencies
-/tests/Load/node_modules/
-
-# Structurizr files
-/.structurizr/
-/workspace.json
-
-# Infection
-infection.log
-summary.log
-.sandbox-poc/bin/
-/coverage/
-/coverage.txt
-/build/
-.ralph/
-.ralph/logs/
-_bmad/
-_bmad-output/
-
-# The library chart, downloaded by `make chart-library`
-/deploy/chart/charts/
-# Python
-__pycache__/
-.pytest_cache/

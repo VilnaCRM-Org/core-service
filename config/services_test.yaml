@@ -3,55 +3,15 @@ services:
     autowire: true
     autoconfigure: true
 
-  Psr\Log\NullLogger: ~
-
-  logger: '@Psr\Log\NullLogger'
-
   Symfony\Contracts\Cache\CacheInterface:
     public: true
     class: Symfony\Component\Cache\Adapter\ArrayAdapter
 
-  App\Shared\Application\Observability\Emitter\BusinessMetricsEmitterInterface: '@App\Tests\Unit\Shared\Infrastructure\Observability\BusinessMetricsEmitterSpy'
-
-  App\Tests\Unit\Shared\Infrastructure\Observability\BusinessMetricsEmitterSpy:
-    public: true
-
-  App\Tests\Support\Memory\TrackedRequestHolder:
-    public: true
-
-  App\Tests\Support\Memory\TrackedRequestSubscriber: ~
-
-  App\Tests\Support\HeaderTenantIdResolver:
-    decorates: App\Shared\Infrastructure\Resolver\ConfiguredTenantIdResolver
-    arguments:
-      $inner: '@.inner'
-
-  App\Tests\Support\SqlRecorder:
-    public: true
-
-  app.test.sql_logging_middleware:
-    class: Doctrine\DBAL\Logging\Middleware
-    arguments: ['@App\Tests\Support\SqlRecorder']
-    tags: ['doctrine.middleware']
-
   App\Tests\Behat\:
     resource: '../tests/Behat/*'
-    bind:
-      $customerCache: '@cache.customer'
 
-  # Use sync event bus for integration tests (not async via Kafka)
-  App\Shared\Domain\Bus\Event\EventBusInterface:
-    alias: App\Shared\Infrastructure\Bus\Event\InMemorySymfonyEventBus
-
-  app.test.cache.connection:
-    alias: app.cache.connection
-    public: true
-
-  # The tests above replace the bus, so nothing else uses it there.
-  app.test.event_dispatcher:
-    alias: App\Shared\Infrastructure\Bus\Event\Async\ResilientAsyncEventDispatcher
-    public: true
-
-  app.test.feature_flags:
-    alias: App\Shared\Application\Resolver\FeatureFlagResolverInterface
-    public: true
+  # The context extends a PHPUnit TestCase for its mocks, and Symfony keeps every autoconfigured TestCase out of the
+  # container. So the tag, which autoconfiguration would add, is set here.
+  App\Tests\Behat\HealthCheckContext\HealthCheckContext:
+    autoconfigure: false
+    tags: ['fob.context']

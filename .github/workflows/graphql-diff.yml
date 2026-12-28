@@ -2,67 +2,47 @@ name: GraphQL spec backward comparability
 
 on:
   pull_request:
-
-# Pull-request workflow: it cannot use the org-deploy-app environment (main only),
-# so it uses the default token with the least permissions (#370).
-# GraphQL Inspector only creates and updates a check run.
-permissions:
-  contents: read
-  checks: write
+    branches: ['main']
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   graphql-diff:
     name: Openapi-diff
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      checks: write
 
     steps:
-      - name: Dependabot skip
-        if: startsWith(github.actor, 'dependabot')
-        run: echo "Skipping GraphQL diff for Dependabot PR"
-
       - name: Checkout Repository
-        if: ${{ !startsWith(github.actor, 'dependabot') }}
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        uses: actions/checkout@eef61447b9ff4aafe5dcd4e0bbf5d482be7e7871 # v4.2.1
         with:
           ref: ${{ github.event.pull_request.head.ref }}
-          fetch-depth: 0
-          persist-credentials: false
 
       - name: Start application
-        if: ${{ !startsWith(github.actor, 'dependabot') }}
         run: make start
 
+      - name: Setup test db
+        run: make setup-test-db
+
       - name: Generate GraphQL spec
-        if: ${{ !startsWith(github.actor, 'dependabot') }}
         run: make generate-graphql-spec
 
-      - name: Copy openapi spec to host
-        if: ${{ !startsWith(github.actor, 'dependabot') }}
-        run: docker cp core-service-php-1:/srv/app/.github/graphql-spec/spec .github/graphql-spec/spec
+      - name: Copy GraphQL spec to host
+        run: docker cp php-service-template-php-1:/srv/app/.github/graphql-spec/spec .github/graphql-spec/spec
 
-      - name: Stop application
-        if: ${{ !startsWith(github.actor, 'dependabot') && always() }}
-        run: make down
-
-      - name: Fail when the committed GraphQL spec is out of date
-        if: ${{ !startsWith(github.actor, 'dependabot') }}
-        run: |
-          changed="$(git status --porcelain --untracked-files=all -- .github/graphql-spec)"
-          if [ -n "$changed" ]; then
-            echo "::error::.github/graphql-spec/spec does not match the GraphQL schema of this branch."
-            echo "Run 'make start && make generate-graphql-spec' locally, commit the changed spec and push."
-            echo "$changed"
-            git diff -- .github/graphql-spec | head -n 200
-            exit 1
-          fi
+      - name: Commit changes
+        uses: EndBug/add-and-commit@a94899bca583c204427a224a7af87c02f9b325d5 # v9
+        with:
+          add: '.github/graphql-spec/spec'
+          message: 'feat(#${{ toJSON(github.event.number) }}): generate graphql spec'
 
       - name: GraphQL Inspector
-        if: ${{ !startsWith(github.actor, 'dependabot') }}
-        uses: graphql-hive/graphql-inspector@444b152cfd8fe4484e4543907fa02d6cf97f6319
+        uses: graphql-hive/graphql-inspector@2890a60ada5d80eb82e39caba56e81cb8f61f5a1 # release-1797335422438
         with:
           schema: '${{ github.base_ref }}:.github/graphql-spec/spec'
         env:

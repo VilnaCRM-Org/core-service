@@ -10,6 +10,7 @@ use App\Shared\Domain\Bus\Event\EventBusInterface;
 use App\Shared\Infrastructure\Bus\MessageBusFactory;
 use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\Exception\NoHandlerForMessageException;
+use Symfony\Component\Messenger\MessageBus;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 readonly class InMemorySymfonyEventBus implements EventBusInterface
@@ -20,10 +21,10 @@ readonly class InMemorySymfonyEventBus implements EventBusInterface
      * @param iterable<DomainEventSubscriberInterface> $subscribers
      */
     public function __construct(
-        MessageBusFactory $busFactory,
+        MessageBusFactory $messageBusFactory,
         iterable $subscribers
     ) {
-        $this->bus = $busFactory->create($subscribers);
+        $this->bus = $this->initializeBus($messageBusFactory, $subscribers);
     }
 
     public function publish(DomainEvent ...$events): void
@@ -31,12 +32,22 @@ readonly class InMemorySymfonyEventBus implements EventBusInterface
         array_walk($events, [$this, 'dispatchEvent']);
     }
 
-    private function dispatchEvent(DomainEvent $event): void
+    /**
+     * @param iterable<DomainEventSubscriberInterface> $subscribers
+     */
+    private function initializeBus(
+        MessageBusFactory $messageBusFactory,
+        iterable $subscribers
+    ): MessageBus {
+        return $messageBusFactory->create($subscribers);
+    }
+
+    private function dispatchEvent(DomainEvent $domainEvent): void
     {
         try {
-            $this->bus->dispatch($event);
+            $this->bus->dispatch($domainEvent);
         } catch (NoHandlerForMessageException) {
-            throw new EventNotRegisteredException($event);
+            throw new EventNotRegisteredException($domainEvent);
         } catch (HandlerFailedException $exception) {
             throw $exception->getPrevious() ?? $exception;
         }

@@ -1,43 +1,50 @@
 doctrine:
   dbal:
-    url: '%env(DATABASE_URL)%'
+    driver: 'pdo_pgsql'
+    url: '%env(resolve:DB_URL)%'
+    server_version: '%env(DB_VERSION)%'
+    # IMPORTANT: You MUST configure your server version,
+    # either here or in the DATABASE_URL env var (see .env file)
+    #server_version: '15'
+    # PgBouncer in transaction mode gives the next statement another connection, which does not know
+    # a statement prepared before.
     options:
-      # Seconds to connect. The default of 30 would let a silent database hold every PHP thread.
-      !php/const PDO::ATTR_TIMEOUT: 3
-    # The idempotency table is owned by its own store, not by an entity.
-    schema_filter: '~^(?!processed_messages$)~'
-    types:
-      ulid: 'App\Shared\Infrastructure\DoctrineType\UlidDbalType'
-      tenant_id: 'App\Shared\Infrastructure\DoctrineType\TenantIdDbalType'
-      datetimetz: 'App\Shared\Infrastructure\DoctrineType\MillisecondDateTimeTzType'
-      datetimetz_immutable: 'App\Shared\Infrastructure\DoctrineType\MillisecondDateTimeTzImmutableType'
+      !php/const PDO::PGSQL_ATTR_DISABLE_PREPARES: true
+    # These tables belong to vilnacrm/messenger-kafka and have no entity.
+    schema_filter: '~^(?!outbox_messages|processed_messages|kafka_dead_letters)~'
   orm:
-    auto_mapping: false
+    auto_generate_proxy_classes: true
+    naming_strategy: doctrine.orm.naming_strategy.underscore_number_aware
+    auto_mapping: true
     mappings:
       App:
         is_bundle: false
-        type: xml
-        dir: '%kernel.project_dir%/config/doctrine'
-        prefix: 'App\Core\Customer\Domain\Entity'
+        dir: '%kernel.project_dir%/src/Shared/Domain/Entity'
+        prefix: 'App\Shared\Domain\Entity'
         alias: App
-    filters:
-      # Always on. TenantFilterActivator sets the tenant; without one Doctrine
-      # refuses the query (docs/shard-ready-rules.md, rule 2).
-      tenant:
-        class: 'App\Shared\Infrastructure\Filter\TenantFilter'
-        enabled: true
+
+when@test:
+  doctrine:
+    dbal:
+      # "TEST_TOKEN" is typically set by ParaTest
+      dbname_suffix: '_test%env(default::TEST_TOKEN)%'
 
 when@prod:
   doctrine:
     orm:
-      metadata_cache_driver:
-        type: pool
-        pool: doctrine.system_cache_pool
+      auto_generate_proxy_classes: false
+      proxy_dir: '%kernel.build_dir%/doctrine/orm/Proxies'
       query_cache_driver:
         type: pool
         pool: doctrine.system_cache_pool
+      result_cache_driver:
+        type: pool
+        pool: doctrine.result_cache_pool
+
   framework:
     cache:
       pools:
+        doctrine.result_cache_pool:
+          adapter: cache.app
         doctrine.system_cache_pool:
           adapter: cache.system

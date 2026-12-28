@@ -9,17 +9,28 @@ use DateTimeInterface;
 
 abstract class DomainEvent
 {
-    private readonly string $eventId;
     private readonly string $occurredOn;
 
-    public function __construct(string $eventId, ?string $occurredOn)
-    {
-        $this->eventId = $eventId;
+    public function __construct(
+        private readonly string $eventId,
+        ?string $occurredOn
+    ) {
         $this->occurredOn = $occurredOn ??
             self::dateToString(new DateTimeImmutable());
     }
 
-    abstract public function eventName(): string;
+    /**
+     * @param array<string, string|object> $body
+     *
+     * @psalm-api a service that reads events from a topic rebuilds them with it
+     */
+    abstract public static function fromPrimitives(
+        array $body,
+        string $eventId,
+        string $occurredOn
+    ): self;
+
+    abstract public static function eventName(): string;
 
     /**
      * @return array<string, string|object>
@@ -34,25 +45,6 @@ abstract class DomainEvent
     public function occurredOn(): string
     {
         return $this->occurredOn;
-    }
-
-    /**
-     * A UUID version 7 (RFC 9562): 48 bits of Unix time in milliseconds, then random bits.
-     */
-    protected function generateEventId(): string
-    {
-        $time = sprintf('%012x', (int) (microtime(true) * 1000));
-        $random = bin2hex(random_bytes(9));
-
-        return sprintf(
-            '%s-%s-7%s-%x%s-%s',
-            substr($time, 0, 8),
-            substr($time, 8),
-            substr($random, 0, 3),
-            random_int(8, 11),
-            substr($random, 3, 3),
-            substr($random, 6)
-        );
     }
 
     private function dateToString(DateTimeInterface $date): string

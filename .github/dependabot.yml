@@ -1,11 +1,13 @@
 version: 2
 updates:
+  # Each ecosystem gets one pull request a week, and one more when there are security updates.
   - package-ecosystem: 'composer'
-    directory: '/'
+    directories:
+      - '/'
+      # The project that check-package-install.sh installs the package into.
+      - '/scripts/ci/package-consumer'
     schedule:
       interval: 'weekly'
-    # A rebase starts every check again. Ask for one with the comment `@dependabot rebase`.
-    rebase-strategy: 'disabled'
     reviewers:
       - 'Kravalg'
     groups:
@@ -25,7 +27,7 @@ updates:
     directory: '/tests/Load'
     schedule:
       interval: 'weekly'
-    rebase-strategy: 'disabled'
+    open-pull-requests-limit: 5
     reviewers:
       - 'Kravalg'
     groups:
@@ -41,31 +43,14 @@ updates:
       prefix-development: 'chore'
       include: 'scope'
 
-  - package-ecosystem: 'github-actions'
-    directory: '/'
-    schedule:
-      interval: 'weekly'
-    rebase-strategy: 'disabled'
-    groups:
-      all-deps:
-        patterns:
-          - '*'
-      security:
-        applies-to: security-updates
-        patterns:
-          - '*'
-    commit-message:
-      prefix: 'ci'
-      include: 'scope'
-
+  # The pinned base image of the production image.
   - package-ecosystem: 'docker'
-    directories:
-      - '/'
-      - '/docker/spectral'
-      - '/tests/Load'
+    directory: '/infrastructure/docker'
     schedule:
       interval: 'weekly'
-    rebase-strategy: 'disabled'
+    open-pull-requests-limit: 5
+    reviewers:
+      - 'Kravalg'
     groups:
       all-deps:
         patterns:

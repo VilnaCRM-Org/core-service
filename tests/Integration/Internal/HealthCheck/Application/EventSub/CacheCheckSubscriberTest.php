@@ -6,74 +6,65 @@ namespace App\Tests\Integration\Internal\HealthCheck\Application\EventSub;
 
 use App\Internal\HealthCheck\Application\EventSub\CacheCheckSubscriber;
 use App\Internal\HealthCheck\Domain\Event\HealthCheckEvent;
-use App\Tests\Integration\BaseApiCase;
-use Psr\Log\NullLogger;
-use ReflectionClass;
+use App\Internal\HealthCheck\Domain\Exception\CacheUnavailableException;
+use App\Shared\Infrastructure\Cache\CacheAdapterFactory;
+use App\Tests\Integration\IntegrationTestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
-use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Contracts\Cache\CacheInterface;
 
-final class CacheCheckSubscriberTest extends BaseApiCase
+final class CacheCheckSubscriberTest extends IntegrationTestCase
 {
     private CacheCheckSubscriber $subscriber;
+
     private CacheInterface $cache;
 
     protected function setUp(): void
     {
         parent::setUp();
         $this->cache = new ArrayAdapter();
-        $this->subscriber = new CacheCheckSubscriber($this->cache, new NullLogger());
+        $this->subscriber = new CacheCheckSubscriber($this->cache);
     }
 
-    public function testInitialHealthCheckSetsCache(): void
+    public function testOnHealthCheckCachesResult(): void
     {
-        $event = new HealthCheckEvent();
-        $this->subscriber->onHealthCheck($event);
-        $cacheItem = $this->cache->getItem('health_check');
-        $this->assertTrue(
-            $cacheItem->isHit(),
-            'Expected cache item present.'
-        );
-        $this->assertEquals(
-            'ok',
-            $cacheItem->get(),
-            'Cache should have "ok".'
-        );
-        $this->assertEquals(
-            'ok',
-            $this->getHealthCheckCacheValue(),
-            'Cached value remains ok.'
-        );
-    }
+        $healthCheckEvent = new HealthCheckEvent();
+        $this->subscriber->onHealthCheck($healthCheckEvent);
 
-    public function testHealthCheckCacheIdempotence(): void
-    {
-        $event = new HealthCheckEvent();
-        $this->subscriber->onHealthCheck($event);
-        $val = $this->getHealthCheckCacheValue();
-        $this->subscriber->onHealthCheck($event);
-        $this->assertEquals(
-            $val,
-            $this->getHealthCheckCacheValue(),
-            'Subsequent calls return same value.'
-        );
-    }
-
-    public function testRegistersHealthCheckListenerAttribute(): void
-    {
-        $listener = (new ReflectionClass(CacheCheckSubscriber::class))
-            ->getAttributes(AsEventListener::class)[0]
-            ->newInstance();
-
-        $this->assertSame(HealthCheckEvent::class, $listener->event);
-        $this->assertSame('onHealthCheck', $listener->method);
-    }
-
-    private function getHealthCheckCacheValue(): string
-    {
-        return $this->cache->get(
+        $result = $this->cache->get(
             'health_check',
             static fn (): string => 'not_ok'
+        );
+
+        $this->assertEquals(
+            'ok',
+            $result,
+            'The cache should return "ok" for health_check key'
+        );
+    }
+
+    public function testACacheThatIsAwayFailsTheCheck(): void
+    {
+        $cacheAdapterFactory = new CacheAdapterFactory(
+            'redis://127.0.0.1:1',
+            '',
+            'svc'
+        );
+        $cacheCheckSubscriber = new CacheCheckSubscriber(
+            $cacheAdapterFactory->create('app', 0)
+        );
+
+        $this->expectException(CacheUnavailableException::class);
+
+        $cacheCheckSubscriber->onHealthCheck(new HealthCheckEvent());
+    }
+
+    public function testGetSubscribedEvents(): void
+    {
+        $expected = [HealthCheckEvent::class => 'onHealthCheck'];
+        $this->assertSame(
+            $expected,
+            CacheCheckSubscriber::getSubscribedEvents(),
+            'Events should correctly bind to onHealthCheck method'
         );
     }
 }
