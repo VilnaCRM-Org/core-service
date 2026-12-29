@@ -35,8 +35,9 @@ final class ResilientEventSubscriberTest extends UnitTestCase
                 self::callback(static function (array $context): bool {
                     return $context['subscriber'] === ConcreteResilientEventSubscriber::class
                         && $context['event'] === 'test.event'
-                        && $context['error'] === 'Test exception'
-                        && isset($context['trace']);
+                        && $context['error_code'] === 'event_subscriber_failed'
+                        && $context['exception']->getMessage() === 'Test exception'
+                        && ! isset($context['trace']);
                 })
             );
 
@@ -78,7 +79,7 @@ final class ResilientEventSubscriberTest extends UnitTestCase
             ->with(
                 'Event subscriber execution failed',
                 self::callback(static function (array $context): bool {
-                    return str_contains($context['error'], 'must be of type int');
+                    return str_contains($context['exception']->getMessage(), 'must be of type int');
                 })
             );
 

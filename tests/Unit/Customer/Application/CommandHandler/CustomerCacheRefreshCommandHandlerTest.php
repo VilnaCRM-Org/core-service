@@ -73,7 +73,7 @@ final class CustomerCacheRefreshCommandHandlerTest extends UnitTestCase
 
         $this->expectDetailCacheRefresh($cacheKey, $customerId, $item);
         $this->expectFreshCustomerRead($customerId, $customer);
-        $this->expectRefreshLog(CustomerCachePolicyCollection::FAMILY_DETAIL, $command);
+        $this->expectRefreshLog(CustomerCachePolicyCollection::FAMILY_DETAIL);
 
         $result = $this->handler()($command);
 
@@ -99,7 +99,7 @@ final class CustomerCacheRefreshCommandHandlerTest extends UnitTestCase
 
         $this->expectLookupCacheRefresh($cacheKey, $emailHash, $customer->getUlid(), $item);
         $this->expectEmailCustomerRead($email, $customer);
-        $this->expectRefreshLog(CustomerCachePolicyCollection::FAMILY_LOOKUP, $command);
+        $this->expectRefreshLog(CustomerCachePolicyCollection::FAMILY_LOOKUP);
 
         $result = $this->handler()($command);
 
@@ -128,7 +128,7 @@ final class CustomerCacheRefreshCommandHandlerTest extends UnitTestCase
             ->method('findByEmail')
             ->with($email)
             ->willReturn(null);
-        $this->expectRefreshLog(CustomerCachePolicyCollection::FAMILY_LOOKUP, $command);
+        $this->expectRefreshLog(CustomerCachePolicyCollection::FAMILY_LOOKUP);
 
         $result = $this->handler()($command);
 
@@ -304,6 +304,7 @@ final class CustomerCacheRefreshCommandHandlerTest extends UnitTestCase
                 'Customer cache refresh skipped without cache pool',
                 $this->callback(static function (array $context): bool {
                     self::assertSame('cache.refresh.skipped', $context['operation']);
+                    self::assertSame('cache_unavailable', $context['error_code']);
                     self::assertSame(CustomerCachePolicyCollection::FAMILY_DETAIL, $context['family']);
 
                     return true;
@@ -454,18 +455,18 @@ final class CustomerCacheRefreshCommandHandlerTest extends UnitTestCase
             ->method('get');
     }
 
-    private function expectRefreshLog(string $family, CacheRefreshCommand $command): void
+    private function expectRefreshLog(string $family): void
     {
         $this->logger
             ->expects($this->once())
             ->method('info')
             ->with(
                 'Customer cache refreshed',
-                $this->callback(static function (array $context) use ($family, $command): bool {
+                $this->callback(static function (array $context) use ($family): bool {
                     self::assertSame('cache.refresh', $context['operation']);
                     self::assertSame(CustomerCachePolicyCollection::CONTEXT, $context['context']);
                     self::assertSame($family, $context['family']);
-                    self::assertSame($command->dedupeKey(), $context['dedupe_key']);
+                    self::assertArrayNotHasKey('dedupe_key', $context);
 
                     return true;
                 })
@@ -494,7 +495,7 @@ final class CustomerCacheRefreshCommandHandlerTest extends UnitTestCase
     }
 
     /**
-     * @param array{operation: string, family: string, dedupe_key: string, error: string} $context
+     * @param array{operation: string, family: string, exception: \Throwable} $context
      */
     private function assertRefreshErrorContext(
         CacheRefreshCommand $command,
@@ -503,9 +504,10 @@ final class CustomerCacheRefreshCommandHandlerTest extends UnitTestCase
         array $context
     ): void {
         self::assertSame('cache.refresh.error', $context['operation']);
+        self::assertSame('cache_refresh_failed', $context['error_code']);
         self::assertSame($family, $context['family']);
-        self::assertSame($command->dedupeKey(), $context['dedupe_key']);
-        self::assertSame($error, $context['error']);
+        self::assertArrayNotHasKey('dedupe_key', $context);
+        self::assertSame($error, $context['exception']->getMessage());
     }
 
     private function refreshCommand(

@@ -77,10 +77,7 @@ final class CustomerCacheRefreshCommandHandler extends CacheRefreshCommandHandle
         }
 
         $this->warmDetailCache($customerId, $cache);
-        $this->logRefreshSuccess(
-            CustomerCachePolicyCollection::FAMILY_DETAIL,
-            $command->dedupeKey()
-        );
+        $this->logRefreshSuccess(CustomerCachePolicyCollection::FAMILY_DETAIL);
 
         return $this->success($command);
     }
@@ -118,10 +115,7 @@ final class CustomerCacheRefreshCommandHandler extends CacheRefreshCommandHandle
         }
 
         $this->warmLookupCache($email, $cache);
-        $this->logRefreshSuccess(
-            CustomerCachePolicyCollection::FAMILY_LOOKUP,
-            $command->dedupeKey()
-        );
+        $this->logRefreshSuccess(CustomerCachePolicyCollection::FAMILY_LOOKUP);
 
         return $this->success($command);
     }
@@ -199,21 +193,19 @@ final class CustomerCacheRefreshCommandHandler extends CacheRefreshCommandHandle
         ));
     }
 
-    private function logRefreshSuccess(string $family, ?string $dedupeKey): void
+    private function logRefreshSuccess(string $family): void
     {
-        $context = [
+        $this->logger->info('Customer cache refreshed', [
             'operation' => 'cache.refresh',
             'context' => CustomerCachePolicyCollection::CONTEXT,
             'family' => $family,
-            'dedupe_key' => $dedupeKey,
-        ];
-
-        $this->logger->info('Customer cache refreshed', $context);
+        ]);
     }
 
     private function skipUnavailableCache(CacheRefreshCommand $command): CacheRefreshResult
     {
         $this->logger->warning('Customer cache refresh skipped without cache pool', [
+            'error_code' => 'cache_unavailable',
             'operation' => 'cache.refresh.skipped',
             'family' => $command->family(),
         ]);
@@ -248,10 +240,10 @@ final class CustomerCacheRefreshCommandHandler extends CacheRefreshCommandHandle
     private function logRefreshFailure(CacheRefreshCommand $command, Throwable $e): void
     {
         $this->logger->warning('Customer cache refresh failed', [
+            'error_code' => 'cache_refresh_failed',
             'operation' => 'cache.refresh.error',
             'family' => $command->family(),
-            'dedupe_key' => $command->dedupeKey(),
-            'error' => $e->getMessage(),
+            'exception' => $e,
         ]);
     }
 }

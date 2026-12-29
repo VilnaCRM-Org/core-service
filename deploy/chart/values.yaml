@@ -4,24 +4,61 @@
 # Each key becomes an environment variable of the pod, read from the Secret of that name.
 credentials:
   secretName: core-service
-  keys: [APP_SECRET, DATABASE_URL, REDIS_URL]
+  keys: [APP_SECRET, DATABASE_PASSWORD, VALKEY_PASSWORD]
+
+# The login of the running service. The chart builds DATABASE_URL from these values and the password, so
+# everybody can read where the service connects. The password holds letters and digits only.
+database:
+  # The primary. The add-on of the platform refuses a second login behind the pooler today; with one it
+  # becomes pg-pooler.databases.svc.
+  host: pg-rw.databases.svc
+  username: core-service
+  name: core
+  # The ConfigMap of the platform with the certificate authority of the server, key `ca.crt`. Empty: TLS
+  # without a check of the certificate, for a local cluster only.
+  caConfigMap: databases-ca
+
+# The cache, as REDIS_URL. Only database 0 exists, and only keys below `cs:` are allowed.
+valkey:
+  # host:port of the server, or of the Sentinel when `sentinel` names the primary.
+  address: valkey-0.valkey-test.svc.cluster.local:6379
+  sentinel: ''
+  username: core-service
+  # Empty: no TLS, for a local cluster only.
+  caConfigMap: valkey-ca
+  # Seconds. One request waits at most this long for a server that does not answer, and goes on without it.
+  connectTimeout: 1
+  readTimeout: 1
 
 # The same Secret, sealed for one cluster and namespace (docs/platform.md, "Credentials").
 sealedSecret:
   enabled: false
   encryptedData: {}
 
-# A Job that applies the database migrations before the Rollout changes. It connects to the primary,
-# not to the pooler, with a login of its own, whose Secret no pod of the service reads. The Secret holds
-# only DATABASE_PASSWORD, letters and digits, because it becomes a part of a URL.
+# A Job that applies the database migrations before the Rollout changes, and then gives `database.username`
+# its rights on the tables. It connects to the primary, not to the pooler, with a login of its own, whose
+# Secret no pod of the service reads. The Secret holds only DATABASE_PASSWORD, letters and digits.
 migration:
   enabled: true
   secretName: core-db-migrate
   # The `-rw` Service of CloudNativePG. The schema refuses every other host.
   host: pg-rw.databases.svc
   username: core-db-migrate
-  database: core
   deadlineSeconds: 600
+  resources:
+    requests:
+      cpu: 100m
+      memory: 192Mi
+    limits:
+      cpu: 500m
+      memory: 384Mi
+
+# The public address of the service in the API gateway, for the Job that registers its routes in the last step
+# of the canary (`vilna-service.routeRegister`). The paths are in files/routes.json.
+gatewayRoutes:
+  host: ''
+  # The web applications whose pages may call the service.
+  origins: []
 
 # The analysis steps of the canary: queries on the pods of the new version only.
 canaryHealth:
@@ -65,12 +102,14 @@ kafka:
         cpu: 50m
         memory: 96Mi
       limits:
+        cpu: 500m
         memory: 192Mi
     metricsResources:
       requests:
         cpu: 10m
         memory: 32Mi
       limits:
+        cpu: 200m
         memory: 64Mi
 
 # A Job after each sync: GET requests and one GraphQL query against the new release (files/gate.js).
@@ -86,6 +125,7 @@ gate:
       cpu: 50m
       memory: 64Mi
     limits:
+      cpu: 500m
       memory: 192Mi
 
 vilna-service:
@@ -121,7 +161,7 @@ vilna-service:
       timeoutSeconds: 5
     liveness:
       path: /ping
-  # The namespaces of the PostgreSQL pooler and of Valkey.
+  # The namespaces of PostgreSQL and of Valkey.
   egress:
     classes: [databases, valkey]
   resources:
@@ -129,10 +169,30 @@ vilna-service:
       cpu: 100m
       memory: 192Mi
     limits:
+      # Ten times the request, so a single pod cannot take the node and a normal peak is not slowed down.
+      cpu: '1'
       memory: 384Mi
+  # The client of the API gateway that registers the routes. The admission policy of the platform admits this
+  # image with this command only. The routes themselves come from files/routes.json.
+  # Off until the gateway may send requests here (docs/platform.md, "Routes").
+  routeRegister:
+    enabled: false
+    image:
+      repository: ghcr.io/vilnacrm-org/api-gateway-service
+      digest: sha256:bbd2f9466441471d5e0f754017eacb1f5644f449fca1ffc55a1861924af1a3d3
+    command: [/app/service, route-register]
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        cpu: 200m
+        memory: 128Mi
   config:
     # `notice` holds the audit lines (docs/security.md).
     LOG_LEVEL: notice
+    # The field `env` of each log line.
+    LOG_ENVIRONMENT: local
     # The pod network of k3s: only a proxy in the cluster may name the client address.
     TRUSTED_PROXIES: 10.42.0.0/16
     # The service checks the access token of each request itself. It accepts the tokens of

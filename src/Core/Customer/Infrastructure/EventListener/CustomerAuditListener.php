@@ -52,7 +52,9 @@ final class CustomerAuditListener
 
         foreach ($changes as $change) {
             $this->logger->notice('audit', [
-                ...$change,
+                'operation' => $change['operation'],
+                'resource' => $change['resource'],
+                'resource_id' => $change['resource_id'],
                 'actor_id' => $this->tokenStorage->getToken()?->getUserIdentifier() ?? 'system',
                 'tenant_id' => (string) $this->tenantIdResolver->resolve(),
             ]);

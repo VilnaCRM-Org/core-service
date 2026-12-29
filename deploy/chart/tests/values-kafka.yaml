@@ -1,6 +1,6 @@
 # Everything that is off by default, for `make chart-test`. No environment uses this file.
 credentials:
-  keys: [APP_SECRET, DATABASE_URL, REDIS_URL, KAFKA_SASL_PASSWORD]
+  keys: [APP_SECRET, DATABASE_PASSWORD, VALKEY_PASSWORD, KAFKA_SASL_PASSWORD]
 sealedSecret:
   encryptedData:
     KAFKA_SASL_PASSWORD: AgPlaceholderReplaceWithKubesealOutput

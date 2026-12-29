@@ -7,13 +7,20 @@
 	persist_config off
 	grace_period {$CADDY_GRACE_PERIOD:20s}
 
-	# The access log has the same filter below. Caddy writes its own errors here, with the request.
+	# The access log has the same filters below, for a query and for an address, a phone
+	# number or a token in the path. Caddy writes its own errors here, with the request.
 	log default {
 		format filter {
-			request>uri regexp \?.* ?REDACTED
-			request>headers>Referer delete
-			request>headers>X-Forwarded-Uri delete
-			request>headers>X-Original-Uri delete
+			wrap json {
+				message_key message
+				time_key time
+				time_format iso8601
+			}
+			request>uri regexp "(\?).*|(/)(?:[^/?]*(?:@|%40|eyJ)|(?i:%2B|\+)?[0-9-]{7})[^?]*" "${1}${2}REDACTED"
+			request>headers delete
+			request>remote_port delete
+			request>remote_ip ip_mask 16 32
+			request>client_ip ip_mask 16 32
 		}
 	}
 
@@ -39,15 +46,26 @@
 	log {
 		{$CADDY_SERVER_LOG_OPTIONS}
 		format filter {
-			# A query can hold the e-mail or phone filter of a customer.
-			request>uri regexp \?.* ?REDACTED
-			request>headers>Referer delete
-			request>headers>X-Forwarded-Uri delete
-			request>headers>X-Original-Uri delete
-			# The redirect of a trailing slash repeats the query.
-			resp_headers>Location regexp \?.* ?REDACTED
+			# The field names of the platform, as in the log of PHP (docs/security.md).
+			wrap json {
+				message_key message
+				time_key time
+				time_format iso8601
+			}
+			# A query can hold the e-mail or phone filter of a customer, and a wrong path an address.
+			request>uri regexp "(\?).*|(/)(?:[^/?]*(?:@|%40|eyJ)|(?i:%2B|\+)?[0-9-]{7})[^?]*" "${1}${2}REDACTED"
+			# Headers hold tokens, cookies, the referrer and what else a client sends.
+			request>headers delete
+			resp_headers delete
+			request>remote_port delete
+			request>remote_ip ip_mask 16 32
+			request>client_ip ip_mask 16 32
 		}
 	}
+	log_append service core-service
+	log_append env {$LOG_ENVIRONMENT:local}
+	# The id that PHP checked or made, never the header of the client.
+	log_append request_id {http.response.header.X-Request-Id}
 
 	# Liveness: answers without PHP, the database, the cache or the broker.
 	handle /ping {

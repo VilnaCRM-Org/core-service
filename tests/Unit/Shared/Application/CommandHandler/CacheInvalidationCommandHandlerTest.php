@@ -172,7 +172,7 @@ final class CacheInvalidationCommandHandlerTest extends UnitTestCase
             ->with($refreshCommand)
             ->willReturn(new Envelope($refreshCommand));
 
-        $this->expectMetricScheduleWarning($refreshCommand);
+        $this->expectMetricScheduleWarning();
 
         ($this->handler)($command);
     }
@@ -293,10 +293,14 @@ final class CacheInvalidationCommandHandlerTest extends UnitTestCase
         ?string $error
     ): bool {
         self::assertSame('cache.invalidation.error', $context['operation']);
+        self::assertSame(
+            $error === null ? 'cache_invalidation_refused' : 'cache_invalidation_failed',
+            $context['error_code']
+        );
         self::assertSame('customer', $context['context']);
         self::assertSame('domain_event', $context['source']);
-        self::assertSame($command->dedupeKey(), $context['dedupe_key']);
-        self::assertSame($error, $context['error'] ?? null);
+        self::assertArrayNotHasKey('dedupe_key', $context);
+        self::assertSame($error, ($context['exception'] ?? null)?->getMessage());
         if ($error !== null) {
             self::assertInstanceOf(\Throwable::class, $context['exception']);
         }
@@ -328,37 +332,36 @@ final class CacheInvalidationCommandHandlerTest extends UnitTestCase
         string $error
     ): bool {
         self::assertSame('cache.refresh.schedule_error', $context['operation']);
+        self::assertSame('cache_refresh_not_scheduled', $context['error_code']);
         self::assertSame('customer', $context['context']);
         self::assertSame('detail', $context['family']);
-        self::assertSame($command->dedupeKey(), $context['dedupe_key']);
-        self::assertSame($error, $context['error']);
+        self::assertArrayNotHasKey('dedupe_key', $context);
+        self::assertSame($error, $context['exception']->getMessage());
         self::assertInstanceOf(\Throwable::class, $context['exception']);
 
         return true;
     }
 
-    private function expectMetricScheduleWarning(CacheRefreshCommand $command): void
+    private function expectMetricScheduleWarning(): void
     {
         $this->logger
             ->expects($this->once())
             ->method('warning')
             ->with(
                 'Cache refresh scheduling failed',
-                $this->callback(fn (array $context): bool => $this->assertMetricContext(
-                    $context,
-                    $command
-                ))
+                $this->callback(fn (array $context): bool => $this->assertMetricContext($context))
             );
     }
 
     /**
      * @param array<string, mixed> $context
      */
-    private function assertMetricContext(array $context, CacheRefreshCommand $command): bool
+    private function assertMetricContext(array $context): bool
     {
         self::assertSame('cache.refresh.schedule_error', $context['operation']);
-        self::assertSame($command->dedupeKey(), $context['dedupe_key']);
-        self::assertSame('Metric emission failed', $context['error']);
+        self::assertSame('cache_refresh_not_scheduled', $context['error_code']);
+        self::assertArrayNotHasKey('dedupe_key', $context);
+        self::assertSame('Metric emission failed', $context['exception']->getMessage());
         self::assertInstanceOf(\Throwable::class, $context['exception']);
 
         return true;

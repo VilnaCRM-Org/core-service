@@ -263,6 +263,8 @@ final class OpenApiFactoryTest extends UnitTestCase
             ['x-sample' => ['foo' => 'bar']],
             $result->getExtensionProperties()
         );
+
+        $this->assertSame('3.1.0', $result->getOpenapi());
     }
 
     public function testInvokePreservesExistingWebhooks(): void

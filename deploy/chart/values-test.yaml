@@ -1,15 +1,19 @@
 # The test cluster, namespace core-service-test (docs/platform.md lists what must exist first).
 sealedSecret:
   enabled: true
-  # Replace each value with the output of kubeseal for this cluster and namespace.
+  # scripts/chart/seal_values.py makes and seals every value (docs/platform.md, "Credentials").
   encryptedData:
     APP_SECRET: AgPlaceholderReplaceWithKubesealOutput
-    DATABASE_URL: AgPlaceholderReplaceWithKubesealOutput
-    REDIS_URL: AgPlaceholderReplaceWithKubesealOutput
+    DATABASE_PASSWORD: AgPlaceholderReplaceWithKubesealOutput
+    VALKEY_PASSWORD: AgPlaceholderReplaceWithKubesealOutput
 
 migration:
-  # Sealed for the name core-db-migrate: the password of that login.
+  # Sealed for the name core-db-migrate: the password of that login, a copy of its own.
   encryptedPassword: AgPlaceholderReplaceWithKubesealOutput
+
+gatewayRoutes:
+  host: api.vilnacrmtest.com
+  origins: ['https://app.vilnacrmtest.com']
 
 gate:
   enabled: true
@@ -27,5 +31,11 @@ vilna-service:
       - analysis:
           templates:
             - templateName: canary-health
+  routeRegister:
+    gatewayUrl: http://iam-control.api-gateway-test.svc:8081
   config:
     LOG_LEVEL: info
+    LOG_ENVIRONMENT: test
+    # The public key of user-service in this cluster, the one of `jwt.publicKeys` in the values of the API gateway.
+    JWT_PUBLIC_KEYSET: >-
+      {"keys":[{"kty":"RSA","use":"sig","alg":"RS256","n":"pIBvP8AYCHmMaSP3gNpRmyZMIoLpibxsCOuSd4U40nI5sG_ayD6PwTKobhA-WaJJBF660ieTyvcxtCI1WqYnmmdfR7i0was08zytr7wwfId7Cl0RWGNmrbI8mI-96XnL_wuOeEtQJ2pUMLWlwgUYcENtufUDedGRbtiyyKrUJydYu_GxoTKVDh0HXsbloWrFo4dJ-NR1UmNgOG9dfdkOCayhxeueLPLH-Xe4d3x6BmxdZfOTj_MM1BnYcZm87pv69bUDmbb-rNOhpeZee7cwLtqGfSEmhj4jO22ypYB9HQzvtS8aSMm3mAn-lA-c7mfv_zAXJiTZ8FBHTF7mGR3oDQ","e":"AQAB"}]}

@@ -4,9 +4,9 @@
 #   1. it holds no .env value, credential file, git, Composer or test, and PHP keeps its extensions loaded;
 #   2. it answers /ping with the restrictions of the pod: no capability, a read-only file system, an
 #      unprivileged user, no network, and only /tmp to write to;
-#   3. its access log holds no query string, also not the one of a redirect;
+#   3. its logs hold no query string, address in a path, header or token, and all lines of a request have its id;
 #   4. it migrates an empty database like the Job of the chart: the same restrictions, without
-#      APP_SECRET and REDIS_URL.
+#      APP_SECRET and REDIS_URL. Then the login of the service can read and write rows, and only that.
 set -euo pipefail
 image="${1:?usage: scripts/check-image.sh <image>}"
 
@@ -34,6 +34,8 @@ TOKEN="$("${root}/scripts/dev_token.py")"
 export TOKEN
 settings=(-e BUILD_DIGEST=sha256:check \
   -e TRUSTED_PROXIES=127.0.0.1 -e MESSAGE_BROKER_ADDRESS= \
+  -e CUSTOMER_CACHE_COLLECTION_TTL=60 -e CUSTOMER_CACHE_DETAIL_TTL=60 -e CUSTOMER_CACHE_LOOKUP_TTL=60 \
+  -e CUSTOMER_CACHE_NEGATIVE_LOOKUP_TTL=60 -e CUSTOMER_CACHE_REFERENCE_TTL=60 \
   -e CORE_TENANCY_MODE=single -e CORE_DEFAULT_TENANT_ID=01JKX8XGHV0000000000000000 \
   -e JWT_ISSUER=vilnacrm-user-service -e JWT_AUDIENCE=vilnacrm-api -e "JWT_PUBLIC_KEYSET=$(cat "${root}/.jwt/keyset.json")" \
   -e DOMAIN_EVENTS_TRANSPORT_DSN=sync:// -e FAILED_DOMAIN_EVENTS_TRANSPORT_DSN=sync:// \
@@ -64,17 +66,35 @@ fi
 location="$(docker exec -e TOKEN "${container}" php -r '
   $options = ["http" => ["follow_location" => 0, "ignore_errors" => true,
     "header" => ["X-Forwarded-Uri: /?phone=leak-check", "X-Original-Uri: /?phone=leak-check",
+      "Referer: https://crm.test/leak-check", "Cookie: a=leak-check", "User-Agent: leak-check",
+      "X-Request-Id: 019b5f0e-7c1a-7d3e-9f4a-000000000001",
       "Authorization: Bearer " . getenv("TOKEN")]]];
   file_get_contents("http://127.0.0.1:8080/api/customers/?phone=leak-check", false,
     stream_context_create($options));
-  echo implode("\n", preg_grep("/^location:/i", $http_response_header));')"
+  echo implode("\n", preg_grep("/^location:/i", $http_response_header));
+  $options["http"]["header"] = ["Authorization: Bearer leak-check.leak-check.leak-check",
+    "X-Request-Id: 019b5f0e-7c1a-7d3e-9f4a-000000000002"];
+  file_get_contents("http://127.0.0.1:8080/api/customers", false, stream_context_create($options));
+  foreach (["leak-check@x.io", "leak-check%40x.io", "0501234567-leak-check"] as $path) {
+    file_get_contents("http://127.0.0.1:8080/api/customers/" . $path, false, stream_context_create($options));
+  }')"
 if [[ "${location}" != *leak-check* ]]; then
   echo "check-image: no redirect of a trailing slash, so the log check proves nothing" >&2
   exit 1
 fi
 logs="$(docker logs "${container}" 2>&1)"
-if [[ "${logs}" != *'/api/customers/?REDACTED'* || "${logs}" == *leak-check* ]]; then
-  echo 'check-image: the access log holds a query string' >&2
+if [[ "${logs}" != *'/api/customers/?REDACTED'* || "${logs}" == *leak-check* || "${logs}" == *"${TOKEN}"* ]]; then
+  echo 'check-image: the logs hold a query string, an address in a path, a header or a token' >&2
+  exit 1
+fi
+if [[ "${logs}" == *'_ip":"127.0.0.1"'* ]]; then
+  echo 'check-image: the access log holds a full IP address' >&2
+  exit 1
+fi
+# Four refused requests, each with one line of PHP with the reason of the 401 and one of the access log.
+if [ "$(grep '"request_id":"019b5f0e-7c1a-7d3e-9f4a-000000000002"' <<<"${logs}" |
+  grep -cE '"level":"error"|"message":"handled request"')" != 8 ]; then
+  echo 'check-image: the lines of a refused request do not share its id' >&2
   exit 1
 fi
 
@@ -96,13 +116,15 @@ if [ -z "${ready:-}" ]; then
   echo 'check-image: the test database does not start' >&2
   exit 1
 fi
-docker run --rm "${restricted[@]}" --network "${network}" "${settings[@]}" \
-  -e 'DATABASE_URL=postgresql://core:check@database:5432/core?serverVersion=19&charset=utf8' \
-  "${image}" php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration
-tables="$(docker exec "${network}" psql -U core -Atc \
-  "SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename = 'customers'")"
-if [ "${tables}" != 1 ]; then
-  echo 'check-image: the migration created no table' >&2
+migration=(--rm "${restricted[@]}" --network "${network}" "${settings[@]}"
+  -e 'DATABASE_URL=postgresql://core:check@database:5432/core?serverVersion=19&charset=utf8' "${image}")
+docker run "${migration[@]}" php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration
+docker exec "${network}" psql -q -U core -c 'CREATE ROLE "core-runtime" LOGIN'
+docker run "${migration[@]}" php bin/console app:database:grant-runtime-rights core-runtime
+rights="$(docker exec "${network}" psql -U core -Atc "SELECT string_agg(privilege_type, ',' ORDER BY privilege_type)
+  FROM information_schema.role_table_grants WHERE grantee = 'core-runtime' AND table_name = 'customers'")"
+if [ "${rights}" != DELETE,INSERT,SELECT,UPDATE ]; then
+  echo "check-image: the login of the service has the rights '${rights}'" >&2
   exit 1
 fi
 echo "check-image: ${image} is valid"

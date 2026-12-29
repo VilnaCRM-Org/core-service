@@ -69,14 +69,7 @@ spec:
           env:
             - name: WORKER_METRICS_FILE
               value: /run/worker/metrics
-            {{- range $key := .Values.credentials.keys }}
-            - name: {{ $key | quote }}
-              valueFrom:
-                secretKeyRef:
-                  name: {{ $.Values.credentials.secretName | quote }}
-                  key: {{ $key | quote }}
-            {{- end }}
-            {{- include "core-service.kafkaEnv" . | nindent 12 }}
+            {{- include "core-service.env" . | nindent 12 }}
           # The worker writes the file once a second, and waits for a slow message first.
           startupProbe:
             exec:
@@ -99,7 +92,7 @@ spec:
               mountPath: /tmp
             - name: metrics
               mountPath: /run/worker
-            - {{ include "core-service.kafkaMount" . | nindent 14 | trim }}
+            {{- include "core-service.mounts" . | nindent 12 }}
         # The worker has no port, so this one serves its file (decision C1 of the epic).
         - name: metrics
           image: {{ $image | quote }}
@@ -140,7 +133,7 @@ spec:
         - name: metrics
           emptyDir:
             sizeLimit: 16Mi
-        - {{ include "core-service.kafkaVolume" . | nindent 10 | trim }}
+        {{- include "core-service.volumes" . | nindent 8 }}
 {{- if .Values.observability.enabled }}
 ---
 apiVersion: v1
@@ -178,5 +171,6 @@ spec:
   endpoints:
     - port: metrics
       path: /metrics
+      followRedirects: false
 {{- end }}
 {{- end }}

@@ -1,0 +1,48 @@
+suite: routes in the API gateway
+templates: [service.yaml]
+release: { name: core-service, namespace: core-service-test }
+values: [../values-test.yaml]
+tests:
+  - it: registers nothing before the gateway may send requests here
+    documentSelector: { path: kind, value: Rollout }
+    asserts:
+      - lengthEqual: { path: spec.strategy.canary.steps, count: 2 }
+  - it: registers the routes after the whole canary, without the argument of the measurements
+    values: [values-routes.yaml]
+    documentSelector: { path: kind, value: Rollout }
+    asserts:
+      - lengthEqual: { path: spec.strategy.canary.steps, count: 4 }
+      - equal: { path: 'spec.strategy.canary.steps[2]', value: { setWeight: 100 } }
+      - equal:
+          path: 'spec.strategy.canary.steps[3]'
+          value: { analysis: { templates: [{ templateName: route-register }] } }
+      - equal: { path: 'spec.strategy.canary.steps[1].analysis.args[0].name', value: canary-hash }
+  - it: runs only what the admission policy of the platform admits, against the gateway of test
+    values: [values-routes.yaml]
+    documentSelector: { path: metadata.name, value: route-register }
+    asserts:
+      - equal:
+          path: 'spec.metrics[0].provider.job.spec.template.spec.containers[0].command'
+          value: [/app/service, route-register]
+      - equal:
+          path: 'spec.metrics[0].provider.job.spec.template.spec.containers[0].image'
+          value: ghcr.io/vilnacrm-org/api-gateway-service@sha256:bbd2f9466441471d5e0f754017eacb1f5644f449fca1ffc55a1861924af1a3d3
+      - contains:
+          path: 'spec.metrics[0].provider.job.spec.template.spec.containers[0].env'
+          content:
+            { name: ROUTE_GATEWAY_URL, value: 'http://iam-control.api-gateway-test.svc:8081' }
+      - equal:
+          path: 'spec.metrics[0].provider.job.spec.template.spec.priorityClassName'
+          value: vilna-test
+      - equal:
+          path: 'spec.metrics[0].provider.job.spec.template.spec.containers[0].resources.limits'
+          value: { cpu: 200m, memory: 128Mi }
+  - it: names the public host and the web application of the environment, and no placeholder
+    values: [values-routes.yaml]
+    documentSelector: { path: metadata.name, value: core-service-routes }
+    asserts:
+      - matchRegex: { path: 'data["routes.json"]', pattern: '"host":"api\.vilnacrmtest\.com"' }
+      - matchRegex:
+          { path: 'data["routes.json"]', pattern: '"origins":\["https://app\.vilnacrmtest\.com"\]' }
+      - matchRegex: { path: 'data["routes.json"]', pattern: '"upstream":"core-service"' }
+      - notMatchRegex: { path: 'data["routes.json"]', pattern: 'UPSTREAM|example\.test' }

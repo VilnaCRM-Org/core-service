@@ -40,8 +40,9 @@ final readonly class OfrepFeatureFlagResolver implements FeatureFlagResolverInte
             return $this->evaluate($flag, $userId) === true;
         } catch (ExceptionInterface $exception) {
             $this->logger->warning('The feature flag is off, because the relay gave no answer', [
+                'error_code' => 'flag_relay_unavailable',
                 'flag' => $flag,
-                'exception_class' => $exception::class,
+                'exception' => $exception,
             ]);
 
             return false;

@@ -30,16 +30,55 @@ tests:
           path: spec.template.spec.containers[0].env
           content:
             {
-              name: DATABASE_URL,
-              valueFrom: { secretKeyRef: { name: core-service, key: DATABASE_URL } },
+              name: DATABASE_PASSWORD,
+              valueFrom: { secretKeyRef: { name: core-service, key: DATABASE_PASSWORD } },
             }
       - contains:
           path: spec.template.spec.containers[0].env
           content:
-            { name: REDIS_URL, valueFrom: { secretKeyRef: { name: core-service, key: REDIS_URL } } }
+            {
+              name: VALKEY_PASSWORD,
+              valueFrom: { secretKeyRef: { name: core-service, key: VALKEY_PASSWORD } },
+            }
+  - it: connects with its own login over checked TLS, and names each password before the URL that repeats it
+    documentSelector: { path: kind, value: Rollout }
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].env[2].name', value: DATABASE_PASSWORD }
+      - equal: { path: 'spec.template.spec.containers[0].env[3].name', value: VALKEY_PASSWORD }
+      - equal:
+          path: 'spec.template.spec.containers[0].env[4]'
+          value:
+            name: DATABASE_URL
+            value: postgresql://core-service:$(DATABASE_PASSWORD)@pg-rw.databases.svc:5432/core?sslmode=verify-full&sslrootcert=/etc/databases-ca/ca.crt&serverVersion=19&charset=utf8
+      - equal:
+          path: 'spec.template.spec.containers[0].env[5]'
+          value:
+            name: REDIS_URL
+            value: rediss://core-service:$(VALKEY_PASSWORD)@valkey-0.valkey-test.svc.cluster.local:6379/0?timeout=1&read_timeout=1&ssl[cafile]=/etc/valkey-ca/ca.crt
+      - contains:
+          path: spec.template.spec.volumes
+          content: { name: databases-ca, configMap: { name: databases-ca } }
+      - contains:
+          path: spec.template.spec.volumes
+          content: { name: valkey-ca, configMap: { name: valkey-ca } }
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: { name: databases-ca, mountPath: /etc/databases-ca, readOnly: true }
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: { name: valkey-ca, mountPath: /etc/valkey-ca, readOnly: true }
+  - it: asks the Sentinels of production for the primary, with the login of the service
+    values: [../values-prod.yaml]
+    documentSelector: { path: kind, value: Rollout }
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_URL
+            value: rediss://core-service:$(VALKEY_PASSWORD)@valkey-sentinel.valkey.svc.cluster.local:26379/0?timeout=1&read_timeout=1&ssl[cafile]=/etc/valkey-ca/ca.crt&sentinel=valkey&auth[]=core-service&auth[]=$(VALKEY_PASSWORD)
   - it: restarts the pods when a sealed value changes
     set:
-      sealedSecret.encryptedData.DATABASE_URL: AgAnotherSealedValueOfTheSameKey
+      sealedSecret.encryptedData.DATABASE_PASSWORD: AgAnotherSealedValueOfTheSameKey
     documentSelector: { path: kind, value: Rollout }
     asserts:
       - notEqual:
@@ -102,3 +141,11 @@ tests:
             - *analysis
             - setWeight: 50
             - *analysis
+  - it: limits the CPU and the memory of the pod
+    documentSelector: { path: kind, value: Rollout }
+    asserts:
+      - equal:
+          {
+            path: 'spec.template.spec.containers[0].resources.limits',
+            value: { cpu: '1', memory: 384Mi },
+          }

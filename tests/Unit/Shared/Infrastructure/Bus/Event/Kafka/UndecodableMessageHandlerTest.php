@@ -55,6 +55,7 @@ final class UndecodableMessageHandlerTest extends UnitTestCase
         $logger->expects(self::once())->method('error')->with(
             'A message that cannot be decoded was taken out of its topic',
             [
+                'error_code' => 'message_undecodable',
                 'topic' => 'events',
                 'partition' => 1,
                 'offset' => 7,

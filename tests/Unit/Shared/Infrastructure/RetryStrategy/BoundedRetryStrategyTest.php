@@ -222,7 +222,10 @@ final class BoundedRetryStrategyTest extends UnitTestCase
     public function testMetricsFailureDoesNotChangeRetryDecision(): void
     {
         $this->logger->expects(self::exactly(2))->method('warning')
-            ->with('Failed to emit a retry metric', self::arrayHasKey('exception_class'));
+            ->with('Failed to emit a retry metric', self::logicalAnd(
+                self::arrayHasKey('exception'),
+                self::callback(static fn (array $context): bool => $context['error_code'] === 'metric_failed')
+            ));
         $this->metricsEmitter->failOnNextCall();
 
         $this->assertTrue($this->retryStrategy->isRetryable(

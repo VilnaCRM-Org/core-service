@@ -221,8 +221,8 @@ final class CacheInvalidationDoctrineEventListenerTest extends UnitTestCase
     {
         return $context['operation'] === 'cache.invalidation.error'
             && $context['source'] === 'orm_change_set'
-            && $context['error'] === 'cache backend failed'
-            && isset($context['dedupe_key'])
+            && $context['exception']->getMessage() === 'cache backend failed'
+            && ! isset($context['dedupe_key'])
             && $context['exception'] instanceof \Throwable;
     }
 
@@ -235,7 +235,7 @@ final class CacheInvalidationDoctrineEventListenerTest extends UnitTestCase
             && $context['source'] === 'orm_change_set'
             && $context['cache_operation'] === CacheInvalidationRule::OPERATION_CREATED
             && $context['entity_class'] === \stdClass::class
-            && $context['error'] === 'resolver failed'
+            && $context['exception']->getMessage() === 'resolver failed'
             && $context['exception'] instanceof \Throwable;
     }
 }

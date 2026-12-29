@@ -12,7 +12,7 @@ tests:
       - equal: { path: 'metadata.annotations["argocd.argoproj.io/sync-wave"]', value: '-1' }
       - equal: { path: spec.template.spec.priorityClassName, value: vilna-test }
       - equal:
-          path: spec.template.spec.containers[0].image
+          path: spec.template.spec.initContainers[0].image
           value: ghcr.io/vilnacrm-org/core-service@sha256:1111111111111111111111111111111111111111111111111111111111111111
   - it: opens its Secret before the Job starts
     documentSelector: { path: kind, value: SealedSecret }
@@ -23,25 +23,70 @@ tests:
     documentSelector: { path: kind, value: Job }
     asserts:
       - contains:
-          path: spec.template.spec.containers[0].env
+          path: spec.template.spec.initContainers[0].env
           content:
             {
               name: DATABASE_PASSWORD,
               valueFrom: { secretKeyRef: { name: core-db-migrate, key: DATABASE_PASSWORD } },
             }
       - contains:
-          path: spec.template.spec.containers[0].env
+          path: spec.template.spec.initContainers[0].env
           content:
             name: DATABASE_URL
-            value: postgresql://core-db-migrate:$(DATABASE_PASSWORD)@pg-rw.databases.svc:5432/core?sslmode=require&serverVersion=19&charset=utf8
+            value: postgresql://core-db-migrate:$(DATABASE_PASSWORD)@pg-rw.databases.svc:5432/core?sslmode=verify-full&sslrootcert=/etc/databases-ca/ca.crt&serverVersion=19&charset=utf8
       - notContains:
-          path: spec.template.spec.containers[0].env
+          path: spec.template.spec.initContainers[0].env
           content: { name: APP_SECRET }
           any: true
       - notContains:
-          path: spec.template.spec.containers[0].env
-          content: { name: REDIS_URL }
+          path: spec.template.spec.initContainers[0].env
+          content: { name: VALKEY_PASSWORD }
           any: true
+  - it: gives the login of the service its rights after the migrations, as the owner of the tables
+    documentSelector: { path: kind, value: Job }
+    asserts:
+      - lengthEqual: { path: spec.template.spec.initContainers, count: 1 }
+      - lengthEqual: { path: spec.template.spec.containers, count: 1 }
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value: [php, bin/console, 'app:database:grant-runtime-rights', core-service]
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_URL
+            value: postgresql://core-db-migrate:$(DATABASE_PASSWORD)@pg-rw.databases.svc:5432/core?sslmode=verify-full&sslrootcert=/etc/databases-ca/ca.crt&serverVersion=19&charset=utf8
+  - it: gives no rights where one login owns the tables and serves
+    documentSelector: { path: kind, value: Job }
+    values: [../values-local.yaml]
+    set:
+      sealedSecret.enabled: false
+    asserts:
+      - notExists: { path: spec.template.spec.initContainers }
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value:
+            [
+              php,
+              bin/console,
+              'doctrine:migrations:migrate',
+              --no-interaction,
+              --allow-no-migration,
+            ]
+  - it: has another name in every release and removes only a Job that succeeded
+    documentSelector: { path: kind, value: Job }
+    set:
+      vilna-service.image.digest: sha256:1111111111111111111111111111111111111111111111111111111111111111
+    asserts:
+      - matchRegex: { path: metadata.name, pattern: '^core-service-migrate-[0-9a-f]{10}$' }
+      - equal:
+          path: 'metadata.annotations["argocd.argoproj.io/hook-delete-policy"]'
+          value: HookSucceeded,BeforeHookCreation
+      - equal: { path: spec.ttlSecondsAfterFinished, value: 86400 }
+  - it: refuses a server whose certificate nobody checks
+    set:
+      database.caConfigMap: ''
+    asserts:
+      - failedTemplate: { errorPattern: database.caConfigMap is missing }
   - it: reaches the databases only and gets no request of the service
     documentSelector: { path: kind, value: Job }
     asserts:
@@ -57,7 +102,7 @@ tests:
     documentSelector: { path: kind, value: Job }
     asserts:
       - equal:
-          path: spec.template.spec.containers[0].securityContext
+          path: spec.template.spec.initContainers[0].securityContext
           value:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

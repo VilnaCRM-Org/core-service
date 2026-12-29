@@ -1,9 +1,17 @@
 # A local cluster of the platform with Tilt (deploy/Tiltfile). Create the Secret `core-service`
-# there by hand, with DATABASE_PASSWORD for the migration Job; it needs no seal.
+# there by hand, with APP_SECRET, DATABASE_PASSWORD and VALKEY_PASSWORD; it needs no seal.
 # To accept the tokens of `make dev-token`, set `vilna-service.config.JWT_PUBLIC_KEYSET` to the content
 # of .jwt/keyset.json. Without it every request gets 401.
+database:
+  username: core
+  caConfigMap: ''
+
+valkey:
+  address: valkey-0.valkey.svc.cluster.local:6379
+  caConfigMap: ''
+
 migration:
-  # One PostgreSQL without a pooler, so one Secret is enough.
+  # One login that owns the tables, so one Secret is enough and there are no rights to give.
   secretName: core-service
   username: core
 

@@ -1,0 +1,4 @@
+# The registration of the routes, which is off today, for `make chart-test`. No environment uses this file.
+vilna-service:
+  routeRegister:
+    enabled: true

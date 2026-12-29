@@ -11,6 +11,8 @@ parameters:
   app.customer_cache.negative_lookup_ttl: '%env(int:CUSTOMER_CACHE_NEGATIVE_LOOKUP_TTL)%'
   # The lowest level that production writes to stderr; `notice` holds the audit lines
   env(LOG_LEVEL): 'notice'
+  # The `env` of every production log line
+  env(LOG_ENVIRONMENT): 'local'
   # Only an environment with Kafka sets these (docs/advanced-configuration.md).
   env(KAFKA_BOOTSTRAP_SERVERS): ''
   env(KAFKA_SECURITY_PROTOCOL): ''
@@ -156,6 +158,10 @@ services:
     class: Redis
     factory: ['Symfony\Component\Cache\Adapter\RedisAdapter', 'createConnection']
     arguments: ['%env(resolve:REDIS_URL)%', { lazy: true }]
+
+  App\Shared\Infrastructure\Observability\Formatter\JsonLogFormatter:
+    arguments:
+      $environment: '%env(LOG_ENVIRONMENT)%'
 
   App\Shared\Infrastructure\EventListener\CacheConnectionListener:
     arguments:

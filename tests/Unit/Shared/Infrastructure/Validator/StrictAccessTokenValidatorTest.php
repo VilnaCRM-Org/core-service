@@ -87,8 +87,8 @@ final class StrictAccessTokenValidatorTest extends UnitTestCase
     public function testARefusalIsLoggedWithItsReason(): void
     {
         $error = new TypeError();
-        $malformed = ['reason' => 'Malformed token.', 'cause' => $error];
-        $noRoles = ['reason' => 'The token names no roles.', 'cause' => null];
+        $malformed = ['reason' => 'Malformed token.', 'exception' => $error];
+        $noRoles = ['reason' => 'The token names no roles.', 'exception' => null];
 
         $this->refusalOf($this->failingValidator($error, $this->expectLog($malformed)), 'token');
         $this->refusalOf($this->validator($this->badge(), $this->expectLog($noRoles)), 'token');
@@ -102,7 +102,7 @@ final class StrictAccessTokenValidatorTest extends UnitTestCase
         $logger = $this->createMock(LoggerInterface::class);
         $logger->expects(self::once())
             ->method('warning')
-            ->with('The token was refused', $context);
+            ->with('The token was refused', ['error_code' => 'access_token_refused'] + $context);
 
         return $logger;
     }

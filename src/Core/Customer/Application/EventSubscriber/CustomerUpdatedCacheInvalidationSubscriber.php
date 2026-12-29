@@ -73,13 +73,14 @@ final readonly class CustomerUpdatedCacheInvalidationSubscriber implements
         ]);
     }
 
-    private function logFailure(CustomerUpdatedEvent $event, string $error): void
+    private function logFailure(CustomerUpdatedEvent $event, ?\Throwable $error = null): void
     {
         $this->logger->warning('Cache invalidation failed after customer update', [
             'event_id' => $event->eventId(),
+            'error_code' => 'cache_invalidation_failed',
             'operation' => 'cache.invalidation.error',
             'reason' => 'customer_updated',
-            'error' => $error,
+            'exception' => $error,
         ]);
     }
 
@@ -114,7 +115,7 @@ final readonly class CustomerUpdatedCacheInvalidationSubscriber implements
         try {
             return $this->invalidateThroughHandler($event);
         } catch (\Throwable $e) {
-            $this->logFailure($event, $e->getMessage());
+            $this->logFailure($event, $e);
 
             return false;
         }
@@ -125,7 +126,7 @@ final readonly class CustomerUpdatedCacheInvalidationSubscriber implements
         bool $handled
     ): bool {
         if (! $handled) {
-            $this->logFailure($event, 'Shared cache invalidation handler returned false');
+            $this->logFailure($event);
         }
 
         return $handled;
@@ -146,7 +147,7 @@ final readonly class CustomerUpdatedCacheInvalidationSubscriber implements
     private function invalidateDirectly(CustomerUpdatedEvent $event): void
     {
         if ($this->cache->invalidateTags($this->buildTagsToInvalidate($event)) !== true) {
-            $this->logFailure($event, 'Tag invalidation returned false');
+            $this->logFailure($event);
 
             return;
         }
@@ -159,7 +160,7 @@ final readonly class CustomerUpdatedCacheInvalidationSubscriber implements
         try {
             $this->invalidateDirectly($event);
         } catch (\Throwable $e) {
-            $this->logFailure($event, $e->getMessage());
+            $this->logFailure($event, $e);
         }
     }
 }

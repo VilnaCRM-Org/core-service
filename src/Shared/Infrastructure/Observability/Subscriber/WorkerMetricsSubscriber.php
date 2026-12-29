@@ -50,8 +50,8 @@ final class WorkerMetricsSubscriber
             );
         } catch (Throwable $exception) {
             $this->logger->error('Failed to write the metrics of the worker', [
-                'exception_class' => $exception::class,
-                'error' => $exception->getMessage(),
+                'error_code' => 'metric_failed',
+                'exception' => $exception,
             ]);
         }
     }

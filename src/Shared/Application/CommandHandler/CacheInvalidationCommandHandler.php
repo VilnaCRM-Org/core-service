@@ -76,10 +76,10 @@ final readonly class CacheInvalidationCommandHandler implements CommandHandlerIn
     private function logInvalidationReturnedFalse(CacheInvalidationCommand $command): void
     {
         $this->logger->warning('Cache invalidation returned false', [
+            'error_code' => 'cache_invalidation_refused',
             'operation' => 'cache.invalidation.error',
             'context' => $command->context(),
             'source' => $command->source(),
-            'dedupe_key' => $command->dedupeKey(),
         ]);
     }
 
@@ -88,11 +88,10 @@ final readonly class CacheInvalidationCommandHandler implements CommandHandlerIn
         Throwable $e
     ): void {
         $this->logger->warning('Cache invalidation failed', [
+            'error_code' => 'cache_invalidation_failed',
             'operation' => 'cache.invalidation.error',
             'context' => $command->context(),
             'source' => $command->source(),
-            'dedupe_key' => $command->dedupeKey(),
-            'error' => $e->getMessage(),
             'exception' => $e,
         ]);
     }
@@ -122,11 +121,10 @@ final readonly class CacheInvalidationCommandHandler implements CommandHandlerIn
         Throwable $e
     ): void {
         $this->logger->warning('Cache refresh scheduling failed', [
+            'error_code' => 'cache_refresh_not_scheduled',
             'operation' => 'cache.refresh.schedule_error',
             'context' => $refreshCommand->context(),
             'family' => $refreshCommand->family(),
-            'dedupe_key' => $refreshCommand->dedupeKey(),
-            'error' => $e->getMessage(),
             'exception' => $e,
         ]);
     }

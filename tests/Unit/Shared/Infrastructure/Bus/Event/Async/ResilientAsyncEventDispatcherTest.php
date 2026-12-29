@@ -284,8 +284,9 @@ final class ResilientAsyncEventDispatcherTest extends UnitTestCase
         self::assertSame($event->eventId(), $capturedContext['event_id']);
         self::assertSame(TestDomainEvent::class, $capturedContext['event_type']);
         self::assertSame($event->eventName(), $capturedContext['event_name']);
-        self::assertSame('Broker unavailable', $capturedContext['error']);
-        self::assertSame(\RuntimeException::class, $capturedContext['exception_class']);
+        self::assertSame('Broker unavailable', $capturedContext['exception']->getMessage());
+        self::assertSame('event_not_dispatched', $capturedContext['error_code']);
+        self::assertSame(\RuntimeException::class, $capturedContext['exception']::class);
     }
 
     public function testLogsWarningWhenMetricEmissionFails(): void
@@ -316,8 +317,8 @@ final class ResilientAsyncEventDispatcherTest extends UnitTestCase
         $event = new TestDomainEvent('aggregate-123', 'event-456');
         $dispatcher->dispatch($event);
 
-        self::assertArrayHasKey('error', $capturedContext);
-        self::assertSame('Metric emission failed', $capturedContext['error']);
+        self::assertSame('Metric emission failed', $capturedContext['exception']->getMessage());
+        self::assertSame('metric_failed', $capturedContext['error_code']);
     }
 
     private function envelopeFactory(): DomainEventEnvelopeFactory

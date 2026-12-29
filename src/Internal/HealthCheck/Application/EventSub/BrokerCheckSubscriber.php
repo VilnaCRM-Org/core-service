@@ -40,7 +40,8 @@ final class BrokerCheckSubscriber extends BaseHealthCheckSubscriber
 
         if ($error !== null) {
             $this->logger->warning('Health check degraded: the message broker is unreachable', [
-                'error' => $error,
+                'error_code' => 'broker_unreachable',
+                'detail' => $error,
             ]);
         }
     }

@@ -75,7 +75,8 @@ final class OfrepFeatureFlagResolverTest extends UnitTestCase
             $logger->expects($this->once())->method('warning')->with(
                 'The feature flag is off, because the relay gave no answer',
                 $this->callback(static fn (array $context): bool => $context['flag'] === 'core-service.flag'
-                    && is_string($context['exception_class']))
+                    && $context['error_code'] === 'flag_relay_unavailable'
+                    && $context['exception'] instanceof \Throwable)
             );
 
             self::assertFalse((new OfrepFeatureFlagResolver(

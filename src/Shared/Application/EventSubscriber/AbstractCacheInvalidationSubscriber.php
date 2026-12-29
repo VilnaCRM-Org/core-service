@@ -40,10 +40,10 @@ abstract readonly class AbstractCacheInvalidationSubscriber implements
             ));
         } catch (\Throwable $e) {
             $this->logger->warning('Domain-event cache invalidation failed', [
+                'error_code' => 'cache_invalidation_failed',
                 'operation' => 'cache.invalidation.error',
                 'cache_operation' => $operation,
                 'context' => $context,
-                'error' => $e->getMessage(),
                 'exception' => $e,
             ]);
         }

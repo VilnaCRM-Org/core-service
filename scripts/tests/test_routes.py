@@ -24,3 +24,8 @@ def test_the_routes_are_the_api_without_health_and_reference_data_writes():
         assert route["enforcement"] == "enforce"
         assert route["service"] == "core-service"
         assert route["cors"]["methods"] == route["methods"]
+
+
+def test_the_chart_registers_the_same_routes():
+    copy = ROOT / "deploy/chart/files/routes.json"
+    assert copy.read_bytes() == (ROOT / "deploy/routes/core-service.json").read_bytes()

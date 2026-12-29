@@ -48,12 +48,13 @@ final class WorkerMetricsSubscriberTest extends UnitTestCase
 
     public function testAFullDiskDoesNotStopTheWorker(): void
     {
+        $failure = new IOException('disk full');
         $filesystem = $this->createMock(Filesystem::class);
-        $filesystem->method('dumpFile')->willThrowException(new IOException('disk full'));
+        $filesystem->method('dumpFile')->willThrowException($failure);
         $logger = $this->createMock(LoggerInterface::class);
         $logger->expects(self::once())->method('error')->with(
             'Failed to write the metrics of the worker',
-            ['exception_class' => IOException::class, 'error' => 'disk full']
+            ['error_code' => 'metric_failed', 'exception' => $failure]
         );
 
         $this->subscriber('/run/metrics', $filesystem, new MockClock(), $logger)

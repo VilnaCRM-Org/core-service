@@ -71,7 +71,7 @@ Limits of this design:
 
 ## Audit Log
 
-Each change of a customer, a type or a status writes one JSON log line with the level `notice` and the message `audit`:
+Each change of a customer, a type or a status writes one JSON log line with the level `info` and the message `audit`. These fields are in its `context`:
 
 | Field                     | Meaning                                                                     |
 | ------------------------- | --------------------------------------------------------------------------- |
@@ -81,6 +81,20 @@ Each change of a customer, a type or a status writes one JSON log line with the 
 | `tenant_id`               | The tenant of the change                                                    |
 
 The line never says what was written, so it holds no personal data of a customer. A failed write leaves no line, and neither does a read. The service changes these records only through the entity manager; a change by SQL or by a bulk query would leave no line either. The lines live as long as the logs of the platform; they are not protected against an administrator of the cluster. `LOG_LEVEL` must be `notice` or lower, as in the chart.
+
+## Safe Logging
+
+The logs hold no token, password, e-mail address, name, phone number, full IP address, header or body of a request. Three layers see to this:
+
+1. **The code.** `make logging-guard`, which runs with `make psalm` in every pull request, reads each logger call in `src/`. The message is fixed text and the context is written out at the call. Keys such as `email`, `token` or `body` are refused, and so are values that are the text of an exception, a stack trace, a dump of an object, a joined text, or a variable or property with such a name. It follows a value through the variables of one function, not further. A warning or an error needs a stable `error_code` that the [runbook](operational.md#error-codes) explains.
+2. **The writer.** `JsonLogFormatter` writes an exception as its class, the code of the database and its place in the code, never its text: a broken unique index, for example, quotes the e-mail address. Only a missing setting and a refused connection to the database or to Valkey keep their text, because it says what to repair. It takes tokens, passwords, addresses, phone numbers and query strings out of every other text, shortens an IP address to `203.0.x.x`, and cuts a value to 200 characters. So the messages of Symfony and of the libraries are covered too.
+3. **The access log.** Caddy writes no header at all, no query string, no part of a path that looks like an e-mail address, a phone number or a token, and only the first 16 bits of an IPv4 and 32 bits of an IPv6 address.
+
+Every line of PHP is one JSON object with `time`, `level` (`debug`, `info`, `warn` or `error`), `service`, `env`, `message` and, where they exist, `error_code`, `request_id`, `trace_id` and `context`. The access log has the same names for the time, level, service, environment, message and request id. `LOG_ENVIRONMENT` sets `env`.
+
+The gateway sends the `X-Request-Id`. A UUID, which the gateway makes, a ULID and 32 hex digits are kept. Every other value is replaced by a new id, so a client cannot write a name or a number into the logs with it. The gateway keeps more forms of a client, so its log can have another id for such a request; the answer holds the one of this service. Lines that belong to no request share one id for each process.
+
+**Limits:** the patterns of the writer find what has a known form. They cannot find a name, or a password with spaces and without quotes, in a free text; the first layer keeps those out of the code. Also, a command that a person or a Job runs in the console prints an error with its text. The migration Job works on the schema, not on the rows of customers. A migration that changes rows must not put their content into an error.
 
 ## Personal Data in Messages
 

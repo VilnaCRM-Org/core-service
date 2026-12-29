@@ -13,8 +13,8 @@ KUBECONFORM_IMAGE=ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1
 KUBERNETES_VERSION=1.32.0
 CRD_SCHEMAS='https://raw.githubusercontent.com/datreeio/CRDs-catalog/949aa8790a8382b195262b7b0655f7c91989fb62/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
 # The admission checker of bootstrap-infrastructure. Raise both values together.
-CHECKER_COMMIT=caf8b9e9f6796e8dcf684f681eb6f73360b67bdc
-CHECKER_SHA256=59fcbc0a9343501ab35fa8edddcdf98c26cfd0b305230a62021fa41a4fb1b107
+CHECKER_COMMIT=6f98b78257dcdfcb7ad6a30b4d2ce6a0e67753f2
+CHECKER_SHA256=a5c1809abb8f5d698858bfe5a1430449a3c48d71695ffffe9b2bf9d8c5b9588a
 
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 # shellcheck source=scripts/chart/tools.sh
@@ -46,8 +46,8 @@ curl --fail --silent --show-error --location --proto '=https' --retry 6 --max-ti
   "https://raw.githubusercontent.com/VilnaCRM-Org/bootstrap-infrastructure/${CHECKER_COMMIT}/scripts/platform_chart_admission.py"
 sha256sum --check --strict --status <<< "${CHECKER_SHA256}  ${checker}"
 
-# With and without Kafka, the dashboard and the other parts that are off today.
-for target in test:core-service-test prod:core-service test:core-service-test:kafka prod:core-service:kafka; do
+# With and without the parts that are off today: Kafka with the dashboard, and the registration of the routes.
+for target in {test:core-service-test,prod:core-service}{,:kafka,:routes}; do
   IFS=: read -r env namespace variant <<< "${target}"
   rendered="${work}/${env}.yaml"
   values=(--values "values-${env}.yaml")
@@ -55,7 +55,7 @@ for target in test:core-service-test prod:core-service test:core-service-test:ka
   "${helm[@]}" template core-service . --namespace "${namespace}" "${values[@]}" > "${rendered}"
   "${run[@]}" "${KUBECONFORM_IMAGE}" -strict -summary -kubernetes-version "${KUBERNETES_VERSION}" \
     -schema-location default -schema-location "${CRD_SCHEMAS}" < "${rendered}" || fail "kubeconform, ${target}"
-  # The checker exits 1 on its accepted finding, so platform_check.py judges the output.
+  # platform_check.py prints the findings of the checker with its own.
   python3 -I "${checker}" check - --namespace "${namespace}" < "${rendered}" > "${work}/findings" 2>&1 || true
   python3 scripts/chart/platform_check.py --env "${env}" --findings "${work}/findings" < "${rendered}" \
     || fail "the platform refuses the render, ${target}"

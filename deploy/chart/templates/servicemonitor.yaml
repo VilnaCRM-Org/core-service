@@ -10,11 +10,14 @@ spec:
   selector:
     matchLabels:
       {{- include "vilna-service.selectorLabels" (dict "root" . "v" (index .Values "vilna-service")) | nindent 6 }}
+  # `followRedirects: false` on each: the policy vilna-tenancy-metrics refuses an endpoint without it.
   endpoints:
     # Requests, latencies and PHP threads, from the web server.
     - port: metrics
       path: /metrics
+      followRedirects: false
     # The business metrics, from the application.
     - port: metrics
       path: /metrics/app
+      followRedirects: false
 {{- end }}

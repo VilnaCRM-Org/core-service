@@ -254,7 +254,7 @@ final class ApiEndpointBusinessMetricsSubscriberTest extends UnitTestCase
             ->with(
                 'Event subscriber execution failed',
                 self::callback(static function (array $context): bool {
-                    return str_contains($context['error'], 'Metrics emission failed');
+                    return str_contains($context['exception']->getMessage(), 'Metrics emission failed');
                 })
             );
 

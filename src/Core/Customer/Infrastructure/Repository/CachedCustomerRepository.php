@@ -92,7 +92,7 @@ final class CachedCustomerRepository implements CustomerRepositoryInterface
                 $cacheMiss
             );
         } catch (\Throwable $e) {
-            $this->logCacheError($cacheKey, $e);
+            $this->logCacheError($e);
 
             // Graceful fallback to database on cache failure
             return $this->inner->find($id, $lockMode, $lockVersion);
@@ -132,13 +132,12 @@ final class CachedCustomerRepository implements CustomerRepositoryInterface
             );
             $this->logHitWhenLoadedFromCache(
                 $cacheMiss,
-                $cacheKey,
                 CustomerCachePolicyCollection::FAMILY_LOOKUP
             );
 
             return $customer;
         } catch (\Throwable $e) {
-            $this->logCacheError($cacheKey, $e);
+            $this->logCacheError($e);
 
             return $this->inner->findByEmail($email);
         }
@@ -227,7 +226,6 @@ final class CachedCustomerRepository implements CustomerRepositoryInterface
         );
         $this->logHitWhenLoadedFromCache(
             $cacheMiss,
-            $cacheKey,
             CustomerCachePolicyCollection::FAMILY_DETAIL
         );
 
@@ -251,7 +249,6 @@ final class CachedCustomerRepository implements CustomerRepositoryInterface
                 $id,
                 $lockMode,
                 $lockVersion,
-                $cacheKey,
                 $policy,
                 $cacheMiss
             ),
@@ -268,7 +265,6 @@ final class CachedCustomerRepository implements CustomerRepositoryInterface
         mixed $id,
         int $lockMode,
         ?int $lockVersion,
-        string $cacheKey,
         array $policy,
         bool &$cacheMiss
     ): callable {
@@ -276,7 +272,6 @@ final class CachedCustomerRepository implements CustomerRepositoryInterface
             $id,
             $lockMode,
             $lockVersion,
-            $cacheKey,
             $policy,
             &$cacheMiss
         ): ?Customer {
@@ -286,7 +281,6 @@ final class CachedCustomerRepository implements CustomerRepositoryInterface
                 $id,
                 $lockMode,
                 $lockVersion,
-                $cacheKey,
                 $item,
                 $policy
             );
@@ -302,7 +296,6 @@ final class CachedCustomerRepository implements CustomerRepositoryInterface
         mixed $id,
         int $lockMode,
         ?int $lockVersion,
-        string $cacheKey,
         ItemInterface $item,
         array $policy
     ): ?Customer {
@@ -310,7 +303,6 @@ final class CachedCustomerRepository implements CustomerRepositoryInterface
         $item->tag($this->cachePolicies()->tags($policy, "customer.{$id}"));
 
         $this->logger->info('Cache miss - loading customer from database', [
-            'cache_key' => $cacheKey,
             'customer_id' => $id,
             'operation' => 'cache.miss',
             'context' => CustomerCachePolicyCollection::CONTEXT,
@@ -333,7 +325,6 @@ final class CachedCustomerRepository implements CustomerRepositoryInterface
     ): ?Customer {
         $loader = function (ItemInterface $item) use (
             $email,
-            $cacheKey,
             $policy,
             &$cacheMiss
         ): ?Customer {
@@ -341,7 +332,6 @@ final class CachedCustomerRepository implements CustomerRepositoryInterface
 
             return $this->loadCustomerByEmail(
                 $email,
-                $cacheKey,
                 $item,
                 $policy
             );
@@ -361,7 +351,6 @@ final class CachedCustomerRepository implements CustomerRepositoryInterface
      */
     private function loadCustomerByEmail(
         string $email,
-        string $cacheKey,
         ItemInterface $item,
         array $policy
     ): ?Customer {
@@ -382,7 +371,6 @@ final class CachedCustomerRepository implements CustomerRepositoryInterface
         ));
 
         $this->logger->info('Cache miss - loading customer by email', [
-            'cache_key' => $cacheKey,
             'operation' => 'cache.miss',
             'context' => CustomerCachePolicyCollection::CONTEXT,
             'family' => $effectivePolicy['family'],
@@ -394,19 +382,18 @@ final class CachedCustomerRepository implements CustomerRepositoryInterface
     /**
      * Log cache errors for observability
      */
-    private function logCacheError(string $cacheKey, \Throwable $e): void
+    private function logCacheError(\Throwable $e): void
     {
         $this->logger->error('Cache error - falling back to database', [
-            'cache_key' => $cacheKey,
-            'error' => $e->getMessage(),
+            'error_code' => 'cache_unavailable',
+            'exception' => $e,
             'operation' => 'cache.error',
         ]);
     }
 
-    private function logCacheHit(string $cacheKey, string $family): void
+    private function logCacheHit(string $family): void
     {
         $this->logger->info('Cache hit - returning customer from cache', [
-            'cache_key' => $cacheKey,
             'operation' => 'cache.hit',
             'context' => CustomerCachePolicyCollection::CONTEXT,
             'family' => $family,
@@ -415,14 +402,13 @@ final class CachedCustomerRepository implements CustomerRepositoryInterface
 
     private function logHitWhenLoadedFromCache(
         bool $cacheMiss,
-        string $cacheKey,
         string $family
     ): void {
         if ($cacheMiss) {
             return;
         }
 
-        $this->logCacheHit($cacheKey, $family);
+        $this->logCacheHit($family);
     }
 
     private function cachePolicies(): CustomerCachePolicyCollection
@@ -437,8 +423,8 @@ final class CachedCustomerRepository implements CustomerRepositoryInterface
         } catch (\Throwable $e) {
             $this->logger->warning('Customer lookup failed before deleteByEmail', [
                 'operation' => 'customer.delete.lookup_failed',
-                'email_hash' => $this->cacheKeyBuilder->hashEmail($email),
-                'error' => $e->getMessage(),
+                'error_code' => 'customer_lookup_failed',
+                'exception' => $e,
             ]);
 
             return null;
@@ -452,8 +438,9 @@ final class CachedCustomerRepository implements CustomerRepositoryInterface
         } catch (\Throwable $e) {
             $this->logger->warning('Customer lookup failed before deleteById', [
                 'operation' => 'customer.delete.lookup_failed',
-                'customer_id_hash' => hash('sha256', (string) $id),
-                'error' => $e->getMessage(),
+                'customer_id' => $id,
+                'error_code' => 'customer_lookup_failed',
+                'exception' => $e,
             ]);
 
             return null;
@@ -480,17 +467,18 @@ final class CachedCustomerRepository implements CustomerRepositoryInterface
                 return;
             }
 
-            $this->logCacheInvalidationFailure('Tag invalidation returned false');
+            $this->logCacheInvalidationFailure();
         } catch (\Throwable $e) {
-            $this->logCacheInvalidationFailure($e->getMessage());
+            $this->logCacheInvalidationFailure($e);
         }
     }
 
-    private function logCacheInvalidationFailure(string $error): void
+    private function logCacheInvalidationFailure(?\Throwable $error = null): void
     {
         $this->logger->warning('Cache invalidation failed after customer deletion', [
+            'error_code' => 'cache_invalidation_failed',
             'operation' => 'cache.invalidation.error',
-            'error' => $error,
+            'exception' => $error,
         ]);
     }
 
@@ -511,8 +499,8 @@ final class CachedCustomerRepository implements CustomerRepositoryInterface
         } catch (Throwable $e) {
             $this->logger->warning('Shared cache invalidation failed after customer deletion', [
                 'operation' => 'cache.invalidation.error',
+                'error_code' => 'cache_invalidation_failed',
                 'source' => 'repository_fallback',
-                'error' => $e->getMessage(),
                 'exception' => $e,
             ]);
 

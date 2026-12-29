@@ -6,11 +6,14 @@
   "required": [
     "canaryHealth",
     "credentials",
+    "database",
     "gate",
+    "gatewayRoutes",
     "kafka",
     "migration",
     "observability",
     "sealedSecret",
+    "valkey",
     "vilna-service"
   ],
   "properties": {
@@ -20,7 +23,10 @@
     "credentials": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["secretName", "keys"],
+      "required": [
+        "secretName",
+        "keys"
+      ],
       "properties": {
         "secretName": {
           "type": "string",
@@ -40,7 +46,10 @@
     "sealedSecret": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["enabled", "encryptedData"],
+      "required": [
+        "enabled",
+        "encryptedData"
+      ],
       "properties": {
         "enabled": {
           "type": "boolean"
@@ -57,7 +66,14 @@
     "migration": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["enabled", "secretName", "host", "username", "database", "deadlineSeconds"],
+      "required": [
+        "enabled",
+        "secretName",
+        "host",
+        "username",
+        "deadlineSeconds",
+        "resources"
+      ],
       "properties": {
         "enabled": {
           "type": "boolean"
@@ -75,10 +91,6 @@
           "type": "string",
           "pattern": "^[a-z][a-z0-9-]*$"
         },
-        "database": {
-          "type": "string",
-          "pattern": "^[a-z][a-z0-9-]*$"
-        },
         "encryptedPassword": {
           "$ref": "#/$defs/sealed"
         },
@@ -86,6 +98,9 @@
           "type": "integer",
           "minimum": 30,
           "maximum": 3600
+        },
+        "resources": {
+          "$ref": "#/$defs/resources"
         }
       }
     },
@@ -134,7 +149,11 @@
     "observability": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["enabled", "dashboards", "scaleOut"],
+      "required": [
+        "enabled",
+        "dashboards",
+        "scaleOut"
+      ],
       "properties": {
         "enabled": {
           "type": "boolean"
@@ -142,7 +161,9 @@
         "dashboards": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["enabled"],
+          "required": [
+            "enabled"
+          ],
           "properties": {
             "enabled": {
               "type": "boolean"
@@ -152,7 +173,11 @@
         "scaleOut": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["enabled", "databaseNamespace", "databaseCluster"],
+          "required": [
+            "enabled",
+            "databaseNamespace",
+            "databaseCluster"
+          ],
           "properties": {
             "enabled": {
               "type": "boolean"
@@ -172,7 +197,13 @@
     "gate": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["enabled", "image", "deadlineSeconds", "maxP95Milliseconds", "resources"],
+      "required": [
+        "enabled",
+        "image",
+        "deadlineSeconds",
+        "maxP95Milliseconds",
+        "resources"
+      ],
       "properties": {
         "enabled": {
           "type": "boolean"
@@ -195,19 +226,28 @@
           "type": "string"
         },
         "resources": {
-          "type": "object"
+          "$ref": "#/$defs/resources"
         }
       }
     },
     "vilna-service": {
       "description": "Rules of this service on top of the library's own schema.",
       "type": "object",
-      "required": ["name", "image", "config", "commonLabels"],
+      "required": [
+        "name",
+        "image",
+        "config",
+        "commonLabels",
+        "resources"
+      ],
       "properties": {
         "commonLabels": {
           "description": "Who answers for the service and who pays for it. The standard labels come from the templates.",
           "type": "object",
-          "required": ["vilna.io/cost-center", "vilna.io/owner"],
+          "required": [
+            "vilna.io/cost-center",
+            "vilna.io/owner"
+          ],
           "propertyNames": {
             "not": {
               "pattern": "^(app\\.kubernetes\\.io|helm\\.sh)/"
@@ -246,13 +286,30 @@
               "const": false
             }
           }
+        },
+        "resources": {
+          "$ref": "#/$defs/resources"
+        },
+        "routeRegister": {
+          "type": "object",
+          "properties": {
+            "resources": {
+              "$ref": "#/$defs/resources"
+            }
+          }
         }
       }
     },
     "kafka": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["enabled", "bootstrapServers", "username", "caConfigMap", "worker"],
+      "required": [
+        "enabled",
+        "bootstrapServers",
+        "username",
+        "caConfigMap",
+        "worker"
+      ],
       "properties": {
         "enabled": {
           "type": "boolean"
@@ -273,17 +330,22 @@
         "worker": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["replicas", "memoryLimit", "resources", "metricsResources"],
+          "required": [
+            "replicas",
+            "memoryLimit",
+            "resources",
+            "metricsResources"
+          ],
           "properties": {
             "memoryLimit": {
               "type": "string",
               "pattern": "^[0-9]+M$"
             },
             "resources": {
-              "type": "object"
+              "$ref": "#/$defs/resources"
             },
             "metricsResources": {
-              "type": "object"
+              "$ref": "#/$defs/resources"
             },
             "replicas": {
               "type": "integer",
@@ -307,6 +369,98 @@
           }
         }
       }
+    },
+    "database": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "host",
+        "username",
+        "name",
+        "caConfigMap"
+      ],
+      "properties": {
+        "host": {
+          "description": "A Service of CloudNativePG in the cluster. Any other host would get the password.",
+          "type": "string",
+          "pattern": "^pg-(rw|pooler)\\.databases\\.svc(\\.cluster\\.local)?$"
+        },
+        "username": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "caConfigMap": {
+          "type": "string",
+          "pattern": "^([a-z0-9][a-z0-9-]*)?$"
+        }
+      }
+    },
+    "valkey": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "address",
+        "sentinel",
+        "username",
+        "caConfigMap",
+        "connectTimeout",
+        "readTimeout"
+      ],
+      "properties": {
+        "address": {
+          "description": "A server of the cluster. Any other host would get the password.",
+          "type": "string",
+          "pattern": "^[a-z0-9-]+\\.valkey(-test)?\\.svc\\.cluster\\.local:(6379|26379)$"
+        },
+        "sentinel": {
+          "type": "string",
+          "pattern": "^([a-z0-9][a-z0-9-]*)?$"
+        },
+        "username": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "caConfigMap": {
+          "type": "string",
+          "pattern": "^([a-z0-9][a-z0-9-]*)?$"
+        },
+        "connectTimeout": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 5
+        },
+        "readTimeout": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 5
+        }
+      }
+    },
+    "gatewayRoutes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "host",
+        "origins"
+      ],
+      "properties": {
+        "host": {
+          "type": "string",
+          "pattern": "^([a-z0-9-]+(\\.[a-z0-9-]+)+)?$"
+        },
+        "origins": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^https://[a-z0-9-]+(\\.[a-z0-9-]+)+$"
+          }
+        }
+      }
     }
   },
   "$defs": {
@@ -317,6 +471,53 @@
     "duration": {
       "type": "string",
       "pattern": "^[1-9][0-9]*[smh]$"
+    },
+    "resources": {
+      "description": "No container without a limit of CPU and memory.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "requests",
+        "limits"
+      ],
+      "properties": {
+        "requests": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "cpu",
+            "memory"
+          ],
+          "properties": {
+            "cpu": {
+              "type": "string",
+              "minLength": 1
+            },
+            "memory": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "cpu",
+            "memory"
+          ],
+          "properties": {
+            "cpu": {
+              "type": "string",
+              "minLength": 1
+            },
+            "memory": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
     }
   }
 }

@@ -28,7 +28,8 @@ final class CacheCheckSubscriber extends BaseHealthCheckSubscriber
             $this->cache->get('health_check', fn () => $this->cacheMissHandler());
         } catch (\Throwable $exception) {
             $this->logger->warning('Health check degraded: the cache is unavailable', [
-                'error' => $exception->getMessage(),
+                'error_code' => 'cache_unavailable',
+                'exception' => $exception,
             ]);
         }
     }

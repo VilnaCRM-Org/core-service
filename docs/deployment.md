@@ -8,7 +8,7 @@ Core Service runs as a PHP/Symfony application with these required dependencies:
 
 - PHP application container
 - An HTTP edge that ends TLS: the container serves plain HTTP on port 8080
-- PostgreSQL 19 for customers, customer types, and customer statuses, behind a transaction-mode connection pooler
+- PostgreSQL 19 for customers, customer types, and customer statuses. A transaction-mode connection pooler in front of it is possible; the clusters connect directly
 - Valkey (or Redis) for cache storage
 - Kafka for asynchronous work; without it `sync://` handles every message inside the request
 - Structurizr workspace service for architecture diagrams when enabled
@@ -37,7 +37,7 @@ Required production values include:
 - `FAILED_CACHE_REFRESH_TRANSPORT_DSN`
 - `CUSTOMER_CACHE_DETAIL_TTL`, `CUSTOMER_CACHE_LOOKUP_TTL`, `CUSTOMER_CACHE_COLLECTION_TTL`, `CUSTOMER_CACHE_REFERENCE_TTL` and `CUSTOMER_CACHE_NEGATIVE_LOOKUP_TTL`
 
-The service has no default for any of them: a missing one fails the first request that needs it. For the chart, the image sets `APP_ENV`, a Secret holds `APP_SECRET`, `DATABASE_URL` and `REDIS_URL`, and `deploy/chart/values.yaml` sets the others. The `KAFKA_*` variables are needed only with a `kafka://` address. The service refuses a `KAFKA_SASL_PASSWORD` unless `KAFKA_SECURITY_PROTOCOL` is `sasl_ssl`, so the password never leaves it without encryption.
+The service has no default for any of them: a missing one fails the first request that needs it. For the chart, the image sets `APP_ENV`, a Secret holds `APP_SECRET` and the two passwords, from which the chart builds `DATABASE_URL` and `REDIS_URL` ([platform.md](platform.md#credentials)), and `deploy/chart/values.yaml` sets the others. The `KAFKA_*` variables are needed only with a `kafka://` address. The service refuses a `KAFKA_SASL_PASSWORD` unless `KAFKA_SECURITY_PROTOCOL` is `sasl_ssl`, so the password never leaves it without encryption.
 
 The production image holds none of these values. It runs as an unprivileged user with a read-only file system and writes only to `/tmp`. `make image-check IMAGE=<reference>` proves both.
 
@@ -74,7 +74,13 @@ In production, run the migrations once per release, before the new version start
 DATABASE_URL="$DIRECT_DATABASE_URL" php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration
 ```
 
-`DIRECT_DATABASE_URL` stands for the URL of the primary, which the chart builds for its migration Job from `migration.host` and the password in a Secret of its own ([platform.md](platform.md#database-migrations)). The `DATABASE_URL` of the application points at the pooler, which migrations must not use; see [database.md](database.md#connection-pooling). Do not run destructive schema-drop commands against production databases.
+`DIRECT_DATABASE_URL` stands for the URL of the primary, which the chart builds for its migration Job from `migration.host` and the password in a Secret of its own ([platform.md](platform.md#database-migrations)). The application can use a pooler, which migrations must not; see [database.md](database.md#connection-pooling). When the application has a login of its own, give it its rights after the migrations, with the same URL:
+
+```bash
+DATABASE_URL="$DIRECT_DATABASE_URL" php bin/console app:database:grant-runtime-rights core-service
+```
+
+Do not run destructive schema-drop commands against production databases.
 
 With Kafka, the topics of `deploy/kafka/topics.yaml` must exist before the first message; the service never creates one. The login needs the rights that [platform.md](platform.md#messages) lists.
 

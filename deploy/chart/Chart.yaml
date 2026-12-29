@@ -7,5 +7,5 @@ version: 0.1.0
 appVersion: '0.1.0'
 dependencies:
   - name: vilna-service
-    version: 0.8.0
+    version: 0.14.0
     repository: oci://ghcr.io/vilnacrm-org/charts

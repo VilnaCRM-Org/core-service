@@ -13,6 +13,9 @@ use ArrayObject;
 
 final class OpenApiFactory implements OpenApiFactoryInterface
 {
+    /** The published version of the contract, whatever version API Platform prefers. */
+    private const VERSION = '3.1.0';
+
     /** @var list<EndpointFactoryInterface> */
     private array $endpointFactories;
 
@@ -73,7 +76,7 @@ final class OpenApiFactory implements OpenApiFactoryInterface
     private function normalizeOpenApi(OpenApi $openApi): OpenApi
     {
         return $this->extensionsApplier->apply(
-            new OpenApi(
+            (new OpenApi(
                 $openApi->getInfo(),
                 $openApi->getServers(),
                 $openApi->getPaths(),
@@ -83,7 +86,7 @@ final class OpenApiFactory implements OpenApiFactoryInterface
                 $openApi->getExternalDocs(),
                 $openApi->getJsonSchemaDialect(),
                 $this->normalizeWebhooks($openApi->getWebhooks())
-            ),
+            ))->withOpenapi(self::VERSION),
             $openApi->getExtensionProperties()
         );
     }
