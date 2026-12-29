@@ -1,0 +1,314 @@
+{
+  "routes": [
+    {
+      "anonymous": false,
+      "bodyLimitBytes": 65536,
+      "cors": {
+        "allowCredentials": true,
+        "headers": [
+          "Accept",
+          "Authorization",
+          "Content-Type",
+          "X-Correlation-Id",
+          "X-Request-Id"
+        ],
+        "maxAgeSeconds": 3600,
+        "methods": [
+          "GET"
+        ],
+        "origins": [
+          "https://crm.example.test"
+        ]
+      },
+      "enforcement": "enforce",
+      "idleTimeoutMs": 60000,
+      "methods": [
+        "GET"
+      ],
+      "pathPattern": "/api/customers",
+      "requestTimeoutMs": 30000,
+      "retryPolicy": "none",
+      "service": "core-service",
+      "upstreamId": "UPSTREAM"
+    },
+    {
+      "anonymous": false,
+      "bodyLimitBytes": 65536,
+      "cors": {
+        "allowCredentials": true,
+        "headers": [
+          "Accept",
+          "Authorization",
+          "Content-Type",
+          "X-Correlation-Id",
+          "X-Request-Id"
+        ],
+        "maxAgeSeconds": 3600,
+        "methods": [
+          "POST"
+        ],
+        "origins": [
+          "https://crm.example.test"
+        ]
+      },
+      "enforcement": "enforce",
+      "idleTimeoutMs": 60000,
+      "methods": [
+        "POST"
+      ],
+      "pathPattern": "/api/customers",
+      "requestTimeoutMs": 30000,
+      "retryPolicy": "none",
+      "service": "core-service",
+      "upstreamId": "UPSTREAM"
+    },
+    {
+      "anonymous": false,
+      "bodyLimitBytes": 65536,
+      "cors": {
+        "allowCredentials": true,
+        "headers": [
+          "Accept",
+          "Authorization",
+          "Content-Type",
+          "X-Correlation-Id",
+          "X-Request-Id"
+        ],
+        "maxAgeSeconds": 3600,
+        "methods": [
+          "GET"
+        ],
+        "origins": [
+          "https://crm.example.test"
+        ]
+      },
+      "enforcement": "enforce",
+      "idleTimeoutMs": 60000,
+      "methods": [
+        "GET"
+      ],
+      "pathPattern": "/api/customers/{ulid}",
+      "requestTimeoutMs": 30000,
+      "retryPolicy": "none",
+      "service": "core-service",
+      "upstreamId": "UPSTREAM"
+    },
+    {
+      "anonymous": false,
+      "bodyLimitBytes": 65536,
+      "cors": {
+        "allowCredentials": true,
+        "headers": [
+          "Accept",
+          "Authorization",
+          "Content-Type",
+          "X-Correlation-Id",
+          "X-Request-Id"
+        ],
+        "maxAgeSeconds": 3600,
+        "methods": [
+          "PUT"
+        ],
+        "origins": [
+          "https://crm.example.test"
+        ]
+      },
+      "enforcement": "enforce",
+      "idleTimeoutMs": 60000,
+      "methods": [
+        "PUT"
+      ],
+      "pathPattern": "/api/customers/{ulid}",
+      "requestTimeoutMs": 30000,
+      "retryPolicy": "none",
+      "service": "core-service",
+      "upstreamId": "UPSTREAM"
+    },
+    {
+      "anonymous": false,
+      "bodyLimitBytes": 65536,
+      "cors": {
+        "allowCredentials": true,
+        "headers": [
+          "Accept",
+          "Authorization",
+          "Content-Type",
+          "X-Correlation-Id",
+          "X-Request-Id"
+        ],
+        "maxAgeSeconds": 3600,
+        "methods": [
+          "DELETE"
+        ],
+        "origins": [
+          "https://crm.example.test"
+        ]
+      },
+      "enforcement": "enforce",
+      "idleTimeoutMs": 60000,
+      "methods": [
+        "DELETE"
+      ],
+      "pathPattern": "/api/customers/{ulid}",
+      "requestTimeoutMs": 30000,
+      "retryPolicy": "none",
+      "service": "core-service",
+      "upstreamId": "UPSTREAM"
+    },
+    {
+      "anonymous": false,
+      "bodyLimitBytes": 65536,
+      "cors": {
+        "allowCredentials": true,
+        "headers": [
+          "Accept",
+          "Authorization",
+          "Content-Type",
+          "X-Correlation-Id",
+          "X-Request-Id"
+        ],
+        "maxAgeSeconds": 3600,
+        "methods": [
+          "PATCH"
+        ],
+        "origins": [
+          "https://crm.example.test"
+        ]
+      },
+      "enforcement": "enforce",
+      "idleTimeoutMs": 60000,
+      "methods": [
+        "PATCH"
+      ],
+      "pathPattern": "/api/customers/{ulid}",
+      "requestTimeoutMs": 30000,
+      "retryPolicy": "none",
+      "service": "core-service",
+      "upstreamId": "UPSTREAM"
+    },
+    {
+      "anonymous": false,
+      "bodyLimitBytes": 65536,
+      "cors": {
+        "allowCredentials": true,
+        "headers": [
+          "Accept",
+          "Authorization",
+          "Content-Type",
+          "X-Correlation-Id",
+          "X-Request-Id"
+        ],
+        "maxAgeSeconds": 3600,
+        "methods": [
+          "GET"
+        ],
+        "origins": [
+          "https://crm.example.test"
+        ]
+      },
+      "enforcement": "enforce",
+      "idleTimeoutMs": 60000,
+      "methods": [
+        "GET"
+      ],
+      "pathPattern": "/api/customer_statuses",
+      "requestTimeoutMs": 30000,
+      "retryPolicy": "none",
+      "service": "core-service",
+      "upstreamId": "UPSTREAM"
+    },
+    {
+      "anonymous": false,
+      "bodyLimitBytes": 65536,
+      "cors": {
+        "allowCredentials": true,
+        "headers": [
+          "Accept",
+          "Authorization",
+          "Content-Type",
+          "X-Correlation-Id",
+          "X-Request-Id"
+        ],
+        "maxAgeSeconds": 3600,
+        "methods": [
+          "GET"
+        ],
+        "origins": [
+          "https://crm.example.test"
+        ]
+      },
+      "enforcement": "enforce",
+      "idleTimeoutMs": 60000,
+      "methods": [
+        "GET"
+      ],
+      "pathPattern": "/api/customer_statuses/{ulid}",
+      "requestTimeoutMs": 30000,
+      "retryPolicy": "none",
+      "service": "core-service",
+      "upstreamId": "UPSTREAM"
+    },
+    {
+      "anonymous": false,
+      "bodyLimitBytes": 65536,
+      "cors": {
+        "allowCredentials": true,
+        "headers": [
+          "Accept",
+          "Authorization",
+          "Content-Type",
+          "X-Correlation-Id",
+          "X-Request-Id"
+        ],
+        "maxAgeSeconds": 3600,
+        "methods": [
+          "GET"
+        ],
+        "origins": [
+          "https://crm.example.test"
+        ]
+      },
+      "enforcement": "enforce",
+      "idleTimeoutMs": 60000,
+      "methods": [
+        "GET"
+      ],
+      "pathPattern": "/api/customer_types",
+      "requestTimeoutMs": 30000,
+      "retryPolicy": "none",
+      "service": "core-service",
+      "upstreamId": "UPSTREAM"
+    },
+    {
+      "anonymous": false,
+      "bodyLimitBytes": 65536,
+      "cors": {
+        "allowCredentials": true,
+        "headers": [
+          "Accept",
+          "Authorization",
+          "Content-Type",
+          "X-Correlation-Id",
+          "X-Request-Id"
+        ],
+        "maxAgeSeconds": 3600,
+        "methods": [
+          "GET"
+        ],
+        "origins": [
+          "https://crm.example.test"
+        ]
+      },
+      "enforcement": "enforce",
+      "idleTimeoutMs": 60000,
+      "methods": [
+        "GET"
+      ],
+      "pathPattern": "/api/customer_types/{ulid}",
+      "requestTimeoutMs": 30000,
+      "retryPolicy": "none",
+      "service": "core-service",
+      "upstreamId": "UPSTREAM"
+    }
+  ]
+}

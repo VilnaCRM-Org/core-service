@@ -1,7 +1,8 @@
 {{- if .Values.gate.enabled }}
-{{- $g := .Values.gate }}
 {{- $v := index .Values "vilna-service" }}
 {{- $name := printf "%s-gate" $v.name }}
+{{- $script := .Files.Get "files/gate.js" }}
+{{- $spec := include "core-service.gateSpec" . }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -11,23 +12,35 @@ metadata:
     {{- include "core-service.labels" . | nindent 4 }}
 data:
   gate.js: |-
-    {{- .Files.Get "files/gate.js" | nindent 4 }}
+    {{- $script | nindent 4 }}
 ---
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: {{ $name | quote }}
+  # Another name in every release: with a fixed one, Argo CD can read the result of an earlier Job
+  # (VilnaCRM-Org/bootstrap-infrastructure#923).
+  name: {{ include "vilna-service.hookname" (dict "root" . "name" $name "spec" (cat $script $spec)) | quote }}
   namespace: {{ .Release.Namespace | quote }}
   labels:
     {{- include "core-service.labels" . | nindent 4 }}
   annotations:
     # Argo CD starts it when the rollout is healthy. A failure fails the sync; it rolls nothing back.
     argocd.argoproj.io/hook: PostSync
-    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/hook-delete-policy: HookSucceeded,BeforeHookCreation
+{{ $spec }}
+{{- end }}
+
+{{/* Apart from the rest, because the name of the Job has a hash of it. */}}
+{{- define "core-service.gateSpec" -}}
+{{- $g := .Values.gate -}}
+{{- $v := index .Values "vilna-service" -}}
+{{- $name := printf "%s-gate" $v.name -}}
 spec:
   # One attempt: a gate that passes on the second try hides a flaky release.
   backoffLimit: 0
   activeDeadlineSeconds: {{ $g.deadlineSeconds }}
+  # A failed Job stays for a day.
+  ttlSecondsAfterFinished: 86400
   template:
     metadata:
       # Not the labels of the service, which would route requests to this pod. It needs no egress
@@ -80,4 +93,4 @@ spec:
         - name: scripts
           configMap:
             name: {{ $name | quote }}
-{{- end }}
+{{- end -}}

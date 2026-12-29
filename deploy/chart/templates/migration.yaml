@@ -2,6 +2,7 @@
 {{- $m := .Values.migration }}
 {{- $v := index .Values "vilna-service" }}
 {{- $name := printf "%s-migrate" $v.name }}
+{{- $spec := include "core-service.migrationSpec" . }}
 {{- if eq $m.secretName .Values.credentials.secretName }}
 {{- if .Values.sealedSecret.enabled }}
 {{- fail "migration.secretName must not be credentials.secretName: the pods of the service would share the login that may change the schema" }}
@@ -31,7 +32,9 @@ spec:
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: {{ $name | quote }}
+  # Another name in every release: with a fixed one, Argo CD can read the result of an earlier Job, and a failed
+  # migration counts as done (VilnaCRM-Org/bootstrap-infrastructure#923).
+  name: {{ include "vilna-service.hookname" (dict "root" . "name" $name "spec" $spec) | quote }}
   namespace: {{ .Release.Namespace | quote }}
   labels:
     {{- include "core-service.labels" . | nindent 4 }}
@@ -40,17 +43,26 @@ metadata:
     # a PreSync Job of the first deploy would wait for it without end. The Rollout is in wave 0: it
     # changes only after this Job has succeeded, and a failure leaves the old version serving.
     argocd.argoproj.io/hook: Sync
-    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/hook-delete-policy: HookSucceeded,BeforeHookCreation
     argocd.argoproj.io/sync-wave: '-1'
+{{ $spec }}
+{{- end }}
+
+{{/* Apart from the rest, because the name of the Job has a hash of it. */}}
+{{- define "core-service.migrationSpec" -}}
+{{- $m := .Values.migration -}}
+{{- $v := index .Values "vilna-service" -}}
 spec:
   # Each migration runs in its own transaction, so a second try starts from a clean state.
   backoffLimit: 2
   activeDeadlineSeconds: {{ $m.deadlineSeconds }}
+  # A failed Job stays for a day.
+  ttlSecondsAfterFinished: 86400
   template:
     metadata:
       # Not the labels of the service, which would route requests to this pod.
       labels:
-        app.kubernetes.io/name: {{ $name | quote }}
+        app.kubernetes.io/name: {{ printf "%s-migrate" $v.name | quote }}
         app.kubernetes.io/part-of: vilnacrm
         {{- include "core-service.ownerLabels" . | nindent 8 }}
         vilna.io/egress-databases: 'true'
@@ -67,35 +79,60 @@ spec:
         runAsGroup: 33
         seccompProfile:
           type: RuntimeDefault
+      {{- $migrate := dict "root" . "name" "migrate" "command" (list "doctrine:migrations:migrate" "--no-interaction" "--allow-no-migration") }}
+      {{- if eq $m.username .Values.database.username }}
       containers:
-        - name: migrate
-          image: {{ printf "%s@%s" $v.image.repository (required "vilna-service.image.digest is missing" $v.image.digest) | quote }}
-          imagePullPolicy: IfNotPresent
-          args: [php, bin/console, 'doctrine:migrations:migrate', --no-interaction, --allow-no-migration]
-          # The ConfigMap of the service belongs to wave 0, so its values are repeated here.
-          env:
-            {{- range $key, $value := $v.config }}
-            - name: {{ $key | quote }}
-              value: {{ $value | quote }}
-            {{- end }}
-            - name: DATABASE_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: {{ $m.secretName | quote }}
-                  key: DATABASE_PASSWORD
-            # The primary itself, never the pooler (docs/database.md, "Migrations"). Kubernetes puts the
-            # password in, so the host is readable here and the schema of the values can check it.
-            - name: DATABASE_URL
-              value: {{ printf "postgresql://%s:$(DATABASE_PASSWORD)@%s:5432/%s?sslmode=require&serverVersion=19&charset=utf8" $m.username $m.host $m.database | quote }}
-          resources:
-            {{- toYaml $v.resources | nindent 12 }}
-          securityContext:
-            {{- include "vilna-service.containerSecurityContext" . | nindent 12 }}
-          volumeMounts:
-            - name: tmp
-              mountPath: /tmp
+        {{- include "core-service.migrationContainer" $migrate | nindent 8 }}
+      {{- else }}
+      initContainers:
+        {{- include "core-service.migrationContainer" $migrate | nindent 8 }}
+      # The login of the service owns nothing, so it gets its rights on each table here, new ones included.
+      containers:
+        {{- include "core-service.migrationContainer" (dict "root" . "name" "grant" "command" (list "app:database:grant-runtime-rights" .Values.database.username)) | nindent 8 }}
+      {{- end }}
       volumes:
         - name: tmp
           emptyDir:
             sizeLimit: 64Mi
-{{- end }}
+        {{- if .Values.database.caConfigMap }}
+        - name: databases-ca
+          configMap:
+            name: {{ .Values.database.caConfigMap | quote }}
+        {{- end }}
+{{- end -}}
+
+{{/* One console command with the login that owns the tables: (dict "root" . "name" "command"). */}}
+{{- define "core-service.migrationContainer" -}}
+{{- $m := .root.Values.migration -}}
+{{- $v := index .root.Values "vilna-service" -}}
+- name: {{ .name }}
+  image: {{ printf "%s@%s" $v.image.repository (required "vilna-service.image.digest is missing" $v.image.digest) | quote }}
+  imagePullPolicy: IfNotPresent
+  args: {{ concat (list "php" "bin/console") .command | toJson }}
+  # The ConfigMap of the service belongs to wave 0, so its values are repeated here.
+  env:
+    {{- range $key, $value := $v.config }}
+    - name: {{ $key | quote }}
+      value: {{ $value | quote }}
+    {{- end }}
+    - name: DATABASE_PASSWORD
+      valueFrom:
+        secretKeyRef:
+          name: {{ $m.secretName | quote }}
+          key: DATABASE_PASSWORD
+    # The primary itself, never the pooler (docs/database.md, "Migrations").
+    - name: DATABASE_URL
+      value: {{ include "core-service.databaseUrl" (dict "root" .root "host" $m.host "username" $m.username) | quote }}
+  resources:
+    {{- toYaml $m.resources | nindent 4 }}
+  securityContext:
+    {{- include "vilna-service.containerSecurityContext" .root | nindent 4 }}
+  volumeMounts:
+    - name: tmp
+      mountPath: /tmp
+    {{- if .root.Values.database.caConfigMap }}
+    - name: databases-ca
+      mountPath: /etc/databases-ca
+      readOnly: true
+    {{- end }}
+{{- end -}}

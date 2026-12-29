@@ -1,4 +1,8 @@
 {{- /* Every object of the library chart. Only its Rollout is changed (_helpers.tpl). */}}
+{{- $register := index .Values "vilna-service" "routeRegister" }}
+{{- if $register.enabled }}
+{{- $_ := set $register "routes" (include "core-service.gatewayRoutes" . | fromJson) }}
+{{- end }}
 {{- range $document := splitList "\n---\n" (include "vilna-service.all" .) }}
 {{- $object := fromYaml $document }}
 ---

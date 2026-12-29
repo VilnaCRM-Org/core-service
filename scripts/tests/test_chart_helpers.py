@@ -5,14 +5,11 @@ import pytest
 
 from chart import platform_check, readiness
 
-SEALED = "AD005 SealedSecret/core-service: bitnami.com/v1alpha1 SealedSecret is not an admitted kind"
-
-
 OWNED = {"app.kubernetes.io/part-of": "vilnacrm", "vilna.io/cost-center": "core-service", "vilna.io/owner": "platform"}
 
 
 def pod(priority="vilna-test", cpu="100m", memory="192Mi", labels=None, limit="384Mi"):
-    resources = {"requests": {"cpu": cpu, "memory": memory}, "limits": {"memory": limit}}
+    resources = {"requests": {"cpu": cpu, "memory": memory}, "limits": {"cpu": "1", "memory": limit}}
     return {"metadata": {"labels": {**OWNED, **(labels or {})}},
             "spec": {"priorityClassName": priority, "containers": [{"resources": resources}]}}
 
@@ -23,8 +20,8 @@ def rollout(**options):
 
 
 def test_a_deploy_within_the_limits_is_accepted():
-    job = {"apiVersion": "v1", "kind": "Job", "metadata": {"name": "gate", "labels": OWNED}, "spec": {"template": pod()}}
-    assert platform_check.check([rollout(labels={"vilna.io/egress-valkey": "true"}), job], "test", [SEALED]) == []
+    job = {"apiVersion": "v1", "kind": "Job", "metadata": {"name": "gate-0123456789", "labels": OWNED}, "spec": {"template": pod()}}
+    assert platform_check.check([rollout(labels={"vilna.io/egress-valkey": "true"}), job], "test", []) == []
 
 
 def worker(strategy="Recreate", **options):
@@ -62,9 +59,65 @@ def test_a_deploy_over_a_limit_is_refused(options, message):
 def test_what_the_platform_owns_or_refuses_is_reported():
     policy = {"kind": "NetworkPolicy", "metadata": {"name": "own"}}
     analysis = {"kind": "AnalysisTemplate", "metadata": {"name": "smoke"},
-                "spec": {"metrics": [{"name": "k6", "provider": {"job": {}}}]}}
+                "spec": {"metrics": [{"name": "k6", "provider": {"job": {"spec": {"template": pod(cpu="1m", memory="1Mi", limit="1Mi")}}}}]}}
     problems = platform_check.check([policy, analysis, rollout()], "test", ["AD001 Rollout/core-service: bad"])
     assert len(problems) == 3
+
+
+def route_job(image=platform_check.ROUTE_IMAGE, command=("/app/service", "route-register"), memory="64Mi"):
+    template = pod(cpu="50m", memory=memory, limit="128Mi")
+    template["spec"]["containers"][0].update(image=image, command=list(command))
+    return {"kind": "AnalysisTemplate", "metadata": {"name": "route-register"},
+            "spec": {"metrics": [{"name": "routes", "provider": {"job": {"spec": {"template": template}}}}]}}
+
+
+def test_the_job_that_registers_the_routes_is_admitted_and_counts_beside_the_canary():
+    assert platform_check.check([rollout(), route_job()], "test", []) == []
+    assert platform_check.check([rollout(), route_job(memory="129Mi")], "test", []) == [
+        "memory request (Mi): a deploy needs 513, the quota is 512"]
+
+
+@pytest.mark.parametrize("change", [{"image": "ghcr.io/vilnacrm-org/other@sha256:" + "0" * 64}, {"command": ["sh"]}])
+def test_another_job_of_the_canary_is_refused(change):
+    assert platform_check.check([rollout(), route_job(**change)], "test", []) == [
+        "AnalysisTemplate/route-register: the metric routes creates a Job, which the platform refuses"]
+
+
+
+def test_the_job_of_the_routes_has_no_other_container():
+    job = route_job()
+    for _, _, pod_template in platform_check.job_templates([job]):
+        pod_template["spec"]["initContainers"] = pod()["spec"]["containers"]
+    assert any("creates a Job" in line for line in platform_check.check([rollout(), job], "test", []))
+
+@pytest.mark.parametrize("place", ["containers", "initContainers"])
+@pytest.mark.parametrize("kind", ["cpu", "memory"])
+def test_a_container_without_a_limit_is_refused(place, kind):
+    item = rollout()
+    extra = copy.deepcopy(pod(cpu="1m", memory="1Mi", limit="1Mi")["spec"]["containers"][0])
+    del extra["resources"]["limits"][kind]
+    item["spec"]["template"]["spec"].setdefault(place, []).append({"name": "extra", **extra})
+    assert platform_check.check([item], "test", []) == [
+        f"Rollout/core-service: the container extra has no limit of {kind}"]
+
+
+def test_an_init_container_counts_only_above_the_others():
+    item = rollout()
+    item["spec"]["template"]["spec"]["initContainers"] = pod(memory="192Mi")["spec"]["containers"]
+    assert platform_check.check([item], "test", []) == []
+    item["spec"]["template"]["spec"]["initContainers"] = pod(memory="300Mi")["spec"]["containers"]
+    assert platform_check.check([item], "test", []) == ["memory request (Mi): a deploy needs 600, the quota is 512"]
+
+
+@pytest.mark.parametrize("endpoint", [{}, {"followRedirects": True}])
+def test_a_scraper_that_follows_redirects_is_refused(endpoint):
+    item = thing("ServiceMonitor", spec={"endpoints": [{"path": "/metrics", **endpoint}]})
+    assert planted(item) == ["ServiceMonitor/planted: /metrics follows redirects"]
+
+
+def test_a_hook_job_with_a_fixed_name_is_refused():
+    job = {"kind": "Job", "metadata": {"name": "core-service-migrate", "labels": OWNED}, "spec": {"template": pod()}}
+    assert planted(job) == ["Job/core-service-migrate: the name must end in the hash of the release"]
 
 
 def ready(sealed=None, keyset='{"keys": [{"kty": "RSA", "n": "AQAB", "e": "AQAB"}]}'):
@@ -75,7 +128,7 @@ def ready(sealed=None, keyset='{"keys": [{"kty": "RSA", "n": "AQAB", "e": "AQAB"
 
 def test_only_the_output_of_kubeseal_is_ready():
     sealed = "Ag" + "A" * 700
-    values = ready({"DATABASE_URL": sealed, "APP_SECRET": "AgPlaceholder"})
+    values = ready({"DATABASE_PASSWORD": sealed, "APP_SECRET": "AgPlaceholder"})
     assert readiness.findings(values) == ["sealedSecret.encryptedData.APP_SECRET is no output of kubeseal --raw"]
     complete = copy.deepcopy(values)
     complete["sealedSecret"]["encryptedData"].pop("APP_SECRET")

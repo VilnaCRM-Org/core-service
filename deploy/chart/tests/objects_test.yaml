@@ -5,15 +5,15 @@ tests:
   - it: refuses a sealed Secret without a key that the pod needs
     template: sealed-secret.yaml
     set:
-      credentials.keys: [APP_SECRET, DATABASE_URL, REDIS_URL, KAFKA_PASSWORD]
+      credentials.keys: [APP_SECRET, DATABASE_PASSWORD, VALKEY_PASSWORD, KAFKA_PASSWORD]
     asserts:
       - failedTemplate: { errorPattern: lacks KAFKA_PASSWORD }
   - it: refuses a sealed key that no pod reads
     template: sealed-secret.yaml
     set:
-      credentials.keys: [APP_SECRET, DATABASE_URL]
+      credentials.keys: [APP_SECRET, DATABASE_PASSWORD]
     asserts:
-      - failedTemplate: { errorPattern: has REDIS_URL }
+      - failedTemplate: { errorPattern: has VALKEY_PASSWORD }
   - it: refuses a plain value as a sealed one
     template: sealed-secret.yaml
     set:
@@ -26,6 +26,30 @@ tests:
       vilna-service.config.DATABASE_URL: postgresql://user:password@host/db
     asserts:
       - failedTemplate: { errorPattern: "invalid propertyName 'DATABASE_URL'" }
+  - it: refuses a container without a CPU limit
+    template: service.yaml
+    set:
+      vilna-service.resources.limits.cpu: null
+    asserts:
+      - failedTemplate: { errorPattern: limits }
+  - it: refuses a database outside the cluster, which would get the password
+    template: service.yaml
+    set:
+      database.host: pg-rw.example.com
+    asserts:
+      - failedTemplate: { errorPattern: database/host }
+  - it: refuses a cache outside the cluster, which would get the password
+    template: service.yaml
+    set:
+      valkey.address: valkey.example.com:6379
+    asserts:
+      - failedTemplate: { errorPattern: valkey/address }
+  - it: refuses a cache whose certificate nobody checks
+    template: service.yaml
+    set:
+      valkey.caConfigMap: ''
+    asserts:
+      - failedTemplate: { errorPattern: valkey.caConfigMap is missing }
   - it: refuses a public route
     template: service.yaml
     set:
@@ -50,6 +74,7 @@ tests:
       vilna-service.image.digest: sha256:1111111111111111111111111111111111111111111111111111111111111111
     asserts:
       - equal: { path: 'metadata.annotations["argocd.argoproj.io/hook"]', value: PostSync }
+      - matchRegex: { path: metadata.name, pattern: '^core-service-gate-[0-9a-f]{10}$' }
       - equal: { path: spec.backoffLimit, value: 0 }
       - equal: { path: spec.template.spec.restartPolicy, value: Never }
       - equal: { path: spec.template.spec.priorityClassName, value: vilna-test }
@@ -71,8 +96,8 @@ tests:
       - equal:
           path: spec.endpoints
           value:
-            - { port: metrics, path: /metrics }
-            - { port: metrics, path: /metrics/app }
+            - { port: metrics, path: /metrics, followRedirects: false }
+            - { port: metrics, path: /metrics/app, followRedirects: false }
   - it: looks for alerts in the namespace of the release only
     template: prometheusrule.yaml
     asserts:

@@ -3,11 +3,11 @@
 
 Usage: helm template ... | platform_check.py --env test|prod --findings FILE
 
-FILE is the output of the offline admission checker of bootstrap-infrastructure for the same render.
-It does not know SealedSecret, although services get their secrets as such, so this one finding is
-accepted. The rest is what the checker does not look at: the kinds that the chart may have, objects
-that keep data, rights in the cluster, Jobs of the Rollouts controller, priority classes, egress classes,
-the labels of the owner and the quota at the peak of a deploy.
+FILE is the output of the offline admission checker of bootstrap-infrastructure for the same render; each
+finding fails the check. The rest is what the checker does not look at: the kinds that the chart may have,
+objects that keep data, rights in the cluster, Jobs of the Rollouts controller, priority classes, egress
+classes, limits of each container, redirects of the metrics scraper, names of the hook Jobs, the labels of
+the owner and the quota at the peak of a deploy.
 
 Exit status: 0 clean, 1 findings.
 """
@@ -35,7 +35,12 @@ FORBIDDEN_VERBS = {"*", "bind", "escalate", "impersonate"}
 WORKLOADS = {"Deployment", "Job", "Rollout"}
 OWNER_LABELS = ("app.kubernetes.io/part-of", "vilna.io/cost-center", "vilna.io/owner")
 EGRESS_CLASSES = {"databases", "valkey", "kafka", "flags"}
-ACCEPTED = re.compile(r"^AD005 SealedSecret/\S+: bitnami\.com/v1alpha1 SealedSecret is not an admitted kind$")
+# The one Job of the Rollouts controller that the platform admits: `images.routes` in the values of its add-on
+# admission-policies.
+ROUTE_IMAGE = ("ghcr.io/vilnacrm-org/api-gateway-service"
+               "@sha256:bbd2f9466441471d5e0f754017eacb1f5644f449fca1ffc55a1861924af1a3d3")
+ROUTE_COMMAND = ["/app/service", "route-register"]
+HOOK_NAME = re.compile(r"-[0-9a-f]{10}$")
 
 
 def cpu(value):
@@ -50,20 +55,31 @@ def memory(value):
 
 
 def size(template):
-    """CPU request, memory request and memory limit of a pod, and the pod itself."""
-    total = [0.0, 0.0, 0.0, 1]
-    for container in template["spec"]["containers"]:
+    """CPU request, memory request and memory limit of a pod, and the pod itself. An init container runs alone, so
+    it counts only where it needs more than all others together."""
+    def needs(container):
         requests, limits = container["resources"]["requests"], container["resources"]["limits"]
-        total[0] += cpu(requests.get("cpu"))
-        total[1] += memory(requests.get("memory"))
-        total[2] += memory(limits.get("memory"))
-    return total
+        return [cpu(requests.get("cpu")), memory(requests.get("memory")), memory(limits.get("memory"))]
+
+    together = [sum(values) for values in zip(*map(needs, template["spec"]["containers"]))]
+    alone = [needs(container) for container in template["spec"].get("initContainers") or []]
+    return [*(max(values) for values in zip(together, *alone)), 1]
+
+
+def job_templates(items):
+    """The pods of the Jobs that an AnalysisTemplate creates, with the name of the template and of the metric."""
+    for item in items:
+        if item["kind"] == "AnalysisTemplate":
+            for metric in item["spec"]["metrics"]:
+                if "job" in metric["provider"]:
+                    yield item["metadata"]["name"], metric["name"], metric["provider"]["job"]["spec"]["template"]
 
 
 def peak(items):
     """The steady pods, one more pod of each Deployment that rolls, and the canary pods or the Job: the
-    Job starts when the canary has ended."""
+    Job starts when the canary has ended. A Job of the canary itself runs beside its pods."""
     steady, surge, extra = [0, 0, 0, 0], [0, 0, 0, 0], [[0, 0, 0, 0]]
+    beside = [max(values) for values in zip([0, 0, 0, 0], *(size(pod) for _, _, pod in job_templates(items)))]
     for item in items:
         if item["kind"] == "Job":
             extra.append(size(item["spec"]["template"]))
@@ -75,7 +91,8 @@ def peak(items):
         if item["kind"] == "Rollout":
             pod = size(item["spec"]["template"])
             steady = [have + item["spec"]["replicas"] * more for have, more in zip(steady, pod)]
-            extra.append([item["spec"]["strategy"]["canary"]["maxSurge"] * value for value in pod])
+            surging = item["spec"]["strategy"]["canary"]["maxSurge"]
+            extra.append([surging * value + more for value, more in zip(pod, beside)])
     return [have + more + max(values) for have, more, values in zip(steady, surge, zip(*extra))]
 
 
@@ -127,15 +144,49 @@ def unowned(items):
                     yield f"{item['kind']}/{item['metadata']['name']}: no label on the {place}: {', '.join(missing)}"
 
 
+def unlimited(items):
+    """Containers without a limit of CPU or memory."""
+    pods = [(f"{item['kind']}/{item['metadata']['name']}", item["spec"]["template"])
+            for item in items if item["kind"] in WORKLOADS]
+    pods += [(f"AnalysisTemplate/{name}", pod) for name, _, pod in job_templates(items)]
+    for name, pod in pods:
+        for container in [*(pod["spec"].get("initContainers") or []), *pod["spec"]["containers"]]:
+            missing = [kind for kind in ("cpu", "memory") if not container["resources"]["limits"].get(kind)]
+            if missing:
+                yield f"{name}: the container {container.get('name')} has no limit of {' and '.join(missing)}"
+
+
+def scraped(items):
+    """The policy vilna-tenancy-metrics: a scraper that follows a redirect could reach any address."""
+    for item in items:
+        if item["kind"] == "ServiceMonitor":
+            for endpoint in item["spec"]["endpoints"]:
+                if endpoint.get("followRedirects") is not False:
+                    yield f"ServiceMonitor/{item['metadata']['name']}: {endpoint.get('path')} follows redirects"
+
+
+def hooks(items):
+    """Argo CD can read the result of an earlier Job of the same name (bootstrap-infrastructure#923)."""
+    for item in items:
+        name = item["metadata"]["name"]
+        if item["kind"] == "Job" and not HOOK_NAME.search(name):
+            yield f"Job/{name}: the name must end in the hash of the release"
+
+
+def canary_jobs(items):
+    for name, metric, pod in job_templates(items):
+        containers = pod["spec"].get("initContainers", []) + pod["spec"]["containers"]
+        if [(one.get("image"), one.get("command")) for one in containers] != [(ROUTE_IMAGE, ROUTE_COMMAND)]:
+            yield f"AnalysisTemplate/{name}: the metric {metric} creates a Job, which the platform refuses"
+
+
 def check(items, env, findings):
-    problems = [line for line in findings if line.strip() and not ACCEPTED.match(line.strip())]
-    problems += [*rights(items), *places(items, env), *unowned(items)]
+    problems = [line for line in findings if line.strip()]
+    problems += [*rights(items), *places(items, env), *unowned(items), *unlimited(items), *scraped(items)]
+    problems += [*hooks(items), *canary_jobs(items)]
     for item in items:
         name = f"{item['kind']}/{item['metadata']['name']}"
-        if item["kind"] == "AnalysisTemplate":
-            problems += [f"{name}: the metric {metric['name']} creates a Job, which the platform refuses"
-                         for metric in item["spec"]["metrics"] if "job" in metric["provider"]]
-        if item["kind"] not in {"Deployment", "Job", "Rollout"}:
+        if item["kind"] not in WORKLOADS:
             continue
         template = item["spec"]["template"]
         priority = template["spec"].get("priorityClassName")
