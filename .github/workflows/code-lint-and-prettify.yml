@@ -23,7 +23,7 @@ jobs:
 
       - name: Checkout code
         if: ${{ !startsWith(github.actor, 'dependabot') }}
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -31,7 +31,7 @@ jobs:
       - name: Run Super-Linter
         if: ${{ !startsWith(github.actor, 'dependabot') }}
         continue-on-error: true
-        uses: super-linter/super-linter@47984f49b4e87383eed97890fe2dca6063bbd9c3
+        uses: super-linter/super-linter@2da136927bd4a73596db63044b504547c62cb854
         env:
           FILTER_REGEX_EXCLUDE: '^\\.github/openapi-spec/'
           VALIDATE_JAVASCRIPT_ES: true
