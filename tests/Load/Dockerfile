@@ -3,7 +3,7 @@ ARG K6_VERSION=v1.7.1
 ARG XK6_FILE_VERSION=v1.6.1
 ARG XK6_COUNTER_VERSION=v0.0.1
 
-FROM golang:1.25-alpine AS builder
+FROM golang:1.27-alpine AS builder
 
 ARG XK6_VERSION
 ARG K6_VERSION
@@ -17,7 +17,7 @@ RUN go install go.k6.io/xk6/cmd/xk6@${XK6_VERSION} && \
               --with github.com/avitalique/xk6-file@${XK6_FILE_VERSION} \
               --with github.com/mstoykov/xk6-counter@${XK6_COUNTER_VERSION}
 
-FROM grafana/k6:1.7.1
+FROM grafana/k6:2.4.0
 
 COPY --from=builder /go/k6 /usr/bin/k6
 
