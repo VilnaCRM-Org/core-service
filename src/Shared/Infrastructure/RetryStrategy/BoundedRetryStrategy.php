@@ -71,7 +71,8 @@ final readonly class BoundedRetryStrategy implements RetryStrategyInterface
         } catch (Throwable $exception) {
             // Retry decisions must not depend on observability availability.
             $this->logger->warning('Failed to emit a retry metric', [
-                'exception_class' => $exception::class,
+                'error_code' => 'metric_failed',
+                'exception' => $exception,
             ]);
         }
     }

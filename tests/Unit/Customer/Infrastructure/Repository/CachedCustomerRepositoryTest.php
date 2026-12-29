@@ -134,7 +134,7 @@ final class CachedCustomerRepositoryTest extends UnitTestCase
 
         $this->expectCustomerKey($customerId, $cacheKey);
         $this->expectCacheGetUnavailable();
-        $this->expectCacheErrorLog($cacheKey);
+        $this->expectCacheErrorLog();
         $this->expectFindById($customerId, $customer);
 
         $result = $this->repository->find($customerId);
@@ -150,7 +150,7 @@ final class CachedCustomerRepositoryTest extends UnitTestCase
 
         $this->expectCustomerEmailKey($email, $cacheKey);
         $this->expectCacheGetUnavailable();
-        $this->expectCacheErrorLog($cacheKey);
+        $this->expectCacheErrorLog();
         $this->expectFindByEmail($email, $customer);
 
         $result = $this->repository->findByEmail($email);
@@ -300,7 +300,7 @@ final class CachedCustomerRepositoryTest extends UnitTestCase
                 $this->callback(static function (array $context): bool {
                     self::assertSame('cache.invalidation.error', $context['operation']);
                     self::assertSame('repository_fallback', $context['source']);
-                    self::assertSame('handler unavailable', $context['error']);
+                    self::assertSame('handler unavailable', $context['exception']->getMessage());
                     self::assertInstanceOf(\RuntimeException::class, $context['exception']);
 
                     return true;
@@ -340,7 +340,7 @@ final class CachedCustomerRepositoryTest extends UnitTestCase
             ->with($email)
             ->willThrowException(new \RuntimeException('Lookup failed'));
 
-        $this->expectEmailLookupFailureWarning($emailHash);
+        $this->expectEmailLookupFailureWarning();
 
         $this->innerRepository
             ->expects($this->once())
@@ -348,7 +348,7 @@ final class CachedCustomerRepositoryTest extends UnitTestCase
             ->with($email);
 
         $this->cacheKeyBuilder
-            ->expects($this->exactly(2))
+            ->expects($this->once())
             ->method('hashEmail')
             ->with($email)
             ->willReturn($emailHash);
@@ -389,7 +389,7 @@ final class CachedCustomerRepositoryTest extends UnitTestCase
             ->method('invalidateTags')
             ->willReturn(false);
 
-        $this->expectDeletionInvalidationWarning('Tag invalidation returned false');
+        $this->expectDeletionInvalidationWarning(null);
 
         $this->repository->deleteByEmail($email);
     }
@@ -500,7 +500,7 @@ final class CachedCustomerRepositoryTest extends UnitTestCase
 
         $this->expectCustomerKey($customerId, $cacheKey);
         $this->expectCacheItemPolicy($cacheItem, 600, ['customer', 'customer.' . $customerId]);
-        $this->expectCustomerCacheMissLog($cacheKey, $customerId);
+        $this->expectCustomerCacheMissLog($customerId);
         $this->expectFindById($customerId, $customer);
         $this->expectCacheMissLoad($cacheKey, $cacheItem, 1.0);
 
@@ -531,7 +531,7 @@ final class CachedCustomerRepositoryTest extends UnitTestCase
                 'customer.01JKX8XGHV0000000000000000',
             ]
         );
-        $this->expectEmailCacheMissLog($cacheKey);
+        $this->expectEmailCacheMissLog();
         $this->expectFindByEmail($email, $customer);
         $this->expectCacheMissLoad($cacheKey, $cacheItem, 0.0);
 
@@ -555,7 +555,6 @@ final class CachedCustomerRepositoryTest extends UnitTestCase
             ['customer', 'customer.email', 'customer.email.' . $emailHash]
         );
         $this->expectEmailCacheMissLogWithFamily(
-            $cacheKey,
             CustomerCachePolicyCollection::FAMILY_NEGATIVE_LOOKUP
         );
         $this->innerRepository
@@ -717,16 +716,16 @@ final class CachedCustomerRepositoryTest extends UnitTestCase
             ->willThrowException(new \RuntimeException('Cache unavailable'));
     }
 
-    private function expectCacheErrorLog(string $cacheKey): void
+    private function expectCacheErrorLog(): void
     {
         $this->logger
             ->expects($this->once())
             ->method('error')
             ->with(
                 'Cache error - falling back to database',
-                $this->callback(static function (array $context) use ($cacheKey): bool {
-                    self::assertSame($cacheKey, $context['cache_key']);
-                    self::assertSame('Cache unavailable', $context['error']);
+                $this->callback(static function (array $context): bool {
+                    self::assertArrayNotHasKey('cache_key', $context);
+                    self::assertSame('Cache unavailable', $context['exception']->getMessage());
                     self::assertSame('cache.error', $context['operation']);
 
                     return true;
@@ -788,24 +787,24 @@ final class CachedCustomerRepositoryTest extends UnitTestCase
             ->willReturn(true);
     }
 
-    private function expectEmailLookupFailureWarning(string $emailHash): void
+    private function expectEmailLookupFailureWarning(): void
     {
         $this->logger
             ->expects($this->once())
             ->method('warning')
             ->with(
                 'Customer lookup failed before deleteByEmail',
-                $this->callback(static function (array $context) use ($emailHash): bool {
+                $this->callback(static function (array $context): bool {
                     self::assertSame('customer.delete.lookup_failed', $context['operation']);
-                    self::assertSame($emailHash, $context['email_hash']);
-                    self::assertSame('Lookup failed', $context['error']);
+                    self::assertArrayNotHasKey('email_hash', $context);
+                    self::assertSame('Lookup failed', $context['exception']->getMessage());
 
                     return true;
                 })
             );
     }
 
-    private function expectDeletionInvalidationWarning(string $error): void
+    private function expectDeletionInvalidationWarning(?string $error): void
     {
         $this->logger
             ->expects($this->once())
@@ -814,7 +813,7 @@ final class CachedCustomerRepositoryTest extends UnitTestCase
                 'Cache invalidation failed after customer deletion',
                 $this->callback(static function (array $context) use ($error): bool {
                     self::assertSame('cache.invalidation.error', $context['operation']);
-                    self::assertSame($error, $context['error']);
+                    self::assertSame($error, $context['exception']?->getMessage());
 
                     return true;
                 })
@@ -844,8 +843,8 @@ final class CachedCustomerRepositoryTest extends UnitTestCase
                 'Customer lookup failed before deleteById',
                 $this->callback(static function (array $context) use ($id): bool {
                     self::assertSame('customer.delete.lookup_failed', $context['operation']);
-                    self::assertSame(hash('sha256', $id), $context['customer_id_hash']);
-                    self::assertSame('Lookup failed', $context['error']);
+                    self::assertSame($id, $context['customer_id']);
+                    self::assertSame('Lookup failed', $context['exception']->getMessage());
 
                     return true;
                 })
@@ -884,7 +883,7 @@ final class CachedCustomerRepositoryTest extends UnitTestCase
             ->with($tags);
     }
 
-    private function expectCustomerCacheMissLog(string $cacheKey, string $customerId): void
+    private function expectCustomerCacheMissLog(string $customerId): void
     {
         $this->logger
             ->expects($this->once())
@@ -892,8 +891,8 @@ final class CachedCustomerRepositoryTest extends UnitTestCase
             ->with(
                 'Cache miss - loading customer from database',
                 $this->callback(
-                    static function (array $context) use ($cacheKey, $customerId): bool {
-                        self::assertSame($cacheKey, $context['cache_key']);
+                    static function (array $context) use ($customerId): bool {
+                        self::assertArrayNotHasKey('cache_key', $context);
                         self::assertSame($customerId, $context['customer_id']);
                         self::assertSame('cache.miss', $context['operation']);
 
@@ -903,23 +902,22 @@ final class CachedCustomerRepositoryTest extends UnitTestCase
             );
     }
 
-    private function expectEmailCacheMissLog(string $cacheKey): void
+    private function expectEmailCacheMissLog(): void
     {
         $this->expectEmailCacheMissLogWithFamily(
-            $cacheKey,
             CustomerCachePolicyCollection::FAMILY_LOOKUP
         );
     }
 
-    private function expectEmailCacheMissLogWithFamily(string $cacheKey, string $family): void
+    private function expectEmailCacheMissLogWithFamily(string $family): void
     {
         $this->logger
             ->expects($this->once())
             ->method('info')
             ->with(
                 'Cache miss - loading customer by email',
-                $this->callback(static function (array $context) use ($cacheKey, $family): bool {
-                    self::assertSame($cacheKey, $context['cache_key']);
+                $this->callback(static function (array $context) use ($family): bool {
+                    self::assertArrayNotHasKey('cache_key', $context);
                     self::assertSame('cache.miss', $context['operation']);
                     self::assertSame($family, $context['family']);
 

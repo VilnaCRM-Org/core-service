@@ -269,8 +269,9 @@ final class DomainEventMessageHandlerTest extends UnitTestCase
         self::assertSame($event->eventId(), $capturedContext['event_id']);
         self::assertSame(CustomerCreatedEvent::class, $capturedContext['event_type']);
         self::assertSame($event->eventName(), $capturedContext['event_name']);
-        self::assertSame('Subscriber failed', $capturedContext['error']);
-        self::assertSame(\RuntimeException::class, $capturedContext['exception_class']);
+        self::assertSame('Subscriber failed', $capturedContext['exception']->getMessage());
+        self::assertSame('event_subscriber_failed', $capturedContext['error_code']);
+        self::assertSame(\RuntimeException::class, $capturedContext['exception']::class);
     }
 
     public function testLogsWarningWithContextWhenMetricEmissionFails(): void
@@ -295,8 +296,8 @@ final class DomainEventMessageHandlerTest extends UnitTestCase
         $failure = $this->failureOf($handler, $envelope);
         self::assertFalse($failure->isPermanent());
 
-        self::assertArrayHasKey('error', $capturedContext);
-        self::assertSame('Metric emission failed', $capturedContext['error']);
+        self::assertSame('Metric emission failed', $capturedContext['exception']->getMessage());
+        self::assertSame('metric_failed', $capturedContext['error_code']);
     }
 
     public function testFailureIsPermanentWhenNoSubscriberCanSucceedLater(): void

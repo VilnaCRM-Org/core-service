@@ -89,7 +89,7 @@ final class AbstractCacheInvalidationSubscriberTest extends UnitTestCase
         return $context['operation'] === 'cache.invalidation.error'
             && $context['cache_operation'] === 'updated'
             && $context['context'] === 'customer'
-            && $context['error'] === 'handler failed'
+            && $context['exception']->getMessage() === 'handler failed'
             && $context['exception'] instanceof \Throwable;
     }
 }

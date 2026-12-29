@@ -39,13 +39,14 @@ final class PrometheusBusinessMetricsEmitterTest extends UnitTestCase
 
     public function testAFailingStorageIsLoggedAndDoesNotBreakTheRequest(): void
     {
+        $failure = new \RuntimeException('no memory');
         $storage = $this->createMock(PrometheusStorageInterface::class);
-        $storage->method('record')->willThrowException(new \RuntimeException('no memory'));
+        $storage->method('record')->willThrowException($failure);
         $logger = $this->createMock(LoggerInterface::class);
         $logger->expects($this->once())->method('error')->with('Failed to record a metric', [
+            'error_code' => 'metric_failed',
             'metric' => 'CustomersCreated',
-            'error' => 'no memory',
-            'exception_class' => \RuntimeException::class,
+            'exception' => $failure,
         ]);
 
         (new PrometheusBusinessMetricsEmitter(new PrometheusSampleFactory(), $storage, $logger))

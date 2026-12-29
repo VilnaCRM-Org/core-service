@@ -44,6 +44,7 @@ final readonly class UndecodableMessageHandler
 
         // The place, not the payload: it can hold personal data.
         $this->logger->error('A message that cannot be decoded was taken out of its topic', [
+            'error_code' => 'message_undecodable',
             'topic' => $message->topic_name,
             'partition' => $message->partition,
             'offset' => $message->offset,

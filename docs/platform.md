@@ -1,8 +1,8 @@
 # Core Service on the VilnaCRM platform
 
-What the k3s platform of `VilnaCRM-Org/bootstrap-infrastructure` accepts, how `deploy/chart/` meets it, and what must exist before the first deploy (epic E15, [issue 401](https://github.com/VilnaCRM-Org/core-service/issues/401)). The comparison is with bootstrap-infrastructure at commit `caf8b9e9f6796e8dcf684f681eb6f73360b67bdc` and the library chart `vilna-service` 0.8.0.
+What the k3s platform of `VilnaCRM-Org/bootstrap-infrastructure` accepts, how `deploy/chart/` meets it, and what must exist before the first deploy (epic E15, [issue 401](https://github.com/VilnaCRM-Org/core-service/issues/401)). The comparison is with bootstrap-infrastructure at commit `6f98b78257dcdfcb7ad6a30b4d2ce6a0e67753f2` and the library chart `vilna-service` 0.14.0.
 
-**The chart cannot be deployed yet.** The service stores its data in PostgreSQL 19 now, as the platform wants it, but the [prerequisites](#prerequisites-before-the-first-deploy) below do not exist.
+**The chart waits for the platform and the owner.** Everything that this repository can do for the first deploy to test is done; the [order of the first deploy](#order-of-the-first-deploy) says who does the rest.
 
 ## Stories of epic E15
 
@@ -11,7 +11,7 @@ What the k3s platform of `VilnaCRM-Org/bootstrap-infrastructure` accepts, how `d
 | S15.1 Security blockers           | List and guard are done, and all five fixes ([security-blockers.md](security-blockers.md))                                                                                                                                                                                                                                                                                                                               |
 | S15.2 Mercure, plain HTTP, image  | Done                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | S15.3 Kafka, UUID v7, worker      | Done except for the [shared package and the topic names](#differences-from-the-texts-of-the-epic), so issue 396 stays open. Events use the [envelope of the platform](#events). Tests with Kafka prove one effect for two deliveries. Off in the cluster, see [Messages](#messages)                                                                                                                                      |
-| S15.4 Metrics and probes          | Done, with the [audit log](security.md#audit-log), the metrics of the worker and the ban of SQS outside the load-test harness                                                                                                                                                                                                                                                                                            |
+| S15.4 Metrics and probes          | Done, with the [audit log](security.md#audit-log), [safe logging](security.md#safe-logging), the metrics of the worker and the ban of SQS outside the load-test harness                                                                                                                                                                                                                                                  |
 | S15.5 Valkey and flags            | Valkey is done ([advanced-configuration.md](advanced-configuration.md#valkey)). Flags are ready and off ([feature-flags.md](feature-flags.md)), because the platform has no running relay                                                                                                                                                                                                                                |
 | S15.6 Chart, values, Tilt, routes | Done and checked by rendering, not in a cluster. `deploy/Tiltfile` was never run. It has the [migration Job](#database-migrations) and the message worker; the platform creates the topics                                                                                                                                                                                                                               |
 | S15.7 Import of live data         | Not needed: the owner decided on 2026-12-12 that there is no production data and every database starts empty (ADR-47 of bootstrap-infrastructure)                                                                                                                                                                                                                                                                        |
@@ -33,16 +33,19 @@ What the k3s platform of `VilnaCRM-Org/bootstrap-infrastructure` accepts, how `d
 
 ## What the platform accepts and what the chart does
 
-| Subject             | Platform                                                                            | Chart                                                                                                                                                                                                      |
-| ------------------- | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Library chart       | A service builds on `vilna-service` from GHCR                                       | `vilna-service.digest` pins the archive; `make chart-library` downloads and compares it                                                                                                                    |
-| Image               | Only `ghcr.io/vilnacrm-org/<service>` by digest                                     | Argo CD sets the digest from `deploy/chart/release.yaml`. The zero digest of the values files only renders                                                                                                 |
-| Names               | Release `core-service`, namespaces `core-service-test` and `core-service`           | The same                                                                                                                                                                                                   |
-| Canary              | Argo Rollouts; a Job of the Rollouts controller is refused                          | Queries on the metrics of the new pods: scraped, share of 5xx, p95 latency, restarts. No data counts as a failure                                                                                          |
-| Network policies    | Owned by the tenancy, chosen by labels `vilna.io/egress-<class>`                    | The pods carry `databases` and `valkey`, and with Kafka also `kafka`. The chart has no NetworkPolicy, because the platform refuses one                                                                     |
-| Quota, size `small` | test: 500m CPU, 512Mi requested, 1Gi limit, 10 pods; prod: 1 CPU, 1Gi, 2Gi, 20 pods | Peak during a rollout: test 200m, 384Mi, 768Mi, 2 pods; prod 300m, 576Mi, 1152Mi, 3 pods. With Kafka: test 260m, 512Mi, 1024Mi, 3 pods, which is all the memory there is; prod 360m, 704Mi, 1408Mi, 4 pods |
-| Metrics             | Scrape of allowed ports                                                             | One ServiceMonitor, port 9090, paths `/metrics` and `/metrics/app`. With Kafka a second one for the worker, port 9464                                                                                      |
-| Admission           | Offline checker `platform_chart_admission.py`                                       | One accepted finding, `AD005` for the `SealedSecret`: the checker does not know this kind yet                                                                                                              |
+| Subject             | Platform                                                                                   | Chart                                                                                                                                                                                                                                                                                                                                                              |
+| ------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Library chart       | A service builds on `vilna-service` from GHCR                                              | `vilna-service.digest` pins the archive; `make chart-library` downloads and compares it                                                                                                                                                                                                                                                                            |
+| Image               | Only `ghcr.io/vilnacrm-org/<service>` by digest                                            | Argo CD sets the digest from `deploy/chart/release.yaml`. The zero digest of the values files only renders                                                                                                                                                                                                                                                         |
+| Names               | Release `core-service`, namespaces `core-service-test` and `core-service`                  | The same                                                                                                                                                                                                                                                                                                                                                           |
+| Canary              | Argo Rollouts; the only Job of the Rollouts controller that it admits registers the routes | Queries on the metrics of the new pods: scraped, share of 5xx, p95 latency, restarts. No data counts as a failure. The Job for the [routes](#routes) is ready and off                                                                                                                                                                                              |
+| Network policies    | Owned by the tenancy, chosen by labels `vilna.io/egress-<class>`                           | The pods carry `databases` and `valkey`, and with Kafka also `kafka`. The chart has no NetworkPolicy, because the platform refuses one                                                                                                                                                                                                                             |
+| Quota, size `small` | test: 500m CPU, 512Mi requested, 1Gi limit, 10 pods; prod: 1 CPU, 1Gi, 2Gi, 20 pods        | Peak during a rollout: test 200m, 384Mi, 768Mi, 2 pods; prod 300m, 576Mi, 1152Mi, 3 pods. With the Job for the routes: test 250m, 448Mi, 896Mi, 3 pods; prod 350m, 640Mi, 1280Mi, 4 pods. With Kafka: test 260m, 512Mi, 1024Mi, 3 pods, which is all the memory there is; prod 360m, 704Mi, 1408Mi, 4 pods. **Kafka and the routes together do not fit into test** |
+| Metrics             | Scrape of allowed ports, without following a redirect                                      | One ServiceMonitor, port 9090, paths `/metrics` and `/metrics/app`. With Kafka a second one for the worker, port 9464                                                                                                                                                                                                                                              |
+| Logs                | One JSON object per line with the fields of the platform                                   | [Safe logging](security.md#safe-logging)                                                                                                                                                                                                                                                                                                                           |
+| Admission           | Offline checker `platform_chart_admission.py`                                              | No finding                                                                                                                                                                                                                                                                                                                                                         |
+| Limits              | Every container needs a limit for CPU and memory                                           | Both on every container, also in the Jobs. The schema of the values refuses one without them                                                                                                                                                                                                                                                                       |
+| Hook Jobs           | A Job cannot be changed, so a fixed name breaks the next sync                              | The names of the migration and the gate end in a hash of the release. Argo CD removes a Job when it succeeded or before the next one, Kubernetes after a day                                                                                                                                                                                                       |
 
 `make chart-test` repeats the comparison: it renders both environments as Argo CD does, checks the schemas, runs the checker of the pinned commit and adds up the quota.
 
@@ -54,70 +57,82 @@ It also refuses what the chart must never have: a kind of object that it does no
 
 ## Prerequisites before the first deploy
 
-Nothing of this section exists today.
+The add-ons for PostgreSQL and Valkey, the Sealed Secrets and the tenant `core-service` exist in bootstrap-infrastructure. What follows is still missing or must be checked there.
 
 ### Tenant
 
-| Item            | Value                                                                                                                    |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Tenant entry    | `platform/tenancy/tenants/core-service.yaml` with `size: small`. `kafka: true` is refused until the Kafka controls exist |
-| Ingress         | From the API gateway and from pods of the same namespace (the gate Job) to port 8080, nothing else                       |
-| Scrape port     | 9090, and 9464 of the message worker                                                                                     |
-| Egress classes  | `databases` and `valkey`; `kafka` with `kafka.enabled`                                                                   |
-| Deploy switch   | `deploy.test: true`; the platform refuses it today (TN016)                                                               |
-| Sealed Secrets  | `core-service-test` and `core-service` in `additionalNamespaces` of the add-on, and their Role and RoleBinding           |
-| Offline checker | `SealedSecret` as an admitted kind (`AD005`)                                                                             |
-| Observability   | The namespace in `watch`, `watchNamespaces`, `targets` and `platform/rbac/observability.yaml`, and a receiver for alerts |
-| Releases        | `release-pr.yml`, `promote.yml` and the release baselines do not know `core-service`                                     |
-| Routes          | The gateway must read `deploy/routes/core-service.json`, after the issues of the blockers are closed                     |
+| Item           | Value                                                                                                                                                                     |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tenant entry   | `platform/tenancy/tenants/core-service.yaml`: `egress` with `databases`, `valkey` and `gateway-control`. The last one is only for the [routes](#routes) and missing today |
+| Ingress        | From the API gateway and from pods of the same namespace (the gate Job) to port 8080, nothing else                                                                        |
+| Scrape port    | 9090, and 9464 of the message worker                                                                                                                                      |
+| Egress classes | `databases` and `valkey`; `kafka` with `kafka.enabled`; `gateway-control` with the routes                                                                                 |
+| Deploy switch  | `deploy.test: true`, as the last step                                                                                                                                     |
+| Observability  | The namespace in `watch`, `watchNamespaces`, `targets` and `platform/rbac/observability.yaml`, and a receiver for alerts                                                  |
+| Releases       | A release baseline for `core-service`, and `argo-rollouts-core-service` on                                                                                                |
+| Routes         | See [Routes](#routes)                                                                                                                                                     |
 
 ### Who may call the service
 
 The gateway and the service both check the access token of user-service ([security.md](security.md#authentication-and-authorization)). This needs:
 
-| Who          | What                                                                                                                                                                                                      |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| API gateway  | The upstream of core-service with `forwardCredentials: true`. Without it the gateway removes the token, and every request gets 401                                                                        |
-| user-service | Its public signing key as a JSON Web Key Set, one per environment. It goes into `vilna-service.config.JWT_PUBLIC_KEYSET` of the values file. It is no secret; `make chart-readiness` refuses an empty set |
-| user-service | `ROLE_ADMIN` in the token of an administrator. Nobody gets it today                                                                                                                                       |
-| Platform     | A test account for the gate, so that it can read data                                                                                                                                                     |
+| Who          | What                                                                                                                                                                                                          |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| API gateway  | The upstream of core-service with `forwardCredentials: true`. Without it the gateway removes the token, and every request gets 401                                                                            |
+| user-service | Nothing: its public signing keys of both clusters are in `vilna-service.config.JWT_PUBLIC_KEYSET`, copied from the values of the gateway. A new key must be added there **before** user-service signs with it |
+| user-service | `ROLE_ADMIN` in the token of an administrator. Nobody gets it today                                                                                                                                           |
+| Platform     | A test account for the gate, so that it can read data                                                                                                                                                         |
 
 `deploy/routes/core-service.json` still leaves out GraphQL and the writes on types and statuses. Add them when an administrator can get a token.
 
 ### Data services
 
-| Item       | Value                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| PostgreSQL | An empty database on PostgreSQL 19 and two logins. **`core-db-migrate`** owns the schema and connects to the primary; only the migration Job uses it. **`core-service`** may only `SELECT`, `INSERT`, `UPDATE` and `DELETE`, also on tables that a later migration creates (`ALTER DEFAULT PRIVILEGES FOR ROLE "core-db-migrate"`), but it may only read `doctrine_migration_versions`. It connects through the pooler (transaction mode, `max_prepared_statements` above 0) and has a `statement_timeout`, for example 5 s. A break-in into the service can then not change the schema |
-| Valkey     | An add-on that does not exist yet, with an ACL user limited to the keys `cs:*`, reached over TLS in production                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Item       | Value                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PostgreSQL | `databases.core` of the add-on with two logins. The old owner `core` belongs into `retired`, or it stays a usable login. **`core-db-migrate`** is the `owner`, with `pooled: false` and `direct: 5`; only the migration Job uses it. **`core-service`** is the `runtime.login` with `direct: 20`: it may only read and write rows. Both connect to `pg-rw`, because the add-on refuses a runtime login behind the pooler. A `statement_timeout` for the runtime login, for example 5 s, is a wish: the add-on has no value for it yet |
+| Valkey     | An ACL user `core-service`, limited to the keys `cs:*`, whose entry holds the SHA-256 of the password. In production the service asks Sentinel for the primary, with the same user                                                                                                                                                                                                                                                                                                                                                    |
+| ConfigMaps | `databases-ca` and `valkey-ca` in the namespace of the service, each with `ca.crt`. Without one the pods do not start                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
 ### Credentials
 
-| Secret            | Keys                                             | Read by                            | Place of the sealed text                                         |
-| ----------------- | ------------------------------------------------ | ---------------------------------- | ---------------------------------------------------------------- |
-| `core-service`    | `APP_SECRET`, `DATABASE_URL`, `REDIS_URL`        | The service                        | `sealedSecret.encryptedData`, one entry per key                  |
-| `core-service`    | `KAFKA_SASL_PASSWORD`, only with `kafka.enabled` | The service and the message worker | `sealedSecret.encryptedData`, and its name in `credentials.keys` |
-| `core-db-migrate` | `DATABASE_PASSWORD`                              | The migration Job                  | `migration.encryptedPassword`                                    |
+| Secret            | Keys                                                 | Read by                            | Place of the sealed text                                         |
+| ----------------- | ---------------------------------------------------- | ---------------------------------- | ---------------------------------------------------------------- |
+| `core-service`    | `APP_SECRET`, `DATABASE_PASSWORD`, `VALKEY_PASSWORD` | The service                        | `sealedSecret.encryptedData`, one entry per key                  |
+| `core-service`    | `KAFKA_SASL_PASSWORD`, only with `kafka.enabled`     | The service and the message worker | `sealedSecret.encryptedData`, and its name in `credentials.keys` |
+| `core-db-migrate` | `DATABASE_PASSWORD`                                  | The migration Job                  | `migration.encryptedPassword`                                    |
 
-The URL of the service has the login `core-service`, names the pooler and ends in `?sslmode=require&serverVersion=19&charset=utf8`.
+Only the passwords are secret. The chart builds each URL from a password and plain values, so everybody can read the hosts, and the schema refuses a host outside the cluster. Every connection uses TLS: the service compares the certificate and the name of the server with the authority in `databases-ca` or `valkey-ca`, and the chart does not render without them when it uses sealed values.
 
-The chart builds the URL of the migration Job itself, from the password and the plain values `migration.host`, `migration.username` and `migration.database`. So everybody can read the host, and the schema refuses one that is not the `-rw` service of CloudNativePG. The password becomes a part of the URL: use only letters and digits, for example the output of `openssl rand -hex 24`.
-
-The owner seals each value for one cluster, one namespace and one Secret name, and puts only the sealed text into `values-test.yaml` or `values-prod.yaml`. For `core-db-migrate`, change `--name`:
+A Secret cannot be read from another namespace, and sealed text opens in one namespace only. So the service has a copy of its own, and the add-ons of the platform have theirs. The owner makes all of them in one run, with the public certificate of Sealed Secrets of that cluster:
 
 ```bash
-kubeseal --raw --namespace core-service-test --name core-service --from-file=/dev/stdin
+scripts/chart/seal_values.py --env test --cert test-cluster.pem
 ```
 
-The command reads the value from the standard input, so it is in no file and no shell history. `make chart-readiness CHART_ENV=test` refuses a placeholder. A changed sealed value of `core-service` restarts the pods.
+It needs `kubeseal` and `openssl`, compares the certificate with the one that bootstrap-infrastructure names for the cluster, makes the values itself and shows none of them. It prints four lines for `values-test.yaml` of this repository and three for the add-ons `databases` and `valkey` of bootstrap-infrastructure. Commit all seven: with only one half, the logins fail. Valkey reads its users only when it starts, so restart its StatefulSets one after the other after the sync. Without that the service works, but without a cache: the logs hold the code `cache_unavailable`. A second run makes new passwords, so it replaces all seven again.
+
+`make chart-readiness CHART_ENV=test` refuses a placeholder. A changed sealed value of `core-service` restarts the pods.
+
+### Routes
+
+`deploy/routes/core-service.json` holds the routes, and the chart has a copy of it. Nobody registers them today: `vilna-service.routeRegister.enabled` is `false`. When it is on, a Job in the last step of the canary sends them to the control API of the gateway, so a route appears only after the new version has passed the canary.
+
+It needs:
+
+1. The issues of the [security blockers](security-blockers.md) closed. `make security-blockers-guard` checks this.
+2. In the gateway: `serviceAccounts.principals.core-service` with the namespace, the host and the origins that `gatewayRoutes` names, and `forwardCredentials: true` for the upstream.
+3. In the tenant entry: the egress class `gateway-control`.
+4. A **second** release. Argo Rollouts runs no steps for the first version of a service, so the first deploy registers nothing.
 
 ## Database migrations
 
-The Job `core-service-migrate` runs `doctrine:migrations:migrate` with the new image in each sync, before the Rollout changes. If it fails, the sync stops and the old version keeps serving ([runbook](operational.md#failed-migration)).
+The Job `core-service-migrate-<hash>` runs `doctrine:migrations:migrate` with the new image in each sync, before the Rollout changes. Then it runs `app:database:grant-runtime-rights`: the login of the service may read and write the rows of every table, only read the list of migrations, and never change the schema. If one of the two fails, the sync stops and the old version keeps serving ([runbook](operational.md#failed-migration)).
 
 - It connects to the primary and not to the pooler, because long statements and `CREATE INDEX CONCURRENTLY` do not work in transaction mode (decision C4). Its login has a Secret of its own; the chart refuses to share it with the pods of the service.
 - It is a Sync hook in wave -1 and not a PreSync hook, as the epic says. Argo CD creates a `SealedSecret` in the Sync phase, so a PreSync Job of the first deploy would wait for its Secret until it fails. The order that the epic wants is the same.
 - The platform has one egress class for the whole namespace of the databases. It cannot yet let only this Job reach the primary, as the architecture asks.
+
+The connections were tested on 2026-12-29 outside a cluster: the production image with the settings that the chart renders for test and for production, against PostgreSQL 19 with TLS and both logins, and Valkey with TLS, the ACL user and, for production, Sentinel. With a wrong authority every connection was refused.
 
 ## Messages
 
@@ -198,7 +213,7 @@ The publish stops before the signature when the image has a critical vulnerabili
 ## Differences from the texts of the epic
 
 - **Two database logins instead of one.** The plans name one login, `core`, for the service and the migration Job. With `core-service` and `core-db-migrate`, a break-in into the service cannot change the schema.
-- **No blue-green deploy with a verify Job in test.** The platform refuses a Job of the Rollouts controller. Both environments use the canary, and the gate runs after the sync.
+- **No blue-green deploy with a verify Job in test.** Of the Jobs of the Rollouts controller, the platform admits only the one for the routes. Both environments use the canary, and the gate runs after the sync.
 - **The gate uses k6 only.** The Schemathesis image is not admitted. Schemathesis stays in the pull requests.
 - **The gate cannot roll back.** It runs when the new version already serves all requests; a red gate marks the sync as failed. See [the runbook](operational.md#red-gate).
 - **No autoscaler.** A third replica exceeds the 0.50 GB that the epic gives this service.
@@ -217,10 +232,13 @@ The publish stops before the signature when the image has a critical vulnerabili
 
 ## Order of the first deploy
 
-1. Create the tenant, the database and the Valkey user in the test cluster.
-2. Seal the four values for test, add the public key of user-service, and commit both.
-3. Create the environment `publish` with its two secrets, then set `CORE_SERVICE_PUBLISH_ENABLED` to `true`.
-4. Merge to `main`. The release App opens a pull request with the digest; merge it, and Argo CD deploys to test.
-5. Check the migration Job, the gate and the alerts in test.
-6. Close the issues of the blockers, then run `make security-blockers-guard`. It must pass before production gets a route.
-7. Repeat steps 1 and 2 for production, and promote.
+Test first. The steps in **bold** need the owner.
+
+1. **Run `scripts/chart/seal_values.py --env test --cert <file>`** and commit its four lines here and its three lines in bootstrap-infrastructure ([Credentials](#credentials)).
+2. In bootstrap-infrastructure: the two logins, with the old login `core` in `retired`, the user of Valkey and a restart of its StatefulSets, the two ConfigMaps, the release baseline and the observability of the namespace ([Prerequisites](#prerequisites-before-the-first-deploy)).
+3. **Create the environment `publish`** with `COSIGN_PRIVATE_KEY` and `COSIGN_PASSWORD`, then set `CORE_SERVICE_PUBLISH_ENABLED` to `true`.
+4. Merge to `main`. The release App opens a pull request with the digest; **merge it**.
+5. **Set `deploy.test: true`** in the tenant entry. Argo CD deploys to test.
+6. Check the migration Job, the gate and the alerts in test.
+7. **Close the issues of the blockers**, then turn on the [routes](#routes) with the next release.
+8. Repeat all of this for production, and promote.

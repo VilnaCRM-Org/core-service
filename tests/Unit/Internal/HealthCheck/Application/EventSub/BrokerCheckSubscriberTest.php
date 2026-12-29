@@ -44,7 +44,7 @@ final class BrokerCheckSubscriberTest extends UnitTestCase
             ->method('warning')
             ->with(
                 'Health check degraded: the message broker is unreachable',
-                ['error' => 'Connection refused']
+                ['error_code' => 'broker_unreachable', 'detail' => 'Connection refused']
             );
 
         $handler = static fn (): bool => false;

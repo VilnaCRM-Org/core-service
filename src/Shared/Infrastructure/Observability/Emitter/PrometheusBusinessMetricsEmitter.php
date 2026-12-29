@@ -30,9 +30,9 @@ final readonly class PrometheusBusinessMetricsEmitter implements BusinessMetrics
             $this->storage->record($this->sampleFactory->create($metric));
         } catch (\Throwable $exception) {
             $this->logger->error('Failed to record a metric', [
+                'error_code' => 'metric_failed',
                 'metric' => $metric->name(),
-                'error' => $exception->getMessage(),
-                'exception_class' => $exception::class,
+                'exception' => $exception,
             ]);
         }
     }

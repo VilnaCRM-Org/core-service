@@ -64,13 +64,14 @@ final readonly class CustomerCreatedCacheInvalidationSubscriber implements
         ];
     }
 
-    private function logFailure(CustomerCreatedEvent $event, string $error): void
+    private function logFailure(CustomerCreatedEvent $event, ?\Throwable $error = null): void
     {
         $this->logger->warning('Cache invalidation failed after customer creation', [
             'event_id' => $event->eventId(),
+            'error_code' => 'cache_invalidation_failed',
             'operation' => 'cache.invalidation.error',
             'reason' => 'customer_created',
-            'error' => $error,
+            'exception' => $error,
         ]);
     }
 
@@ -105,7 +106,7 @@ final readonly class CustomerCreatedCacheInvalidationSubscriber implements
         try {
             return $this->invalidateThroughHandler($event);
         } catch (\Throwable $e) {
-            $this->logFailure($event, $e->getMessage());
+            $this->logFailure($event, $e);
 
             return false;
         }
@@ -116,7 +117,7 @@ final readonly class CustomerCreatedCacheInvalidationSubscriber implements
         bool $handled
     ): bool {
         if (! $handled) {
-            $this->logFailure($event, 'Shared cache invalidation handler returned false');
+            $this->logFailure($event);
         }
 
         return $handled;
@@ -137,7 +138,7 @@ final readonly class CustomerCreatedCacheInvalidationSubscriber implements
     private function invalidateDirectly(CustomerCreatedEvent $event): void
     {
         if ($this->cache->invalidateTags($this->resolveTags($event)) !== true) {
-            $this->logFailure($event, 'Tag invalidation returned false');
+            $this->logFailure($event);
 
             return;
         }
@@ -154,7 +155,7 @@ final readonly class CustomerCreatedCacheInvalidationSubscriber implements
         try {
             $this->invalidateDirectly($event);
         } catch (\Throwable $e) {
-            $this->logFailure($event, $e->getMessage());
+            $this->logFailure($event, $e);
         }
     }
 }

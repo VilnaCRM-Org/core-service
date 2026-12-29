@@ -88,6 +88,31 @@ kubectl -n core-service logs -l app.kubernetes.io/name=core-service --tail=100 -
 
 The message worker, which exists only with `kafka.enabled`, has the label `app.kubernetes.io/name=core-service-worker`.
 
+### Error Codes
+
+A log line with the level `warn` or `error` has a stable `error_code`. Search for the code, not for the message. Every answer of the API has the header `X-Request-Id`, and the lines of that request, also the one of the access log, have the same `request_id`. So a user who reports an error needs to send only this id.
+
+| Code                          | Meaning                                                                            | What to do                                                             |
+| ----------------------------- | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `access_token_refused`        | A token is malformed or names no roles. The client got a 401                       | [Every request gets 401](#every-request-gets-401) when it is every one |
+| `broker_unreachable`          | The health check does not reach Kafka                                              | [CoreServiceBrokerDown](#coreservicebrokerdown)                        |
+| `cache_dedupe_unavailable`    | The mark against a double refresh was not written, so a refresh can run twice      | [Valkey outage](#valkey-outage)                                        |
+| `cache_invalidation_failed`   | An old customer can stay in the cache until its lifetime ends                      | [Valkey outage](#valkey-outage)                                        |
+| `cache_invalidation_refused`  | The same, but Valkey answered and refused                                          | [Valkey outage](#valkey-outage)                                        |
+| `cache_refresh_failed`        | An entry was not filled. The next read fills it                                    | Nothing for a single one                                               |
+| `cache_refresh_not_scheduled` | The message for a refresh was not sent                                             | [CoreServiceBrokerDown](#coreservicebrokerdown)                        |
+| `cache_unavailable`           | A read went to the database, because the cache failed                              | [Valkey outage](#valkey-outage)                                        |
+| `customer_lookup_failed`      | The customer was not found before its deletion, so its cache entry can stay        | Check the database                                                     |
+| `event_not_dispatched`        | An event was not sent to the topic and is lost                                     | [CoreServiceEventFailures](#coreserviceeventfailures)                  |
+| `event_subscriber_failed`     | A subscriber failed. The worker tries the message again                            | [CoreServiceEventFailures](#coreserviceeventfailures)                  |
+| `flag_relay_unavailable`      | The relay gave no answer, so the flag is off                                       | [Feature flags](feature-flags.md)                                      |
+| `framework`                   | A message of Symfony or of a library, also for a token that Symfony refuses itself | Look at `context.exception`                                            |
+| `kafka_client`                | The Kafka client reports a problem with a connection                               | [CoreServiceBrokerDown](#coreservicebrokerdown)                        |
+| `message_undecodable`         | A message was moved to the dead letters unread                                     | [CoreServiceDeadLetters](#coreservicedeadletters)                      |
+| `metric_failed`               | A metric was not counted. The request itself is fine                               | Nothing for a single one                                               |
+
+`make logging-guard` refuses a code that is not in this table.
+
 ### Promote
 
 The workflow `promote.yml` of bootstrap-infrastructure promotes a release and watches it; its rules are in `docs/service-release.md` there. It does not know core-service yet ([platform.md](platform.md#tenant)).
@@ -139,9 +164,9 @@ To go back, set the flag to 0. It changes no data. How fast it works was never m
 
 ### Red gate
 
-The Job `core-service-gate` failed after a sync. **The new version already serves all requests.**
+The Job `core-service-gate-<hash>` failed after a sync. **The new version already serves all requests.**
 
-1. Read the cause: `kubectl -n core-service logs job/core-service-gate`.
+1. Read the cause: `kubectl -n core-service logs -l app.kubernetes.io/name=core-service-gate`.
 2. `the service runs …, expected …`: the rollout did not finish or was aborted. Look at its analysis: `kubectl -n core-service get analysisrun`.
 3. A failed check names the endpoint. If users are affected, do a [rollback](#rollback).
 4. `… needs a token` failed: the answer without a token was not 401. Send such a request by hand. If it returns data, treat it as an incident and do a [rollback](#rollback) at once. A 500 on every path except the health check means that `JWT_PUBLIC_KEYSET` is missing or no valid JSON; the service then refuses everybody.
@@ -163,11 +188,11 @@ No alert reports this, because 401 is not an error of the service. The gate cann
 
 ### Failed migration
 
-The Job `core-service-migrate` failed, and the sync stopped before the Rollout changed. The old version keeps serving.
+The Job `core-service-migrate-<hash>` failed, and the sync stopped before the Rollout changed. The old version keeps serving.
 
-1. Read the cause: `kubectl -n core-service logs job/core-service-migrate`.
+1. Read the cause: `kubectl -n core-service logs -l app.kubernetes.io/name=core-service-migrate --all-containers`. The container `migrate` runs the migrations, and `grant` gives the login of the service its rights.
 2. `CreateContainerConfigError`: the Secret `core-db-migrate` is missing, so its `SealedSecret` was not opened.
-3. No connection: check `migration.host` in the values and that the database accepts connections.
+3. No connection: the error names the reason. `certificate verify failed`: the ConfigMap `databases-ca` does not belong to this database. `password authentication failed`: the two sealed copies of the password come from different runs of [`seal_values.py`](platform.md#credentials). Otherwise check `migration.host` in the values and that the database accepts connections.
 4. A failed statement: its migration was rolled back, the earlier ones stay. Correct it with a new release. Never edit a migration that has succeeded anywhere.
 5. A failed `CREATE INDEX CONCURRENTLY` leaves an invalid index behind. Drop it before the next sync.
 
@@ -184,9 +209,9 @@ No pod answers its metrics scrape for 5 minutes.
 
 More than 1 percent of the requests end in a 5xx.
 
-1. Find the error in the logs. Lines of a request that came with a `traceparent` header share its `trace_id`. The access log and requests without that header have none.
+1. Find the error in the logs: filter by `level=error` and count the lines of each `error_code`. The [table](#error-codes) explains the codes. All lines of one request share its `request_id`.
 2. After a new release: do a [rollback](#rollback).
-3. `/api/health` answers 500: the database is not reachable. Check the pooler and the cluster in the namespace of the databases. The pods are not restarted by this. They recover without help when the database closed the connections: a connection attempt fails after 3 seconds, and a worker drops a dead connection after one failed request. When a node vanished without closing them, a worker can wait for many minutes. Restart the Rollout if pods stay unready after the database is back.
+3. `/api/health` answers 500: the database is not reachable. Check the cluster `pg` in the namespace of the databases, to which the service connects directly. The pods are not restarted by this. They recover without help when the database closed the connections: a connection attempt fails after 3 seconds, and a worker drops a dead connection after one failed request. When a node vanished without closing them, a worker can wait for many minutes. Restart the Rollout if pods stay unready after the database is back.
 
 ### CoreServiceLatencyHigh
 
@@ -204,7 +229,7 @@ More than two restarts in 15 minutes. `kubectl -n core-service describe pod <pod
 
 The service cannot open a connection to `MESSAGE_BROKER_ADDRESS`. Requests still succeed, but events are not sent. In the cluster this address is empty until Kafka is there, so the alert cannot fire before that.
 
-Check the brokers, the egress label `vilna.io/egress-kafka` of the pods and the login: `Kafka client:` in the logs names the reason. Events of requests during the outage are lost, see [CoreServiceEventFailures](#coreserviceeventfailures). Messages that already are in Kafka wait there.
+Check the brokers, the egress label `vilna.io/egress-kafka` of the pods and the login: the lines with the code `kafka_client` name the reason in `context.detail`. Events of requests during the outage are lost, see [CoreServiceEventFailures](#coreserviceeventfailures). Messages that already are in Kafka wait there.
 
 ### CoreServiceDeadLetters
 
@@ -265,7 +290,7 @@ For information. The CPU of one instance was above 70 percent for a week, the ca
 
 ### Valkey outage
 
-No failed request and no alert of its own: the service reads from the database and logs a warning. Expect a higher latency. After a longer outage [CoreServiceSweepStopped](#coreservicesweepstopped) can fire, and `CoreServiceLatencyHigh` when the server does not answer. A server that refuses connections costs almost nothing. One that does not answer costs each cache call up to 0.5 seconds for the connection or 1 second for the answer, and a process can wait 5 seconds when it first loses the connection. Changes that happen during the outage cannot remove old entries, so an entry can be old for up to its lifetime, 30 minutes at most, after Valkey is back. With the message worker, its next sweep removes the entries of customers that changed in the last 15 minutes. Entries of deleted customers stay until their lifetime ends.
+No failed request and no alert of its own: the service reads from the database and logs a warning. Expect a higher latency. After a longer outage [CoreServiceSweepStopped](#coreservicesweepstopped) can fire, and `CoreServiceLatencyHigh` when the server does not answer. A server that refuses connections costs almost nothing. One that does not answer costs each cache call up to 1 second for the connection or 1 second for the answer, and a process can wait 5 seconds when it first loses the connection. Changes that happen during the outage cannot remove old entries, so an entry can be old for up to its lifetime, 30 minutes at most, after Valkey is back. With the message worker, its next sweep removes the entries of customers that changed in the last 15 minutes. Entries of deleted customers stay until their lifetime ends.
 
 No restart is needed: each process connects again with a later request or message. While the server is away, every cache call tries to connect.
 

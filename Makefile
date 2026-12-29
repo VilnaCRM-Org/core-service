@@ -255,7 +255,10 @@ alerts-test: ## Test the alert rules, the links to their runbooks and the querie
 	python3 scripts/chart/dashboard_rules.py | $(DOCKER) run --rm -i --entrypoint promtool $(PROMETHEUS_IMAGE) check rules
 	python3 -m pytest -q -p no:cacheprovider scripts/tests/test_alert_runbooks.py scripts/tests/test_dashboard.py
 
-psalm: forbid-static-methods architecture-guard ## A static analysis tool for finding errors in PHP applications
+logging-guard: ## Fail when a logger call can hold personal data or has no error code
+	$(EXEC_ENV) php scripts/check-logging.php
+
+psalm: forbid-static-methods architecture-guard logging-guard ## A static analysis tool for finding errors in PHP applications
 	$(EXEC_ENV) $(PSALM) $(PSALM_ONE_PROCESS)
 
 psalm-security: ## Psalm security analysis

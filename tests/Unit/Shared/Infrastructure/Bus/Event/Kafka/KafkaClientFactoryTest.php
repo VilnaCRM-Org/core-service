@@ -90,7 +90,8 @@ final class KafkaClientFactoryTest extends UnitTestCase
         $logger->method('log')->willReturnCallback(
             static function (string $level, string $message, array $context) use (&$entries): void {
                 self::assertNotSame('', $context['facility']);
-                $entries[] = $level . ' ' . $message;
+                self::assertSame('kafka_client', $context['error_code']);
+                $entries[] = $level . ' ' . $message . ': ' . $context['detail'];
             }
         );
         $producer = (new KafkaClientFactory($this->configurationFactory([], $logger)))
@@ -100,7 +101,7 @@ final class KafkaClientFactoryTest extends UnitTestCase
             $producer->poll(100);
         }
 
-        self::assertStringStartsWith(LogLevel::ERROR . ' Kafka client: ', $entries[0] ?? '');
+        self::assertStringStartsWith(LogLevel::ERROR . ' The Kafka client reports a problem: ', $entries[0] ?? '');
         self::assertStringContainsString('localhost:1', $entries[0] ?? '');
     }
 

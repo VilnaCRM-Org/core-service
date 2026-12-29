@@ -125,11 +125,11 @@ final class CacheInvalidationDoctrineEventListener
     private function logQueueFailure(object $entity, string $operation, Throwable $e): void
     {
         $this->logger->warning('On-flush cache invalidation command resolution failed', [
+            'error_code' => 'cache_invalidation_failed',
             'operation' => 'cache.invalidation.error',
             'source' => 'orm_change_set',
             'cache_operation' => $operation,
             'entity_class' => $entity::class,
-            'error' => $e->getMessage(),
             'exception' => $e,
         ]);
     }
@@ -154,10 +154,9 @@ final class CacheInvalidationDoctrineEventListener
             $this->handler->__invoke($command);
         } catch (Throwable $e) {
             $this->logger->warning('Post-flush cache invalidation failed', [
+                'error_code' => 'cache_invalidation_failed',
                 'operation' => 'cache.invalidation.error',
                 'source' => 'orm_change_set',
-                'dedupe_key' => $command->dedupeKey(),
-                'error' => $e->getMessage(),
                 'exception' => $e,
             ]);
         }

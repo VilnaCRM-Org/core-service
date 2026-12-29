@@ -133,6 +133,7 @@ This project enforces **strict quality thresholds** that MUST NOT be lowered:
 | **Database**     | `make setup-test-db`         | Reset test PostgreSQL   | `database-migrations`      |
 |                  | `make migrations-diff-check` | Compare mapping, schema | `database-migrations`      |
 |                  | `make shard-rules`           | Check shard-ready rules | `database-migrations`      |
+|                  | `make logging-guard`         | Check safe logging      | `ci-workflow`              |
 |                  | `make citus-guard`           | Test schema on Citus    | `database-migrations`      |
 | **API Docs**     | `make generate-openapi-spec` | Export OpenAPI          | `developing-openapi-specs` |
 | **Code Review**  | `make pr-comments`           | Fetch PR comments       | `code-review`              |

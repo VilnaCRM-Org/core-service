@@ -37,10 +37,10 @@ abstract readonly class ResilientEventSubscriber
             $handler();
         } catch (\Throwable $e) {
             $this->logger->error('Event subscriber execution failed', [
+                'error_code' => 'event_subscriber_failed',
                 'subscriber' => static::class,
                 'event' => $eventName,
-                'error' => $e->getMessage(),
-                'trace' => $e->getTraceAsString(),
+                'exception' => $e,
             ]);
         }
     }

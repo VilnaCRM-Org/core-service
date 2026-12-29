@@ -37,6 +37,7 @@ The Core Service utilizes environment variables for configuration to ensure that
 - `REDIS_URL`: The Valkey server of the cache pools, see [Valkey](#valkey).
 - `MESSAGE_BROKER_ADDRESS`: `host:port` of the message broker for the metric `messaging_broker_up`. Empty: there is no broker to check.
 - `LOG_LEVEL`: The lowest level that the production log shows. Above `notice` the [audit log](security.md#audit-log) is lost.
+- `LOG_ENVIRONMENT`: The `env` of every log line of production: `test`, `prod` or `local`, which is the default.
 - `TRUSTED_PROXIES`: The networks whose `X-Forwarded-*` headers count, for Caddy and Symfony. Empty: nobody is trusted.
 - `JWT_ISSUER`: The `iss` of the access tokens that the service accepts.
 - `JWT_AUDIENCE`: The `aud` of these tokens.
@@ -65,11 +66,11 @@ The repository now follows the official FrankenPHP + Symfony Docker layout:
 
 The cache pools use one Valkey (or Redis) server, given by `REDIS_URL`. Every key starts with `cs:`, so the server can limit the login of this service to `~cs:*`.
 
-| Form                                                                                                   | Use                                                      |
-| ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------- |
-| `redis://host:6379/0?timeout=0.5&read_timeout=1`                                                       | One server, without TLS                                  |
-| `rediss://user:password@host:6379/0?timeout=0.5&read_timeout=1`                                        | One server with TLS and an ACL user                      |
-| `redis:?host[sentinel-1:26379]&host[sentinel-2:26379]&redis_sentinel=<set>&timeout=0.5&read_timeout=1` | Sentinel. Not tested here: the platform plans one server |
+| Form                                                                                                                             | Use                                                      |
+| -------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| `redis://host:6379/0?timeout=0.5&read_timeout=1`                                                                                 | One server, without TLS                                  |
+| `rediss://user:password@host:6379/0?timeout=1&read_timeout=1&ssl[cafile]=<file>`                                                 | One server with TLS, a private authority and an ACL user |
+| `rediss://user:password@sentinel:26379/0?timeout=1&read_timeout=1&ssl[cafile]=<file>&sentinel=<set>&auth[]=user&auth[]=password` | Sentinel with the same login as the server               |
 
 Other forms, such as a cluster or several servers without Sentinel, are not supported: every request would fail. A new pool must use the adapter `app.cache.adapter.valkey`, which adds the prefix `cs:`, and the provider `app.cache.connection`, which connects again after an outage.
 

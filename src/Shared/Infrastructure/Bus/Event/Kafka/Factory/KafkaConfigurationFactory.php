@@ -115,8 +115,8 @@ final readonly class KafkaConfigurationFactory
     {
         $this->logger->log(
             $level <= LOG_ERR ? LogLevel::ERROR : LogLevel::WARNING,
-            'Kafka client: ' . $message,
-            ['facility' => $facility]
+            'The Kafka client reports a problem',
+            ['error_code' => 'kafka_client', 'facility' => $facility, 'detail' => $message]
         );
     }
 }

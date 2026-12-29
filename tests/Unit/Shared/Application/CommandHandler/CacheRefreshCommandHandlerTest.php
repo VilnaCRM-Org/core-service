@@ -330,7 +330,7 @@ final class CacheRefreshCommandHandlerTest extends UnitTestCase
                     return $context['operation'] === 'cache.refresh.duplicate'
                         && $context['context'] === $command->context()
                         && $context['family'] === $command->family()
-                        && $context['dedupe_key'] === $command->dedupeKey();
+                        && ! isset($context['dedupe_key']);
                 })
             );
     }
@@ -371,10 +371,11 @@ final class CacheRefreshCommandHandlerTest extends UnitTestCase
                 'Cache refresh dedupe marker unavailable',
                 $this->callback(static function (array $context) use ($command): bool {
                     return $context['operation'] === 'cache.refresh.dedupe_unavailable'
+                        && $context['error_code'] === 'cache_dedupe_unavailable'
                         && $context['context'] === $command->context()
                         && $context['family'] === $command->family()
-                        && $context['dedupe_key'] === $command->dedupeKey()
-                        && $context['error'] === 'cache unavailable'
+                        && ! isset($context['dedupe_key'])
+                        && $context['exception']->getMessage() === 'cache unavailable'
                         && $context['exception'] instanceof \RuntimeException;
                 })
             );
@@ -397,10 +398,11 @@ final class CacheRefreshCommandHandlerTest extends UnitTestCase
                             'cache.refresh.dedupe_release_failed',
                             $context['operation']
                         );
+                        self::assertSame('cache_dedupe_unavailable', $context['error_code']);
                         self::assertSame($command->context(), $context['context']);
                         self::assertSame($command->family(), $context['family']);
-                        self::assertSame($command->dedupeKey(), $context['dedupe_key']);
-                        self::assertSame('delete failed', $context['error']);
+                        self::assertArrayNotHasKey('dedupe_key', $context);
+                        self::assertSame('delete failed', $context['exception']->getMessage());
                         self::assertInstanceOf(\RuntimeException::class, $context['exception']);
 
                         return;
@@ -442,10 +444,11 @@ final class CacheRefreshCommandHandlerTest extends UnitTestCase
         CacheRefreshCommand $command
     ): bool {
         return $context['operation'] === 'cache.refresh.error'
+            && $context['error_code'] === 'cache_refresh_failed'
             && $context['context'] === $command->context()
             && $context['family'] === $command->family()
-            && $context['dedupe_key'] === $command->dedupeKey()
-            && $context['error'] === 'refresh failed';
+            && ! isset($context['dedupe_key'])
+            && $context['exception']->getMessage() === 'refresh failed';
     }
 
     private function assertRefreshFailureIsRethrown(

@@ -77,11 +77,11 @@ final readonly class CacheRefreshCommandHandler
         Throwable $e
     ): void {
         $this->logger->warning('Cache refresh command failed', [
+            'error_code' => 'cache_refresh_failed',
             'operation' => 'cache.refresh.error',
             'context' => $command->context(),
             'family' => $command->family(),
-            'dedupe_key' => $command->dedupeKey(),
-            'error' => $e->getMessage(),
+            'exception' => $e,
         ]);
     }
 
@@ -138,7 +138,6 @@ final readonly class CacheRefreshCommandHandler
             'operation' => 'cache.refresh.duplicate',
             'context' => $command->context(),
             'family' => $command->family(),
-            'dedupe_key' => $command->dedupeKey(),
         ]);
     }
 
@@ -147,11 +146,10 @@ final readonly class CacheRefreshCommandHandler
         Throwable $e
     ): void {
         $this->logger->warning('Cache refresh dedupe marker unavailable', [
+            'error_code' => 'cache_dedupe_unavailable',
             'operation' => 'cache.refresh.dedupe_unavailable',
             'context' => $command->context(),
             'family' => $command->family(),
-            'dedupe_key' => $command->dedupeKey(),
-            'error' => $e->getMessage(),
             'exception' => $e,
         ]);
     }
@@ -164,11 +162,10 @@ final readonly class CacheRefreshCommandHandler
                 ->delete($this->dedupeCacheKey($command));
         } catch (Throwable $e) {
             $this->logger->warning('Cache refresh dedupe marker release failed', [
+                'error_code' => 'cache_dedupe_unavailable',
                 'operation' => 'cache.refresh.dedupe_release_failed',
                 'context' => $command->context(),
                 'family' => $command->family(),
-                'dedupe_key' => $command->dedupeKey(),
-                'error' => $e->getMessage(),
                 'exception' => $e,
             ]);
         }

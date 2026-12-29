@@ -33,7 +33,7 @@ A migration only adds: the old and the new release run side by side during a rol
 
 On a large table in production, create an index with `CREATE INDEX CONCURRENTLY` in a migration of its own whose `isTransactional()` returns `false`.
 
-Migrations connect to PostgreSQL directly, not through the connection pooler. In the clusters a Job does this before each release ([platform.md](platform.md#database-migrations)).
+Migrations connect to PostgreSQL directly, not through the connection pooler. In the clusters a Job does this before each release ([platform.md](platform.md#database-migrations)). The service has a login of its own there, which owns no table. `app:database:grant-runtime-rights` gives it the rights on every table after the migrations, so a migration needs no `GRANT`.
 
 `make shard-rules` refuses a new migration with `DROP TABLE`, `DROP COLUMN`, `TRUNCATE` or `DELETE FROM`. It finds the usual statements, not every way to delete data. A maintainer who has checked that no running release uses the data sets the label `approved-config-change` on the pull request; then run the failed job again. The label covers every commit of the pull request, so check the migrations again after a push. Locally, use `PR_LABELS=approved-config-change make shard-rules`. A migration that is already on `main` is not checked again.
 

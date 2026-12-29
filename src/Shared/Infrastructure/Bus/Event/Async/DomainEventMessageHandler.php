@@ -126,12 +126,12 @@ final readonly class DomainEventMessageHandler
     ): void {
         // Note: Do NOT log payload - it may contain PII (GDPR/SOC2 compliance)
         $this->logger->error('Domain event subscriber execution failed in worker', [
+            'error_code' => 'event_subscriber_failed',
             'subscriber' => $subscriber::class,
             'event_id' => $event->eventId(),
             'event_type' => $event::class,
             'event_name' => $event->eventName(),
-            'error' => $exception->getMessage(),
-            'exception_class' => $exception::class,
+            'exception' => $exception,
         ]);
 
         try {
@@ -139,7 +139,8 @@ final readonly class DomainEventMessageHandler
             $this->metricsEmitter->emit($metric);
         } catch (Throwable $metricException) {
             $this->logger->warning('Failed to emit subscriber failure metric', [
-                'error' => $metricException->getMessage(),
+                'error_code' => 'metric_failed',
+                'exception' => $metricException,
             ]);
         }
     }

@@ -48,12 +48,13 @@ final class CacheCheckSubscriberTest extends UnitTestCase
 
     public function testCacheFailureIsLoggedAndNotFatal(): void
     {
-        $this->cache->method('get')->willThrowException(new \RuntimeException('connection refused'));
+        $failure = new \RuntimeException('connection refused');
+        $this->cache->method('get')->willThrowException($failure);
         $this->logger->expects($this->once())
             ->method('warning')
             ->with(
                 'Health check degraded: the cache is unavailable',
-                ['error' => 'connection refused']
+                ['error_code' => 'cache_unavailable', 'exception' => $failure]
             );
 
         $this->subscriber->onHealthCheck(new HealthCheckEvent());

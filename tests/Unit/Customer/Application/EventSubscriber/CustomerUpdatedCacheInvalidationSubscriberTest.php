@@ -165,7 +165,7 @@ final class CustomerUpdatedCacheInvalidationSubscriberTest extends UnitTestCase
                 'Cache invalidation failed after customer update',
                 $this->callback(function (array $context): bool {
                     $this->assertWarningContext(
-                        'Shared cache invalidation handler returned false',
+                        null,
                         $context
                     );
 
@@ -227,7 +227,7 @@ final class CustomerUpdatedCacheInvalidationSubscriberTest extends UnitTestCase
             ->with(
                 'Cache invalidation failed after customer update',
                 $this->callback(function (array $context): bool {
-                    $this->assertWarningContext('Tag invalidation returned false', $context);
+                    $this->assertWarningContext(null, $context);
 
                     return true;
                 })
@@ -274,10 +274,10 @@ final class CustomerUpdatedCacheInvalidationSubscriberTest extends UnitTestCase
     /**
      * @param array<string, mixed> $context
      */
-    private function assertWarningContext(string $error, array $context): void
+    private function assertWarningContext(?string $error, array $context): void
     {
         self::assertSame('cache.invalidation.error', $context['operation']);
         self::assertSame('customer_updated', $context['reason']);
-        self::assertSame($error, $context['error']);
+        self::assertSame($error, $context['exception']?->getMessage());
     }
 }

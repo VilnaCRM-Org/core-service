@@ -47,7 +47,11 @@ final readonly class StrictAccessTokenValidator implements AccessTokenHandlerInt
      */
     private function refusal(string $reason, ?Throwable $error = null): BadCredentialsException
     {
-        $this->logger->warning('The token was refused', ['reason' => $reason, 'cause' => $error]);
+        $this->logger->warning('The token was refused', [
+            'error_code' => 'access_token_refused',
+            'reason' => $reason,
+            'exception' => $error,
+        ]);
 
         return new BadCredentialsException($reason, 0, $error);
     }
