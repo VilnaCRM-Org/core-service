@@ -1,4 +1,4 @@
-FROM stoplight/spectral:6.15.1
+FROM stoplight/spectral:6.17.1
 
 WORKDIR /workspace
 
