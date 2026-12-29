@@ -18,13 +18,13 @@ jobs:
     steps:
       - name: Generate token to read from source repo
         id: generate_token
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e
         with:
           app-id: ${{ secrets.VILNACRM_APP_ID }}
           private-key: ${{ secrets.VILNACRM_APP_PRIVATE_KEY }}
 
       - name: Checkout
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           token: ${{ steps.generate_token.outputs.token }}
 
